@@ -7,7 +7,6 @@ from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
     QButtonGroup,
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QSizePolicy,
@@ -101,11 +100,17 @@ class AnalysisPresetCard(Button):
         self._tint = _tint_color(preset.tint)
         self.setObjectName("AnalysisPresetCard")
         self.setProperty("presetTint", preset.tint)
-        self.setMinimumHeight(132)
+        self.setMinimumHeight(72)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(f"{preset.title} preset")
-        self.setAccessibleDescription(preset.tagline)
+
+        details = "\n".join(
+            f"{label}: {value}" for label, value in spec_items(preset.key)
+        )
+        self._base_description = f"{preset.tagline}. {details.replace(chr(10), '. ')}."
+        self.setAccessibleDescription(self._base_description)
+        self.setToolTip(f"{preset.title} preset\n{details}")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
@@ -164,32 +169,6 @@ class AnalysisPresetCard(Button):
         tagline_row.addWidget(self.meter)
         layout.addLayout(tagline_row)
 
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(3)
-        for index, (label, value) in enumerate(spec_items(preset.key)):
-            cell = QWidget(self)
-            cell_layout = QVBoxLayout(cell)
-            cell_layout.setContentsMargins(0, 0, 0, 0)
-            cell_layout.setSpacing(0)
-            caption = Label(
-                label,
-                role=TextRole.MICRO,
-                tone=TextTone.MUTED,
-                parent=cell,
-            )
-            spec = Label(
-                value,
-                role=TextRole.CAPTION_STRONG,
-                tone=TextTone.PRIMARY,
-                parent=cell,
-            )
-            cell_layout.addWidget(caption)
-            cell_layout.addWidget(spec)
-            grid.addWidget(cell, index // 2, index % 2)
-        layout.addLayout(grid)
-
         for child in self.findChildren(QWidget):
             child.setAttribute(
                 Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
@@ -203,9 +182,9 @@ class AnalysisPresetCard(Button):
 
     def _sync_selected(self, checked: bool) -> None:
         self.check.setVisible(bool(checked))
-        description = self.preset.tagline
+        description = self._base_description
         if checked:
-            description += ". Selected."
+            description += " Selected."
         self.setAccessibleDescription(description)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
@@ -231,10 +210,10 @@ class AnalysisPresetCard(Button):
     def sizeHint(self):  # noqa: N802 - Qt override
         layout = self.layout()
         hint = layout.sizeHint() if layout is not None else super().sizeHint()
-        return hint.expandedTo(QSize(220, 132))
+        return hint.expandedTo(QSize(220, 72))
 
     def minimumSizeHint(self):  # noqa: N802 - Qt override
-        return QSize(210, 132)
+        return QSize(200, 72)
 
 
 class AnalysisPresetSettings(QGroupBox):
@@ -270,6 +249,7 @@ class AnalysisPresetSettings(QGroupBox):
         cards.setSpacing(10)
         for preset in PRESETS:
             card = AnalysisPresetCard(preset, self)
+            card.setMaximumWidth(220)
             card.set_group(self._group)
             self._group.addButton(card)
             self._cards[preset.key] = card
@@ -279,6 +259,7 @@ class AnalysisPresetSettings(QGroupBox):
                     key, checked
                 )
             )
+        cards.addStretch(1)
         outer.addLayout(cards)
 
         status_row = QHBoxLayout()
