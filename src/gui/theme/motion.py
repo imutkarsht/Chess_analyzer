@@ -87,7 +87,7 @@ class MotionInterval:
     STATUS_SPINNER = 120
     PULSE = 30
     SHIMMER = 50
-    AUTOSCROLL = 30
+    AUTOSCROLL = 16
 
 
 @dataclass(frozen=True)
@@ -105,6 +105,7 @@ class MotionPresets:
     """Named transitions used by the app's animated surfaces."""
 
     STATE = MotionPreset(MotionDuration.FAST, MotionEasing.STATE)
+    LIST_SETTLE = MotionPreset(MotionDuration.BASE, MotionEasing.ENTER)
     SWITCH = MotionPreset(160, MotionEasing.STATE)
     DISCLOSURE = MotionPreset(MotionDuration.FAST, MotionEasing.ENTER)
     PAGE_OUT = MotionPreset(MotionDuration.FAST, MotionEasing.ENTER)

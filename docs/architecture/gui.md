@@ -39,6 +39,13 @@ step buttons. Increment/decrement tween the value through
 the tween settles; pressing or dragging the slider stops the tween so direct
 manipulation always wins.
 
+`SortableItemList` owns its drag loop: only the grip starts a drag, the source
+row is hidden, the insertion gap and remaining rows shift with
+`MotionPresets.STATE`, and a quick drop settles through `LIST_SETTLE`. Native
+item-view autoscroll is disabled so the 60 fps edge autoscroll is the only
+scroll driver. Hover is suppressed while dragging and immediately after a drop
+so no stale row highlight is left behind, and one wheel notch moves one row.
+
 ### Motion
 
 `src/gui/theme/motion.py` is the single motion contract. It owns durations,

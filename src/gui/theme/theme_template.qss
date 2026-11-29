@@ -1479,6 +1479,15 @@ QFrame#BatchCurrentGame QLabel {{
     background: transparent;
     border: none;
 }}
+QListWidget#SortableItemList {{
+    background: transparent;
+    border: none;
+    outline: none;
+}}
+QListWidget#SortableItemList::item {{
+    background: transparent;
+    border: none;
+}}
 QListWidget#BatchUpNextList {{
     background-color: {SURFACE_LIGHT};
     border: 1px solid {BORDER};

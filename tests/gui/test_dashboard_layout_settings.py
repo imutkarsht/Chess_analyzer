@@ -1,7 +1,10 @@
 """Dashboard card ordering in Appearance."""
 
 from src.gui.views.metrics.card_registry import DEFAULT_CARD_ORDER
-from src.gui.views.settings.dashboard_layout_settings import DashboardLayoutSettings
+from src.gui.views.settings.dashboard_layout_settings import (
+    _LIST_MAX_WIDTH,
+    DashboardLayoutSettings,
+)
 
 
 class _FakeConfig:
@@ -53,3 +56,15 @@ def test_reorder_persists_and_reset_restores_default(qapp):
     assert widget.current_order() == list(DEFAULT_CARD_ORDER)
     assert changes == [True, True]
     widget.deleteLater()
+
+
+def test_sortable_list_is_capped_to_a_readable_width(qapp, qtbot):
+    widget = DashboardLayoutSettings(_FakeConfig())
+    qtbot.addWidget(widget)
+    widget.resize(1400, 800)
+    widget.show()
+    qapp.processEvents()
+
+    assert widget.sortable_list.width() == _LIST_MAX_WIDTH
+    assert widget.sortable_list.width() < widget.width()
+
