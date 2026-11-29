@@ -171,7 +171,7 @@ repository rulesets after the workflow has run at least once.
 | Bug fix | `fix/<short-description>` | `fix/eval-bar-teardown` |
 | Documentation | `docs/<short-description>` | `docs/update-readme-badges` |
 | Refactor or chore | `chore/<short-description>` | `chore/split-requirements` |
-| Release | `release/v<version>` | `release/v2.6.1` |
+| Release | `release/v<version>` | `release/v2.7.0` |
 
 ## Code style
 

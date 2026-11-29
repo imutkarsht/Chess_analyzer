@@ -3,7 +3,24 @@
 import sys
 import os
 import glob
+import re
 import sysconfig
+
+
+def _resolve_app_version() -> str:
+    constants_path = os.path.join(os.getcwd(), "src", "constants.py")
+    try:
+        with open(constants_path, encoding="utf-8") as handle:
+            match = re.search(
+                r'APP_VERSION\s*=\s*["\']([^"\']+)["\']',
+                handle.read(),
+            )
+    except OSError:
+        return "0.0.0"
+    return match.group(1) if match else "0.0.0"
+
+
+APP_VERSION = _resolve_app_version()
 
 # Dynamically locate the DLLs directory from the Python installation
 dll_source_dir = os.path.join(sys.base_prefix, 'DLLs')
@@ -91,5 +108,9 @@ app = BUNDLE(
     coll,
     name='ChessAnalyzerPro.app',
     icon='assets/images/logo.png',
-    bundle_identifier='com.imutkarsht.chessanalyzerpro'
+    bundle_identifier='com.imutkarsht.chessanalyzerpro',
+    info_plist={
+        'CFBundleShortVersionString': APP_VERSION,
+        'CFBundleVersion': APP_VERSION,
+    },
 )
