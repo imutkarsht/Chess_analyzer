@@ -1,8 +1,10 @@
-"""Central motion system: durations, easings, presets and animation helpers.
+"""Core motion contract: durations, easings, presets and animation helpers.
 
 Every animated surface in the GUI pulls its timing from this module, so the app
 shares one motion language, one place to change, and one reduced-motion
-contract. Call sites must not construct Qt animation objects directly.
+contract. Reusable choreography built from these primitives lives in
+:mod:`src.gui.theme.motion.motion_patterns`; widget-specific animation stays
+with its widget.
 
 This module owns:
 

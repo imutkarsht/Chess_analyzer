@@ -48,6 +48,7 @@ from src.gui.theme import (
     MotionPresets,
     ThemeManager,
 )
+from src.gui.theme.motion import fade_slide
 from src.gui.theme.typography import ALLOWED_SIZES, TextRole
 
 
@@ -607,30 +608,23 @@ class Toast(QWidget):
         start_offset = -distance if self._slides_down() else distance
         self._set_fade(0.0)
         self.surfaceOffset = start_offset
-        fade = Motion.fade(
-            self._opacity,
-            0.0,
-            1.0,
-            preset=MotionPresets.TOAST_IN,
-            replace=False,
-            autostart=False,
-        )
-        slide = Motion.animate(
+        animation = fade_slide(
             self,
+            self,
+            self._opacity,
             b"surfaceOffset",
-            0.0,
             start=start_offset,
+            end=0.0,
             preset=MotionPresets.TOAST_IN,
-            replace=False,
-            autostart=False,
+            opacity_start=0.0,
+            opacity_end=1.0,
+            on_opacity=self._set_fade,
         )
-        if fade is None or slide is None:
+        if animation is None:
             self._set_fade(1.0)
             self.surfaceOffset = 0.0
             return
-        fade.valueChanged.connect(self._set_fade)
-        self._surface_animation = Motion.parallel(self, fade, slide)
-        self._surface_animation.start()
+        self._surface_animation = animation
 
     def _animate_out(self) -> bool:
         """Return False when motion is off and dismissal should be immediate."""
@@ -641,29 +635,22 @@ class Toast(QWidget):
             self._surface_base = self._surface.pos()
         distance = MotionPresets.TOAST_OUT.distance
         end_offset = -distance if self._slides_down() else distance
-        fade = Motion.fade(
-            self._opacity,
-            self._fade,
-            0.0,
-            preset=MotionPresets.TOAST_OUT,
-            replace=False,
-            autostart=False,
-        )
-        slide = Motion.animate(
+        animation = fade_slide(
             self,
+            self,
+            self._opacity,
             b"surfaceOffset",
-            end_offset,
             start=self._surface_offset,
+            end=end_offset,
             preset=MotionPresets.TOAST_OUT,
-            replace=False,
-            autostart=False,
+            opacity_start=self._fade,
+            opacity_end=0.0,
+            on_opacity=self._set_fade,
         )
-        if fade is None or slide is None:
+        if animation is None:
             return False
-        fade.valueChanged.connect(self._set_fade)
-        self._surface_animation = Motion.parallel(self, fade, slide)
-        self._surface_animation.finished.connect(self._finish_dismiss)
-        self._surface_animation.start()
+        self._surface_animation = animation
+        animation.finished.connect(self._finish_dismiss)
         return True
 
     def _set_fade(self, value) -> None:

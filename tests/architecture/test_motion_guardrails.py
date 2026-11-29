@@ -8,7 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
-MOTION_FILE = SRC / "gui" / "theme" / "motion.py"
+MOTION_DIR = SRC / "gui" / "theme" / "motion"
+MOTION_CORE = MOTION_DIR / "motion.py"
+MOTION_PATTERNS = MOTION_DIR / "motion_patterns.py"
 
 BANNED_CLASSES = {
     "QPropertyAnimation",
@@ -40,7 +42,7 @@ def _python_files():
 def test_animation_classes_live_only_in_the_motion_module() -> None:
     offenders: list[str] = []
     for path in _python_files():
-        if path == MOTION_FILE:
+        if path == MOTION_CORE:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -59,7 +61,7 @@ def test_animation_classes_live_only_in_the_motion_module() -> None:
 def test_animation_duration_and_easing_are_not_set_outside_motion() -> None:
     offenders: list[str] = []
     for path in _python_files():
-        if path == MOTION_FILE:
+        if path == MOTION_CORE:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -72,8 +74,25 @@ def test_animation_duration_and_easing_are_not_set_outside_motion() -> None:
                     f"{_relative(path)}:{node.lineno}: {node.func.attr}()"
                 )
     assert offenders == [], (
-        "Motion durations and easings must come from motion.py:\n"
+        "Motion durations and easings must come from the motion package:\n"
         + "\n".join(offenders)
+    )
+
+
+def test_motion_patterns_stay_widget_agnostic() -> None:
+    tree = ast.parse(MOTION_PATTERNS.read_text(encoding="utf-8"))
+    offenders: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or not node.module:
+            continue
+        module = node.module
+        if module.startswith("src.gui") and not module.startswith(
+            "src.gui.theme.motion"
+        ):
+            offenders.append(f"{node.lineno}: imports {module}")
+    assert offenders == [], (
+        "Motion patterns must compose Motion primitives only; widget-specific "
+        "animation belongs to the widget:\n" + "\n".join(offenders)
     )
 
 

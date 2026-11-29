@@ -48,13 +48,16 @@ so no stale row highlight is left behind, and one wheel notch moves one row.
 
 ### Motion
 
-`src/gui/theme/motion.py` is the single motion contract. It owns durations,
-easings, semantic presets, frame/loop intervals, slide distances, parallel and
-sequential groups, scroll timing, reduced-motion policy, and the code-level
-speed multiplier.
+`src/gui/theme/motion/` is the single motion package. `motion/motion.py` owns
+durations, easings, semantic presets, frame/loop intervals, slide distances,
+parallel and sequential groups, scroll timing, reduced-motion policy, and the
+code-level speed multiplier. `motion/motion_patterns.py` owns reusable
+choreography shared by multiple widgets, such as `fade_slide` and `pulse`.
 
 - Use `Motion.animate` / `Motion.fade` / `Motion.animate_value`.
 - Build combined motion with `Motion.parallel` / `Motion.sequence`.
+- Use shared recipes from `motion_patterns` instead of rebuilding the same
+  fade/slide/pulse choreography in each widget.
 - Use `MotionPresets` rather than raw durations.
 - Use `Motion.interval` for spinner, shimmer, pulse, and autoscroll loops.
 - Use `Motion.should_animate()` for decorative motion and
@@ -64,7 +67,8 @@ speed multiplier.
 - Board moves slide the moving piece (and castling rook) to its destination with
   a source snapshot mask; uncorrelated page/position loads cross-fade the board.
 - `tests/architecture/test_motion_guardrails.py` rejects direct Qt animation
-  construction, raw duration/easing calls, and hardcoded visual loop intervals.
+  construction, raw duration/easing calls, hardcoded visual loop intervals, and
+  widget imports inside the pattern module.
 
 Construct `Button` directly with a variant and size. Do not reintroduce
 `create_button` or `create_icon_button` factories.

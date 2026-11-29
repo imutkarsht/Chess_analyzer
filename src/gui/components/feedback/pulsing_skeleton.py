@@ -23,7 +23,8 @@ from PyQt6.QtWidgets import (
 
 from src.gui.components.display.label import Label
 from src.gui.styles import Styles
-from src.gui.theme import Motion, MotionPresets
+from src.gui.theme import Motion
+from src.gui.theme.motion import pulse
 from src.gui.theme.typography import TextRole, TextTone
 
 # (header bar width, body row width ratios) — a header pill plus prose lines.
@@ -113,28 +114,7 @@ class PulsingSkeleton(QWidget):
         self._effect.setOpacity(0.28)
         self.setGraphicsEffect(self._effect)
 
-        fade_in = Motion.animate(
-            self._effect,
-            b"opacity",
-            0.85,
-            start=0.28,
-            preset=MotionPresets.PULSE,
-            replace=False,
-            autostart=False,
-        )
-        fade_out = Motion.animate(
-            self._effect,
-            b"opacity",
-            0.28,
-            start=0.85,
-            preset=MotionPresets.PULSE,
-            replace=False,
-            autostart=False,
-        )
-
-        self._animation = Motion.sequence(self, fade_in, fade_out)
-        self._animation.setLoopCount(-1)
-        self._animation.start()
+        self._animation = pulse(self._effect, 0.28, 0.85)
 
     def stop(self) -> None:
         """Stop the animation and settle back to a readable opacity."""

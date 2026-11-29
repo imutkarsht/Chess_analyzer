@@ -16,7 +16,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from src.gui.theme import Motion, MotionPresets
+from src.gui.theme import Motion
+from src.gui.theme.motion import pulse
 
 
 class ExplorerBookSkeleton(QWidget):
@@ -91,14 +92,7 @@ class ExplorerBookSkeleton(QWidget):
         self._effect = QGraphicsOpacityEffect(self)
         self._effect.setOpacity(0.35)
         self.setGraphicsEffect(self._effect)
-        self._animation = Motion.animate_value(
-            self,
-            0.35,
-            0.85,
-            self._effect.setOpacity,
-            preset=MotionPresets.PULSE,
-            loops=-1,
-        )
+        self._animation = pulse(self._effect, 0.35, 0.85)
 
     def stop(self) -> None:
         animation, self._animation = self._animation, None

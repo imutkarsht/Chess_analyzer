@@ -14,7 +14,7 @@ Patterns and rules for changing the codebase. For layer edges, see
 | Component facade | Import shared widgets from `src.gui.components`, never from a subpackage. |
 | Shared controls | Do not construct raw `QPushButton`, `QLineEdit`, `QComboBox`, `QCheckBox`, `QProgressBar`, or `QListWidget`, and do not use `QLabel` for plain text. |
 | Settings toggles | Boolean settings use `CheckboxVariant.SWITCH`; inline filters and selection keep checkbox variants. |
-| Motion | Use `Motion` helpers and presets for every animation; never construct Qt animation classes outside `theme/motion.py`. |
+| Motion | Use `Motion` helpers and presets for every animation; never construct Qt animation classes outside `theme/motion/motion.py`. |
 | No button factories | Construct `Button` directly with a variant and size. |
 | Theme properties | Static looks live in `theme_template.qss` via object names and dynamic properties. |
 | Canvas refresh | Only canvas and data-driven widgets keep `refresh_styles()`. |
@@ -51,9 +51,10 @@ Patterns and rules for changing the codebase. For layer edges, see
   filters, bulk selection, and log/consent toggles keep the checkbox variants.
   The switch stays in the existing control column, so settings rows keep their
   current label and description alignment.
-- All animation goes through `src/gui/theme/motion.py`: use `Motion.animate`,
-  `Motion.fade`, `Motion.parallel`, `Motion.sequence`, and the semantic presets
-  instead of constructing `QPropertyAnimation` or setting raw durations.
+- All animation goes through `src/gui/theme/motion/`: use `Motion.animate`,
+  `Motion.fade`, `Motion.parallel`, `Motion.sequence`, the semantic presets, and
+  shared patterns such as `fade_slide` / `pulse` instead of constructing
+  `QPropertyAnimation` or setting raw durations.
 - Use `Icon` / `Button` / `IconLabel` with pack-independent icon keys. Do not
   import `qtawesome` outside `src/gui/icons/` or pass raw `fa5s.*` names.
 - Icon packs and variants live in `src/gui/icons/`; `IconStyleManager` owns the

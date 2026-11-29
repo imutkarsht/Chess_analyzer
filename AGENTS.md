@@ -79,7 +79,7 @@ pyinstaller build.spec                           # production build
 enforces logger, tooltip, and settings ownership; `tests/architecture/test_test_hygiene.py`
 keeps tests free of real sleeps/qWaits and requires skip reasons;
 `tests/architecture/test_motion_guardrails.py` keeps animation construction,
-durations, easings, and visual loop intervals inside `theme/motion.py`;
+durations, easings, and visual loop intervals inside `theme/motion/`;
 `tests/architecture/test_theme_guardrails.py` and `test_theme_tokens.py` protect
 theming; `tests/architecture/test_icon_guardrails.py` protects the central icon
 layer; `tests/gui/test_button.py` and `test_input.py` protect shared controls
@@ -97,8 +97,9 @@ and worker placement. `scripts/check_changed_hygiene.py` enforces SPDX, reasoned
 - Static styling belongs in `theme_template.qss` through object names and
   dynamic properties. No declaration-only stylesheets, universal `QWidget`
   rules, descendant `QWidget` rules, or hardcoded hex.
-- All animation goes through `src/gui/theme/motion.py`; do not construct
-  `QPropertyAnimation` or set raw durations/easings outside it.
+- All animation goes through `src/gui/theme/motion/`; construct raw Qt
+  animations only in `motion/motion.py`, and put reusable choreography in
+  `motion/motion_patterns.py`.
 - Keep one source of truth: `GAME_COLUMNS` for SQL, model `to_dict()` /
   `from_dict()` for serialisation, and one canonical helper per concern.
 - Iterate over `("white", "black")` instead of copying symmetric branches.
