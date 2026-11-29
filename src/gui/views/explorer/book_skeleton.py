@@ -16,7 +16,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from src.gui.theme.motion import Motion, MotionDuration, MotionEasing
+from src.gui.theme import Motion
+from src.gui.theme.motion import pulse
 
 
 class ExplorerBookSkeleton(QWidget):
@@ -85,26 +86,17 @@ class ExplorerBookSkeleton(QWidget):
 
     def start(self) -> None:
         """Begin the breathing animation, respecting reduced-motion settings."""
-        if not Motion.enabled():
+        if not Motion.should_animate():
             return
         self.stop()
         self._effect = QGraphicsOpacityEffect(self)
         self._effect.setOpacity(0.35)
         self.setGraphicsEffect(self._effect)
-        self._animation = Motion.animate_value(
-            self,
-            0.35,
-            0.85,
-            self._effect.setOpacity,
-            duration=MotionDuration.PULSE,
-            easing=MotionEasing.LOOP,
-            loops=-1,
-        )
+        self._animation = pulse(self._effect, 0.35, 0.85)
 
     def stop(self) -> None:
         animation, self._animation = self._animation, None
-        if animation is not None:
-            animation.stop()
+        Motion.stop_animation(animation)
         if self._effect is not None:
             self._effect.setOpacity(0.85)
 

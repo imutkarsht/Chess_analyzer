@@ -1,5 +1,6 @@
 from src.backend.analysis.engine import resolve_engine_path
 from src.gui.components import TextTone, ToastManager
+from src.gui.theme import Motion, MotionInterval
 
 
 class StatusBarMixin:
@@ -64,8 +65,13 @@ class StatusBarMixin:
         """Update engine status text. state: 'offline' | 'ready' | 'calculating'."""
         if state == "calculating":
             self._spinner_idx = 0
-            if not self._spinner_timer.isActive():
-                self._spinner_timer.start(120)
+            if (
+                not self._spinner_timer.isActive()
+                and Motion.should_animate(essential=True)
+            ):
+                self._spinner_timer.start(
+                    Motion.interval(MotionInterval.STATUS_SPINNER)
+                )
             self._engine_pill.setText("⬤  Calculating")
             self._engine_pill.set_tone(TextTone.ENGINE_BUSY)
         else:
@@ -79,6 +85,9 @@ class StatusBarMixin:
 
     def _tick_spinner(self):
         """Advance the braille spinner animation one frame."""
+        if not Motion.should_animate(essential=True):
+            self._spinner_timer.stop()
+            return
         frame = self._spinner_frames[self._spinner_idx % len(self._spinner_frames)]
         self._spinner_idx += 1
         self._engine_pill.setText(f"{frame}  Calculating")

@@ -13,6 +13,7 @@ from src.gui.components.controls.button import Button, ButtonVariant
 from src.gui.components.display.label import Label
 from src.gui.components.layout.tour_manager import TourManager
 from src.gui.styles import Styles
+from src.gui.theme import Motion, MotionInterval
 from src.gui.theme.typography import TextRole, TextTone
 
 
@@ -39,7 +40,7 @@ class TourOverlay(QWidget):
 
         # Pulse timer for the glow border animation
         self._pulse_timer = QTimer(self)
-        self._pulse_timer.setInterval(30)
+        self._pulse_timer.setInterval(Motion.interval(MotionInterval.PULSE))
         self._pulse_timer.timeout.connect(self._tick_pulse)
 
         # ── Bubble ────────────────────────────────────────────────────────
@@ -112,7 +113,8 @@ class TourOverlay(QWidget):
         self.show()
         self.raise_()
         self.bubble.raise_()
-        self._pulse_timer.start()
+        if Motion.should_animate():
+            self._pulse_timer.start()
         self._show_step()
 
     def refresh_accent(self):
@@ -236,6 +238,9 @@ class TourOverlay(QWidget):
     # ── Pulse animation ───────────────────────────────────────────────────
 
     def _tick_pulse(self):
+        if not Motion.should_animate():
+            self._pulse_timer.stop()
+            return
         self._glow_phase = (self._glow_phase + 4) % 100
         self.update()
 

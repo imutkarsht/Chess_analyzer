@@ -11,10 +11,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PyQt6.QtCore import (
+    QAbstractAnimation,
     QEvent,
-    QParallelAnimationGroup,
     QPoint,
-    QPropertyAnimation,
     QRect,
     QRectF,
     Qt,
@@ -25,7 +24,8 @@ from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QGraphicsOpacityEffect, QMainWindow, QWidget
 
 from src.gui.components.feedback.overlay_card import OverlayCard
-from src.gui.theme import Motion, MotionDuration, MotionEasing, ThemeManager
+from src.gui.theme import Motion, MotionPresets, ThemeManager
+from src.gui.theme.motion import fade_slide
 
 
 class _CardLayer(QWidget):
@@ -42,7 +42,7 @@ class _CardLayer(QWidget):
         super().__init__(parent)
         self.card = card
         self._animating = False
-        self._active_animation: QParallelAnimationGroup | None = None
+        self._active_animation: QAbstractAnimation | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         card.setParent(self)
         card.show()
@@ -55,8 +55,7 @@ class _CardLayer(QWidget):
                 anim.finished.disconnect()
             except (TypeError, RuntimeError):
                 pass
-            anim.stop()
-            anim.deleteLater()
+        Motion.stop_animation(anim)
 
     def resizeEvent(self, event):
         bounds = self._card_bounds()
@@ -261,7 +260,7 @@ class OverlayHost(QWidget):
 
     @staticmethod
     def _motion_enabled() -> bool:
-        return Motion.enabled() and not Motion.prefers_reduced_motion()
+        return Motion.should_animate()
 
     def _animate_in(self, layer: _CardLayer) -> None:
         layer.stop_animation()
@@ -275,25 +274,27 @@ class OverlayHost(QWidget):
         layer.setGraphicsEffect(effect)
         layer._animating = True
 
-        start = target.translated(0, 10)
+        start = target.translated(0, MotionPresets.OVERLAY_IN.distance)
         layer.setGeometry(start)
 
-        group = QParallelAnimationGroup(layer)
+        group = fade_slide(
+            layer,
+            layer,
+            effect,
+            b"geometry",
+            start=start,
+            end=target,
+            preset=MotionPresets.OVERLAY_IN,
+            opacity_start=0.0,
+            opacity_end=1.0,
+        )
+        if group is None:
+            layer.setGeometry(target)
+            layer.setGraphicsEffect(None)
+            layer._animating = False
+            return
+
         layer._active_animation = group
-        geometry = QPropertyAnimation(layer, b"geometry", group)
-        geometry.setDuration(MotionDuration.BASE)
-        geometry.setEasingCurve(MotionEasing.ENTER)
-        geometry.setStartValue(start)
-        geometry.setEndValue(target)
-
-        fade = QPropertyAnimation(effect, b"opacity", group)
-        fade.setDuration(MotionDuration.BASE)
-        fade.setEasingCurve(MotionEasing.ENTER)
-        fade.setStartValue(0.0)
-        fade.setEndValue(1.0)
-
-        group.addAnimation(geometry)
-        group.addAnimation(fade)
 
         def finish() -> None:
             if layer._active_animation is group:
@@ -305,7 +306,6 @@ class OverlayHost(QWidget):
             group.deleteLater()
 
         group.finished.connect(finish)
-        group.start()
 
     def _animate_out(self, layer: _CardLayer, *, animate: bool) -> None:
         layer.stop_animation()
@@ -324,24 +324,29 @@ class OverlayHost(QWidget):
         layer._animating = True
 
         start = layer.geometry()
-        end = start.translated(0, 8)
+        end = start.translated(0, MotionPresets.OVERLAY_OUT.distance)
 
-        group = QParallelAnimationGroup(layer)
+        group = fade_slide(
+            layer,
+            layer,
+            effect,
+            b"geometry",
+            start=start,
+            end=end,
+            preset=MotionPresets.OVERLAY_OUT,
+            opacity_start=1.0,
+            opacity_end=0.0,
+        )
+        if group is None:
+            layer.setGraphicsEffect(None)
+            layer.hide()
+            layer.deleteLater()
+            if not self._layers:
+                self._background = None
+                self.hide()
+            return
+
         layer._active_animation = group
-        geometry = QPropertyAnimation(layer, b"geometry", group)
-        geometry.setDuration(MotionDuration.FAST)
-        geometry.setEasingCurve(MotionEasing.EXIT)
-        geometry.setStartValue(start)
-        geometry.setEndValue(end)
-
-        fade = QPropertyAnimation(effect, b"opacity", group)
-        fade.setDuration(MotionDuration.FAST)
-        fade.setEasingCurve(MotionEasing.EXIT)
-        fade.setStartValue(1.0)
-        fade.setEndValue(0.0)
-
-        group.addAnimation(geometry)
-        group.addAnimation(fade)
 
         def finish() -> None:
             if layer._active_animation is group:
@@ -356,7 +361,6 @@ class OverlayHost(QWidget):
                 self.hide()
 
         group.finished.connect(finish)
-        group.start()
 
     # ------------------------------------------------------------------
     # Painting and snapshots

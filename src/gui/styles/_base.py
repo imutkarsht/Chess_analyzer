@@ -87,6 +87,11 @@ class _StylesMeta(type):
         return ThemeManager.palette().on_accent
 
     @property
+    def COLOR_SWITCH_THUMB(cls):
+        """White thumb that reads on both the off track and the accent track."""
+        return ON_ACCENT
+
+    @property
     def COLOR_BORDER(cls):
         return ThemeManager.palette().border
 

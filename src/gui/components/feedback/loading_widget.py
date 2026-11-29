@@ -1,10 +1,10 @@
 
-from PyQt6.QtCore import QPropertyAnimation, Qt, QTimer, pyqtProperty
+from PyQt6.QtCore import Qt, QTimer, pyqtProperty
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from src.gui.components.display.label import Label
-from src.gui.theme.motion import MotionDuration, MotionEasing
+from src.gui.theme import Motion, MotionInterval, MotionPresets
 from src.gui.theme.typography import TextRole, TextTone
 
 
@@ -22,12 +22,7 @@ class LoadingOverlay(QWidget):
 
         # Shimmer state
         self._shimmer_pos = 0.0
-        self._shimmer_animation = QPropertyAnimation(self, b"shimmer_pos")
-        self._shimmer_animation.setDuration(MotionDuration.LOOP_SLOW)
-        self._shimmer_animation.setStartValue(0.0)
-        self._shimmer_animation.setEndValue(1.0)
-        self._shimmer_animation.setEasingCurve(MotionEasing.LOOP)
-        self._shimmer_animation.setLoopCount(-1)
+        self._shimmer_animation = None
 
         # Layout for text
         self.layout = QVBoxLayout(self)
@@ -66,18 +61,32 @@ class LoadingOverlay(QWidget):
         self.sub_label.setVisible(bool(sub_text))
         self.setVisible(True)
         self.raise_()
-        self.timer.start(50)
-        self._shimmer_animation.start()
+        if Motion.should_animate(essential=True):
+            self.timer.start(Motion.interval(MotionInterval.SPINNER))
+            self._shimmer_animation = Motion.animate(
+                self,
+                b"shimmer_pos",
+                1.0,
+                preset=MotionPresets.SHIMMER,
+                loops=-1,
+            )
+        else:
+            self.timer.stop()
+            self._shimmer_animation = None
         parent = self.parent()
         if parent:
             self.resize(parent.size())
 
     def stop(self):
         self.timer.stop()
-        self._shimmer_animation.stop()
+        Motion.stop(self, b"shimmer_pos")
+        self._shimmer_animation = None
         self.setVisible(False)
 
     def rotate(self):
+        if not Motion.should_animate(essential=True):
+            self.timer.stop()
+            return
         self.angle = (self.angle + 30) % 360
         self.update()
 

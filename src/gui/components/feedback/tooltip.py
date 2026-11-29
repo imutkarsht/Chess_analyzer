@@ -24,6 +24,7 @@ from enum import StrEnum
 
 from PyQt6 import sip
 from PyQt6.QtCore import (
+    QAbstractAnimation,
     QEvent,
     QObject,
     QPoint,
@@ -56,7 +57,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from src.gui.theme import Motion, MotionDuration, MotionEasing, ThemeManager
+from src.gui.theme import Motion, MotionPresets, ThemeManager
+from src.gui.theme.motion import fade_slide
 from src.gui.theme.tokens import Radius
 from src.utils.logger import logger
 
@@ -765,6 +767,7 @@ class _TooltipPopup(QWidget):
         self._text_rect = QRect()
         self._origin = QPoint()
         self._hide_token = 0
+        self._show_animation: QAbstractAnimation | None = None
 
     # ------------------------------------------------------------------
     # Public read-only state (tests and the preview harness)
@@ -801,6 +804,7 @@ class _TooltipPopup(QWidget):
             self.hide_animated()
             return
 
+        self._stop_show_animation()
         self._hide_token += 1
         self._text = text
         self._kind = tooltip.kind
@@ -827,47 +831,51 @@ class _TooltipPopup(QWidget):
         if QGuiApplication.platformName() != "offscreen":
             self.raise_()
 
-        if animate and Motion.enabled():
+        if animate and Motion.should_animate():
             start = self._scaled_rect(final, origin, 0.96)
             self.setGeometry(start)
             self._surface.setGeometry(self.rect())
             self._opacity.setOpacity(0.0)
-            Motion.animate(
+            self._show_animation = fade_slide(
                 self,
-                b"geometry",
-                final,
-                duration=MotionDuration.FAST,
-                easing=MotionEasing.ENTER,
-                start=start,
-            )
-            Motion.animate(
+                self,
                 self._opacity,
-                b"opacity",
-                1.0,
-                duration=MotionDuration.FAST,
-                easing=MotionEasing.ENTER,
-                start=0.0,
+                b"geometry",
+                start=start,
+                end=final,
+                preset=MotionPresets.TOOLTIP_IN,
+                opacity_start=0.0,
+                opacity_end=1.0,
             )
+            if self._show_animation is None:
+                self.setGeometry(final)
+                self._surface.setGeometry(self.rect())
+                self._opacity.setOpacity(1.0)
         else:
             self.setGeometry(final)
             self._surface.setGeometry(self.rect())
             self._opacity.setOpacity(1.0)
+
+    def _stop_show_animation(self) -> None:
+        animation, self._show_animation = self._show_animation, None
+        Motion.stop_animation(animation)
 
     def hide_animated(self) -> None:
         if not self.isVisible():
             return
         self._hide_token += 1
         token = self._hide_token
+        self._stop_show_animation()
         Motion.stop(self, b"geometry")
-        if not Motion.enabled():
+        Motion.stop(self._opacity, b"opacity")
+        if not Motion.should_animate():
             self.hide()
             return
         animation = Motion.animate(
             self._opacity,
             b"opacity",
             0.0,
-            duration=MotionDuration.INSTANT,
-            easing=MotionEasing.EXIT,
+            preset=MotionPresets.TOOLTIP_OUT,
             start=self._opacity.opacity(),
         )
         if animation is None:
@@ -876,7 +884,9 @@ class _TooltipPopup(QWidget):
             animation.finished.connect(lambda: self._finish_hide(token))
 
     def hide(self) -> None:
+        self._stop_show_animation()
         Motion.stop(self, b"geometry")
+        Motion.stop(self._opacity, b"opacity")
         super().hide()
 
     def _finish_hide(self, token: int) -> None:

@@ -13,17 +13,24 @@ from typing import Literal
 
 import chess
 from defusedxml.ElementTree import fromstring as safe_fromstring
-from PyQt6.QtCore import QByteArray, QEvent, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtCore import QByteArray, QEvent, QRect, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPalette, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtSvgWidgets import QSvgWidget
-from PyQt6.QtWidgets import QDialog, QGridLayout, QSizePolicy, QWidget
+from PyQt6.QtWidgets import (
+    QDialog,
+    QGraphicsOpacityEffect,
+    QGridLayout,
+    QSizePolicy,
+    QWidget,
+)
 
 from src.gui.board.eval_bar import EvalBarWidget
 from src.gui.board.promotion_dialog import PromotionDialog
 from src.gui.board.svg_board import add_svg_rect, add_svg_use
 from src.gui.components import IconLabel
 from src.gui.styles import Styles
+from src.gui.theme import Motion, MotionPresets
 from src.utils.logger import logger
 
 ClassificationOverlay = Literal["none", "game_move", "last_move"]
@@ -157,6 +164,15 @@ class Board(QWidget):
         self.drag_start_sq = None
         self.drag_start_pos = None
 
+        # Snapshot overlay used for a short cross-fade between positions.
+        self._board_transition_overlay: IconLabel | None = None
+        self._board_transition_effect: QGraphicsOpacityEffect | None = None
+        self._board_transition_animation = None
+        self._board_transition_token = 0
+        self._piece_transition_group = None
+        self._piece_transition_labels: list[IconLabel] = []
+        self._piece_transition_masks: list[QWidget] = []
+
         # Intercept mouse events on the SVG layer
         self.svg_widget.installEventFilter(self)
 
@@ -189,6 +205,11 @@ class Board(QWidget):
         self.board_container.setGeometry(x_board, y_board, side, side)
         if eval_visible:
             self.eval_bar.setGeometry(max(0, x_board - eval_w - gap), y_board, eval_w, side)
+        overlay = getattr(self, "_board_transition_overlay", None)
+        if overlay is not None:
+            overlay.setGeometry(self.board_container.rect())
+        if getattr(self, "_piece_transition_group", None) is not None:
+            self._clear_piece_transition()
 
         margin = int(side * 15 / 390)
         self.overlay_layout.setContentsMargins(margin, margin, margin, margin)
@@ -348,7 +369,7 @@ class Board(QWidget):
 
             sq = self._get_square_from_coords(x, y)
             if sq is not None and sq in self.legal_destinations:
-                self.attempt_move(self.drag_start_sq, sq)
+                self.attempt_move(self.drag_start_sq, sq, animate=False)
                 self.drag_start_pos = None
                 return
 
@@ -418,7 +439,7 @@ class Board(QWidget):
             return chess.square(file_idx, rank_idx)
         return None
 
-    def attempt_move(self, from_sq, to_sq, promotion=None):
+    def attempt_move(self, from_sq, to_sq, promotion=None, *, animate: bool = True):
         piece = self.board.piece_at(from_sq)
         is_promo = (
             piece and piece.piece_type == chess.PAWN and chess.square_rank(to_sq) in (0, 7)
@@ -434,6 +455,7 @@ class Board(QWidget):
 
         move = chess.Move(from_sq, to_sq, promotion=promotion)
         if move in self.board.legal_moves:
+            moving_pieces = self._moving_pieces(move) if animate else []
             self.board.push(move)
             self.selected_square = None
             self.legal_destinations = []
@@ -441,6 +463,7 @@ class Board(QWidget):
             self.best_move_uci = None
             self.update_board()
             self.draw_interactive_overlays()
+            self._start_piece_transition(moving_pieces)
             self.move_made.emit(self.board.fen())
 
     def _clear_overlays(self) -> None:
@@ -554,7 +577,7 @@ class Board(QWidget):
         self.drag_start_pos = None
         self.is_dragging = False
         self.drag_piece_label.hide()
-        self.update_board()
+        self.update_board(animate=True)
         self.draw_interactive_overlays()
 
     # ------------------------------------------------------------------ Game Playback
@@ -575,7 +598,7 @@ class Board(QWidget):
         self.board = chess.Board(chess960=self.is_chess960)
         self.game_moves = game_analysis.moves
         self.current_move_index = -1
-        self.update_board()
+        self.update_board(animate=True)
         self.draw_overlays(-1)
         self.eval_bar.set_eval(0, None)
 
@@ -587,13 +610,16 @@ class Board(QWidget):
         self.current_move_index = move_index
         cp = 0.0
         mate = None
+        moving_pieces: list[tuple[int, int, chess.Piece]] = []
 
         if self.game_moves and move_index >= 0:
             idx = min(move_index, len(self.game_moves) - 1)
             move = self.game_moves[idx]
+            chess_move = chess.Move.from_uci(move.uci)
             # fen_before is cached on every MoveAnalysis, so rebuilding the
             # board from move 0 on every navigation step is unnecessary.
             self.board = chess.Board(move.fen_before, chess960=self.is_chess960)
+            moving_pieces = self._moving_pieces(chess_move)
             self.board.push_uci(move.uci)
             if move_index == idx:
                 if move.eval_after_mate is not None:
@@ -609,9 +635,13 @@ class Board(QWidget):
             )
             self.last_move_uci = None
 
-        self.update_board()
+        if moving_pieces:
+            self.update_board()
+        else:
+            self.update_board(animate=True)
         self.draw_overlays(move_index)
         self.eval_bar.set_eval(cp, mate)
+        self._start_piece_transition(moving_pieces)
 
     def set_board(self, board: chess.Board):
         """Swap in an externally maintained board, clearing interaction state with it."""
@@ -622,7 +652,7 @@ class Board(QWidget):
         self.best_move_uci = None
         self.last_move_classification = None
         self.last_move_uci = None
-        self.update_board()
+        self.update_board(animate=True)
         self.draw_interactive_overlays()
 
     # ------------------------------------------------------------------ Analysis / Variation
@@ -649,7 +679,7 @@ class Board(QWidget):
         self.drag_start_pos = None
         self.is_dragging = False
         self.drag_piece_label.hide()
-        self.update_board()
+        self.update_board(animate=True)
         self.draw_interactive_overlays()
 
     def set_interactive(self, enabled: bool):
@@ -687,11 +717,14 @@ class Board(QWidget):
         """Pop the last move from the board (used by variation exploration)."""
         if not self.board.move_stack:
             return False
+        move = self.board.move_stack[-1]
         self.board.pop()
         self.selected_square = None
         self.legal_destinations = []
+        moving_pieces = self._moving_pieces(move)
         self.update_board()
         self.draw_interactive_overlays()
+        self._start_piece_transition(moving_pieces)
         return True
 
     def flip_board(self):
@@ -795,7 +828,258 @@ class Board(QWidget):
         else:
             self.draw_overlays(self.current_move_index)
 
-    def update_board(self):
+    def _clear_piece_transition(self) -> None:
+        group = self._piece_transition_group
+        self._piece_transition_group = None
+        labels, self._piece_transition_labels = self._piece_transition_labels, []
+        masks, self._piece_transition_masks = self._piece_transition_masks, []
+        if group is not None:
+            Motion.stop_animation(group)
+        for widget in (*labels, *masks):
+            try:
+                widget.hide()
+                widget.deleteLater()
+            except RuntimeError:
+                pass
+
+    def _clear_board_transition(self) -> None:
+        """Remove the snapshot cross-fade and cancel its animation."""
+        self._board_transition_token += 1
+        animation = self._board_transition_animation
+        self._board_transition_animation = None
+        effect = self._board_transition_effect
+        self._board_transition_effect = None
+        overlay = self._board_transition_overlay
+        self._board_transition_overlay = None
+        Motion.stop_animation(animation)
+        if effect is not None:
+            Motion.stop(effect, b"opacity")
+        if overlay is not None:
+            try:
+                overlay.hide()
+                overlay.deleteLater()
+            except RuntimeError:
+                pass
+        self._clear_piece_transition()
+
+    def _square_rect(self, square: int) -> QRect:
+        margins = self.overlay_layout.contentsMargins()
+        available_w = self.overlay_widget.width() - margins.left() - margins.right()
+        available_h = self.overlay_widget.height() - margins.top() - margins.bottom()
+        if available_w <= 0 or available_h <= 0:
+            return QRect()
+        cell = min(available_w, available_h) / 8
+        row, col = self._sq_to_grid(square)
+        return QRect(
+            round(margins.left() + col * cell),
+            round(margins.top() + row * cell),
+            max(1, round(cell)),
+            max(1, round(cell)),
+        )
+
+    def _square_color(self, square: int) -> str:
+        from src.utils.config import ConfigManager
+
+        config = ConfigManager()
+        theme_name = self.config.board_theme or config.board_theme
+        colors = Styles.get_board_colors(theme_name)
+        file_idx = chess.square_file(square)
+        rank_idx = chess.square_rank(square)
+        is_light = (file_idx + rank_idx) % 2 == 1
+        return colors["light"] if is_light else colors["dark"]
+
+    @staticmethod
+    def _piece_pixmap(piece: chess.Piece, size: int) -> QPixmap:
+        from src.gui.board.piece_themes import (
+            _load_theme_cached,
+            get_current_theme_name,
+        )
+
+        pieces = _load_theme_cached(get_current_theme_name())
+        g_content = pieces.get(piece.symbol(), "")
+        if not g_content:
+            return QPixmap()
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">'
+            f"{g_content}</svg>"
+        )
+        renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+        pixel_size = max(1, int(round(size * 2)))
+        pixmap = QPixmap(pixel_size, pixel_size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        try:
+            renderer.render(painter)
+        finally:
+            painter.end()
+        pixmap.setDevicePixelRatio(2.0)
+        return pixmap
+
+    def _moving_pieces(self, move: chess.Move) -> list[tuple[int, int, chess.Piece]]:
+        piece = self.board.piece_at(move.from_square)
+        if piece is None:
+            return []
+        moving = [(move.from_square, move.to_square, piece)]
+        if (
+            piece.piece_type == chess.KING
+            and abs(
+                chess.square_file(move.from_square)
+                - chess.square_file(move.to_square)
+            )
+            == 2
+        ):
+            rank = chess.square_rank(move.from_square)
+            kingside = move.to_square > move.from_square
+            rook_from = chess.square(7 if kingside else 0, rank)
+            rook_to = chess.square(5 if kingside else 3, rank)
+            rook = self.board.piece_at(rook_from)
+            if rook is not None:
+                moving.append((rook_from, rook_to, rook))
+        return moving
+
+    def _start_piece_transition(
+        self, moving: list[tuple[int, int, chess.Piece]]
+    ) -> None:
+        if not moving:
+            return
+        self._clear_board_transition()
+        if (
+            not Motion.should_animate()
+            or not self.isVisible()
+            or self.is_dragging
+        ):
+            return
+
+        token = self._board_transition_token
+        labels: list[IconLabel] = []
+        masks: list[QWidget] = []
+        animations = []
+        for from_sq, to_sq, piece in moving:
+            source = self._square_rect(from_sq)
+            destination = self._square_rect(to_sq)
+            if source.isEmpty() or destination.isEmpty():
+                continue
+
+            mask = QWidget(self.board_container)
+            mask.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            mask.setAutoFillBackground(True)
+            palette = mask.palette()
+            palette.setColor(
+                QPalette.ColorRole.Window,
+                QColor(self._square_color(to_sq)),
+            )
+            mask.setPalette(palette)
+            mask.setGeometry(destination)
+            mask.show()
+            mask.raise_()
+            masks.append(mask)
+
+            pixmap = self._piece_pixmap(piece, source.width())
+            if pixmap.isNull():
+                continue
+            label = IconLabel(
+                pixmap,
+                size=1,
+                fixed_size=False,
+                scaled=True,
+                parent=self.board_container,
+            )
+            label.setAttribute(
+                Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
+            )
+            label.setGeometry(source)
+            label.show()
+            label.raise_()
+            labels.append(label)
+
+            animation = Motion.animate(
+                label,
+                b"geometry",
+                destination,
+                start=source,
+                preset=MotionPresets.PIECE,
+                replace=False,
+                autostart=False,
+            )
+            if animation is not None:
+                animations.append(animation)
+
+        if not animations:
+            for widget in (*labels, *masks):
+                widget.deleteLater()
+            return
+
+        group = Motion.parallel(self.board_container, *animations)
+        self._piece_transition_group = group
+        self._piece_transition_labels = labels
+        self._piece_transition_masks = masks
+        group.finished.connect(
+            lambda: self._finish_piece_transition(token)
+        )
+        group.start()
+
+    def _finish_piece_transition(self, token: int) -> None:
+        if token != self._board_transition_token:
+            return
+        self._clear_piece_transition()
+
+    def _start_board_transition(self) -> None:
+        self._clear_board_transition()
+        if (
+            not Motion.should_animate()
+            or not self.isVisible()
+            or self.is_dragging
+            or self.drag_piece_label.isVisible()
+        ):
+            return
+        if self.board_container.width() <= 0 or self.board_container.height() <= 0:
+            return
+        snapshot = self.board_container.grab()
+        if snapshot.isNull():
+            return
+
+        overlay = IconLabel(
+            snapshot,
+            size=1,
+            fixed_size=False,
+            scaled=True,
+            parent=self.board_container,
+        )
+        overlay.setObjectName("BoardTransitionOverlay")
+        overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        overlay.setGeometry(self.board_container.rect())
+        overlay.show()
+        overlay.raise_()
+
+        effect = QGraphicsOpacityEffect(overlay)
+        effect.setOpacity(1.0)
+        overlay.setGraphicsEffect(effect)
+
+        token = self._board_transition_token
+        animation = Motion.fade(
+            effect,
+            1.0,
+            0.0,
+            preset=MotionPresets.BOARD,
+        )
+        if animation is None:
+            overlay.deleteLater()
+            return
+        animation.finished.connect(lambda: self._finish_board_transition(token))
+        self._board_transition_overlay = overlay
+        self._board_transition_effect = effect
+        self._board_transition_animation = animation
+
+    def _finish_board_transition(self, token: int) -> None:
+        if token != self._board_transition_token:
+            return
+        self._clear_board_transition()
+
+    def update_board(self, *, animate: bool = False):
+        if animate:
+            self._start_board_transition()
+        else:
+            self._clear_board_transition()
         # Determine colors from configured theme
         from src.gui.board.piece_themes import get_piece_defs
         from src.utils.config import ConfigManager

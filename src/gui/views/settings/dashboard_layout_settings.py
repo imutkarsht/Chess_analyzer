@@ -3,12 +3,22 @@
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGroupBox, QHBoxLayout, QVBoxLayout
 
-from src.gui.components import Button, ButtonVariant, SortableItem, SortableItemList
+from src.gui.components import (
+    Button,
+    ButtonVariant,
+    Label,
+    SortableItem,
+    SortableItemList,
+    TextRole,
+    TextTone,
+)
 from src.gui.views.metrics.card_registry import (
     DEFAULT_CARD_ORDER,
     SORTABLE_BY_KEY,
     normalise_card_order,
 )
+
+_LIST_MAX_WIDTH = 600
 
 
 class DashboardLayoutSettings(QGroupBox):
@@ -31,8 +41,16 @@ class DashboardLayoutSettings(QGroupBox):
         outer.setSpacing(10)
 
         self.sortable_list = SortableItemList()
+        self.sortable_list.setMaximumWidth(_LIST_MAX_WIDTH)
         self.sortable_list.order_changed.connect(self._on_order_changed)
         outer.addWidget(self.sortable_list)
+
+        self.hint = Label(
+            "Drag the grip to reorder. Changes save automatically.",
+            role=TextRole.CAPTION,
+            tone=TextTone.MUTED,
+        )
+        outer.addWidget(self.hint)
 
         self.reset_btn = Button(
             "Reset order",

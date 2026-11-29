@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from src.gui.icons import IconSpec, IconStyleManager, icon_qicon
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
+from src.gui.theme import Motion, MotionInterval, ThemeManager
 
 
 class ButtonVariant(StrEnum):
@@ -107,7 +107,7 @@ class Button(QPushButton):
         self._spin_angle = 0
 
         self._spin_timer = QTimer(self)
-        self._spin_timer.setInterval(70)
+        self._spin_timer.setInterval(Motion.interval(MotionInterval.SPINNER))
         self._spin_timer.timeout.connect(self._advance_spinner)
 
         self.setCheckable(checkable)
@@ -209,7 +209,8 @@ class Button(QPushButton):
             self.setEnabled(False)
             self._spin_angle = 0
             self._apply_spinner()
-            self._spin_timer.start()
+            if Motion.should_animate(essential=True):
+                self._spin_timer.start()
         else:
             self._spin_timer.stop()
             self._apply_icon()
@@ -367,6 +368,9 @@ class Button(QPushButton):
         self.setIcon(self._spinner_icon())
 
     def _advance_spinner(self) -> None:
+        if not Motion.should_animate(essential=True):
+            self._spin_timer.stop()
+            return
         self._spin_angle = (self._spin_angle + 30) % 360
         self._apply_spinner()
 

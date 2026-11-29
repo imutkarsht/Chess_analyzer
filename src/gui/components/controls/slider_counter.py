@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QSlider, QWidget
 
 from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.display.label import Label
+from src.gui.theme import Motion, MotionPresets
 from src.gui.theme.typography import TextRole
 
 
@@ -35,6 +36,11 @@ class SliderCounter(QWidget):
         self._format_value = format_value
 
         self._scale = 10 if is_float else 1
+        try:
+            self._target_value = self._clamp(value)
+        except (TypeError, ValueError):
+            self._target_value = float(self.min_val)
+        self._value_animation = None
 
         self.setup_ui()
         self.setValue(value)
@@ -45,6 +51,7 @@ class SliderCounter(QWidget):
         layout.setSpacing(10)
 
         self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setObjectName("CounterSlider")
         self.slider.setMinimum(round(self.min_val * self._scale))
         self.slider.setMaximum(round(self.max_val * self._scale))
         self.slider.setSingleStep(round(self.step * self._scale))
@@ -55,18 +62,35 @@ class SliderCounter(QWidget):
         counter_layout.setContentsMargins(0, 0, 0, 0)
 
         self.minus_btn = Button(
-            "−", ButtonVariant.FILLED, ButtonSize.SM, on_click=self.decrement
+            variant=ButtonVariant.HOLLOW,
+            size=ButtonSize.SM,
+            icon="minus",
+            icon_position="only",
+            icon_size=14,
+            tooltip="Decrease value",
+            on_click=self.decrement,
         )
-        self.minus_btn.setFixedSize(26, 26)
+        self.minus_btn.setObjectName("SliderStepButton")
+        self.minus_btn.setAccessibleName("Decrease value")
+        self.minus_btn.setFixedSize(28, 28)
 
         self.value_label = Label("0", role=TextRole.BODY, weight=700)
+        self.value_label.setObjectName("SliderValue")
         self.value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.value_label.setFixedWidth(40)
+        self.value_label.setFixedWidth(44)
 
         self.plus_btn = Button(
-            "+", ButtonVariant.FILLED, ButtonSize.SM, on_click=self.increment
+            variant=ButtonVariant.HOLLOW,
+            size=ButtonSize.SM,
+            icon="plus",
+            icon_position="only",
+            icon_size=14,
+            tooltip="Increase value",
+            on_click=self.increment,
         )
-        self.plus_btn.setFixedSize(26, 26)
+        self.plus_btn.setObjectName("SliderStepButton")
+        self.plus_btn.setAccessibleName("Increase value")
+        self.plus_btn.setFixedSize(28, 28)
 
         counter_layout.addWidget(self.minus_btn)
         counter_layout.addWidget(self.value_label)
@@ -75,13 +99,16 @@ class SliderCounter(QWidget):
         layout.addLayout(counter_layout)
 
         self.slider.valueChanged.connect(self._on_slider_changed)
-        self.minus_btn.clicked.connect(self.editingFinished.emit)
-        self.plus_btn.clicked.connect(self.editingFinished.emit)
+        self.slider.sliderReleased.connect(self.editingFinished.emit)
+        self.slider.sliderPressed.connect(self._stop_value_animation)
 
         self.refresh_styles()
 
     def _on_slider_changed(self, val):
         actual_val = val / self._scale
+        if self._value_animation is None or self.slider.isSliderDown():
+            # User interaction wins over an in-flight button tween.
+            self._target_value = actual_val
         self._raw_value = actual_val
         self._update_label(actual_val)
 
@@ -93,19 +120,57 @@ class SliderCounter(QWidget):
         else:
             self.value_label.setText(str(int(val)))
 
+    def _clamp(self, value: float) -> float:
+        return max(self.min_val, min(self.max_val, float(value)))
+
+    def _quantize(self, value: float) -> float:
+        """Snap to the configured step grid so interrupted tweens stay exact."""
+        steps = round((value - self.min_val) / self.step)
+        return round(self._clamp(self.min_val + steps * self.step), 6)
+
+    def _stop_value_animation(self) -> None:
+        Motion.stop(self.slider, b"value")
+        self._value_animation = None
+
+    def _step(self, direction: int) -> None:
+        target = self._quantize(self._target_value + direction * self.step)
+        self._target_value = target
+        self._stop_value_animation()
+        if abs(target - self.value()) < 1e-9:
+            self._raw_value = target
+            self._update_label(target)
+            self.editingFinished.emit()
+            return
+        self._value_animation = Motion.animate(
+            self.slider,
+            b"value",
+            round(target * self._scale),
+            preset=MotionPresets.STATE,
+        )
+        if self._value_animation is None:
+            self.editingFinished.emit()
+            return
+        self._value_animation.finished.connect(self._finish_step)
+
+    def _finish_step(self) -> None:
+        self._value_animation = None
+        self.editingFinished.emit()
+
     def decrement(self):
-        self.setValue(self.value() - self.step)
+        self._step(-1)
 
     def increment(self):
-        self.setValue(self.value() + self.step)
+        self._step(1)
 
     def value(self) -> float:
         return self.slider.value() / self._scale
 
     def set_maximum(self, max_val) -> None:
         """Change the upper bound (used when a token raises the import cap)."""
+        self._stop_value_animation()
         self.max_val = max_val
         self.slider.setMaximum(round(max_val * self._scale))
+        self._target_value = self._clamp(self._target_value)
         if self.value() > max_val:
             self.setValue(max_val)
 
@@ -114,15 +179,22 @@ class SliderCounter(QWidget):
             fval = float(val)
         except (ValueError, TypeError):
             fval = self.min_val
-        self._raw_value = fval
-        clamped_val = max(self.min_val, min(self.max_val, fval))
+        clamped_val = self._clamp(fval)
+        self._stop_value_animation()
+        self._target_value = clamped_val
         self.slider.blockSignals(True)
         self.slider.setValue(round(clamped_val * self._scale))
         self.slider.blockSignals(False)
+        # Keep the caller's requested value in ``text()`` until the owning
+        # screen validates it; the slider and label still show the clamp.
+        self._raw_value = fval
         self._update_label(clamped_val)
 
     def text(self) -> str:
         val = getattr(self, "_raw_value", self.slider.value() / self._scale)
+        if self._value_animation is not None:
+            # A Save clicked mid-tween should persist the step it is heading to.
+            val = self._target_value
         if self.is_float:
             return f"{val:.1f}"
         return str(int(val))

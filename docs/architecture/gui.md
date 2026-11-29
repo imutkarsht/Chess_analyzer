@@ -28,6 +28,50 @@ Use the shared controls for every UI control: `Button`, `Checkbox`, `Input`,
 `EmptyState`, `StatusBadge`, `SegmentedControl`, `MiniBar`, `SegmentedBar`,
 `Icon`, `IconLabel`, and `ElidedLabel`.
 
+Settings booleans use the animated `CheckboxVariant.SWITCH`; analysis/explorer
+filters and table selection keep the checkbox variants. The switch is
+custom-painted with a 160 ms thumb/track animation because QSS cannot animate
+the knob smoothly.
+
+`SliderCounter` renders a progress-style track with a ringed thumb and circular
+step buttons. Increment/decrement tween the value through
+`MotionPresets.STATE`, snap to the step grid, and defer `editingFinished` until
+the tween settles; pressing or dragging the slider stops the tween so direct
+manipulation always wins.
+
+`SortableItemList` owns its drag loop: only the grip starts a drag, the source
+row is hidden, the insertion gap and remaining rows shift with
+`MotionPresets.STATE`, and a quick drop settles through `LIST_SETTLE`. Native
+item-view autoscroll is disabled so the 60 fps edge autoscroll is the only
+scroll driver. Hover is suppressed while dragging and immediately after a drop
+so no stale row highlight is left behind, and one wheel notch moves one row.
+
+### Motion
+
+`src/gui/theme/motion/` is the single motion package. `motion/motion.py` owns
+durations, easings, semantic presets, frame/loop intervals, slide distances,
+parallel and sequential groups, scroll timing, reduced-motion policy, and the
+code-level speed multiplier. `motion/motion_patterns.py` owns reusable
+choreography shared by multiple widgets, such as `fade_slide` and `pulse`.
+
+- Use `Motion.animate` / `Motion.fade` / `Motion.animate_value`.
+- Build combined motion with `Motion.parallel` / `Motion.sequence`.
+- Release a tween or group with `Motion.stop_animation`; `animate_value` accepts
+  `on_finished` for value-driven animations.
+- Use shared recipes from `motion_patterns` instead of rebuilding the same
+  fade/slide/pulse choreography in each widget.
+- Use `MotionPresets` rather than raw durations.
+- Use `Motion.interval` for spinner, shimmer, pulse, and autoscroll loops.
+- Use `Motion.should_animate()` for decorative motion and
+  `Motion.should_animate(essential=True)` for progress indicators.
+- The Appearance → Window & Layout → Motion setting controls `System`, `Full`,
+  `Reduced`, and `Off` modes.
+- Board moves slide the moving piece (and castling rook) to its destination with
+  a source snapshot mask; uncorrelated page/position loads cross-fade the board.
+- `tests/architecture/test_motion_guardrails.py` rejects direct Qt animation
+  construction, raw duration/easing calls, hardcoded visual loop intervals, and
+  widget imports inside the pattern module.
+
 Construct `Button` directly with a variant and size. Do not reintroduce
 `create_button` or `create_icon_button` factories.
 

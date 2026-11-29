@@ -68,6 +68,9 @@ def test_metrics_view_filter_toolbar(qapp, qtbot):
 
 def test_metrics_view_shows_skeleton_while_loading(qapp, qtbot, monkeypatch):
     """A breathing skeleton placeholder is shown while stats calculate."""
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
     # Prevent the worker from finishing so the skeleton stays visible.
     monkeypatch.setattr(StatsWorker, "start", lambda self: None)
 
@@ -95,8 +98,11 @@ def test_metrics_view_shows_skeleton_while_loading(qapp, qtbot, monkeypatch):
     widget.stop_worker()
 
 
-def test_accuracy_trend_card_widget(qapp, qtbot):
+def test_accuracy_trend_card_widget(qapp, qtbot, monkeypatch):
     """Test AccuracyTrendCard rendering and segmented window switching."""
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
     from src.gui.views.metrics.accuracy_trend_card import AccuracyTrendCard
 
     card = AccuracyTrendCard()
@@ -543,9 +549,12 @@ def test_advantage_conversion_card_widget(qapp, qtbot):
     assert card.action_badge.text().startswith("75% Conversion")
 
 
-def test_ai_coach_card_widget(qapp, qtbot):
+def test_ai_coach_card_widget(qapp, qtbot, monkeypatch):
     """Test AICoachCard initial state, structured insight population, and error handling."""
+    from src.gui.theme import Motion
     from src.gui.views.metrics.ai_coach_card import AICoachCard
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
 
     mock_service = MagicMock()
     mock_service.get_model_name = MagicMock(return_value="groq/llama-3.3-70b-versatile")

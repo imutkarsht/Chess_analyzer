@@ -23,6 +23,61 @@ def test_eval_label_is_drawn_when_white_wins(qapp):
     assert dark_pixels > 0
 
 
+def test_eval_bar_animates_to_its_target(qapp, qtbot, monkeypatch):
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
+    bar = EvalBarWidget()
+    bar.resize(24, 200)
+    qtbot.addWidget(bar)
+    bar.show()
+
+    bar.set_eval(200, None)
+
+    qtbot.waitUntil(lambda: bar.cp == 200.0, timeout=500)
+
+
+def test_position_change_crossfades_the_board(qapp, qtbot, monkeypatch):
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
+    board = Board()
+    qtbot.addWidget(board)
+    board.resize(420, 420)
+    board.show()
+
+    board.set_position(-1)
+
+    assert board._board_transition_overlay is not None
+    qtbot.waitUntil(
+        lambda: board._board_transition_overlay is None,
+        timeout=500,
+    )
+
+
+def test_move_slides_the_piece_to_its_destination(qapp, qtbot, monkeypatch):
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
+    move = MoveAnalysis(1, 1, "e4", "e2e4", chess.STARTING_FEN)
+    game = GameAnalysis("id", GameMetadata(), [move], "pgn")
+    board = Board()
+    qtbot.addWidget(board)
+    board.resize(420, 420)
+    board.show()
+    board.load_game(game)
+
+    board.set_position(0)
+
+    assert board._piece_transition_labels
+    assert board._piece_transition_masks
+    qtbot.waitUntil(
+        lambda: not board._piece_transition_labels,
+        timeout=500,
+    )
+    assert board.board.piece_at(chess.E4) is not None
+
+
 def test_analysis_position_renders_arrow_and_keeps_game_replay(qapp):
     """Variation rendering must not destroy the moves exit needs to restore."""
     move = MoveAnalysis(1, 1, "e4", "e2e4", chess.STARTING_FEN)

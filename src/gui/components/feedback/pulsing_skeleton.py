@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PyQt6.QtCore import QPropertyAnimation, QSequentialAnimationGroup, Qt
+from PyQt6.QtCore import QAbstractAnimation, Qt
 from PyQt6.QtWidgets import (
     QFrame,
     QGraphicsOpacityEffect,
@@ -23,7 +23,8 @@ from PyQt6.QtWidgets import (
 
 from src.gui.components.display.label import Label
 from src.gui.styles import Styles
-from src.gui.theme.motion import MotionDuration, MotionEasing
+from src.gui.theme import Motion
+from src.gui.theme.motion import pulse
 from src.gui.theme.typography import TextRole, TextTone
 
 # (header bar width, body row width ratios) — a header pill plus prose lines.
@@ -54,7 +55,7 @@ class PulsingSkeleton(QWidget):
         super().__init__(parent)
         self.setObjectName("pulsingSkeleton")
         Styles.apply_transparent(self, borderless=False)
-        self._animation: QSequentialAnimationGroup | None = None
+        self._animation: QAbstractAnimation | None = None
         self._effect: QGraphicsOpacityEffect | None = None
 
         layout = QVBoxLayout(self)
@@ -105,41 +106,27 @@ class PulsingSkeleton(QWidget):
     def start(self) -> None:
         """Begin (or restart) the breathing animation."""
         self.stop()
+        if not Motion.should_animate():
+            self._effect = None
+            return
 
         self._effect = QGraphicsOpacityEffect(self)
         self._effect.setOpacity(0.28)
         self.setGraphicsEffect(self._effect)
 
-        fade_in = QPropertyAnimation(self._effect, b"opacity")
-        fade_in.setDuration(MotionDuration.PULSE)
-        fade_in.setStartValue(0.28)
-        fade_in.setEndValue(0.85)
-        fade_in.setEasingCurve(MotionEasing.LOOP)
-
-        fade_out = QPropertyAnimation(self._effect, b"opacity")
-        fade_out.setDuration(MotionDuration.PULSE)
-        fade_out.setStartValue(0.85)
-        fade_out.setEndValue(0.28)
-        fade_out.setEasingCurve(MotionEasing.LOOP)
-
-        self._animation = QSequentialAnimationGroup(self)
-        self._animation.addAnimation(fade_in)
-        self._animation.addAnimation(fade_out)
-        self._animation.setLoopCount(-1)
-        self._animation.start()
+        self._animation = pulse(self._effect, 0.28, 0.85)
 
     def stop(self) -> None:
         """Stop the animation and settle back to a readable opacity."""
         animation, self._animation = self._animation, None
-        if animation is not None:
-            animation.stop()
+        Motion.stop_animation(animation)
         if self._effect is not None:
             self._effect.setOpacity(0.85)
 
     def is_animating(self) -> bool:
         return (
             self._animation is not None
-            and self._animation.state() == QSequentialAnimationGroup.State.Running
+            and self._animation.state() == QAbstractAnimation.State.Running
         )
 
     # ------------------------------------------------------------------

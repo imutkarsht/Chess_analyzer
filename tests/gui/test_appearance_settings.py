@@ -4,7 +4,7 @@ import pytest
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QColorDialog
 
-from src.gui.components import TooltipManager
+from src.gui.components import CheckboxVariant, TooltipManager
 from src.gui.views.settings.board_pieces_settings import BoardPiecesSettings
 from src.gui.views.settings.sound_settings import SoundSettings
 from src.gui.views.settings.theme_accent_settings import ThemeAccentSettings
@@ -67,6 +67,43 @@ def test_board_display_toggles_reflect_saved_config(qapp):
 
     assert widget.coordinates_checkbox.isChecked() is False
     assert widget.classification_checkbox.isChecked() is False
+    assert widget.coordinates_checkbox.variant is CheckboxVariant.SWITCH
+    assert widget.classification_checkbox.variant is CheckboxVariant.SWITCH
+    widget.deleteLater()
+
+
+def test_settings_booleans_use_switch_variant(qapp):
+    board = BoardPiecesSettings(_FakeConfig())
+    layout = WindowLayoutSettings(_FakeConfig())
+    sound = SoundSettings(_FakeConfig())
+    theme = ThemeAccentSettings(_FakeConfig())
+
+    switches = (
+        board.coordinates_checkbox,
+        layout.remember_window_checkbox,
+        layout.tooltips_checkbox,
+        sound.sound_checkbox,
+        theme.tint_checkbox,
+    )
+
+    assert all(
+        switch.variant is CheckboxVariant.SWITCH for switch in switches
+    )
+    assert layout.motion_combo.currentData() == "system"
+    for widget in (board, layout, sound, theme):
+        widget.deleteLater()
+
+
+def test_motion_mode_selection_updates_the_global_policy(qapp, monkeypatch):
+    from src.gui.theme import Motion
+
+    applied = []
+    monkeypatch.setattr(Motion, "set_mode", lambda mode: applied.append(mode))
+    widget = WindowLayoutSettings(_FakeConfig())
+
+    widget.motion_combo.set_current_value("off")
+
+    assert applied == ["off"]
     widget.deleteLater()
 
 

@@ -87,7 +87,10 @@ def test_the_summary_lives_in_the_coach_tab_below_the_move_card(panel):
     assert layout.indexOf(summary.btn_generate_summary) == layout.count() - 1
 
 
-def test_generating_swaps_the_summary_for_the_pulsing_placeholder(panel):
+def test_generating_swaps_the_summary_for_the_pulsing_placeholder(panel, monkeypatch):
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
     panel.coach_tab.summary_panel.generate_ai_summary()
 
     summary = panel.coach_tab.summary_panel

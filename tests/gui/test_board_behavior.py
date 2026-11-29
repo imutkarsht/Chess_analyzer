@@ -123,6 +123,20 @@ def test_drag_below_threshold_keeps_click_semantics(board):
     assert board.is_dragging is False
 
 
+def test_drag_drop_without_animation_snaps_to_the_destination(
+    qapp, board, monkeypatch
+):
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
+
+    board.attempt_move(chess.E2, chess.E4, animate=False)
+
+    assert board.board.piece_at(chess.E4) is not None
+    assert board._piece_transition_labels == []
+    assert board._piece_transition_masks == []
+
+
 def test_drag_release_on_legal_square_pushes_move(board):
     start = _square_center(board, chess.E2)
     board.handle_press(*start)
