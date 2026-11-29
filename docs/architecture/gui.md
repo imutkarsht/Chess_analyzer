@@ -33,6 +33,24 @@ filters and table selection keep the checkbox variants. The switch is
 custom-painted with a 160 ms thumb/track animation because QSS cannot animate
 the knob smoothly.
 
+### Motion
+
+`src/gui/theme/motion.py` is the single motion contract. It owns durations,
+easings, semantic presets, frame/loop intervals, slide distances, parallel and
+sequential groups, scroll timing, reduced-motion policy, and the code-level
+speed multiplier.
+
+- Use `Motion.animate` / `Motion.fade` / `Motion.animate_value`.
+- Build combined motion with `Motion.parallel` / `Motion.sequence`.
+- Use `MotionPresets` rather than raw durations.
+- Use `Motion.interval` for spinner, shimmer, pulse, and autoscroll loops.
+- Use `Motion.should_animate()` for decorative motion and
+  `Motion.should_animate(essential=True)` for progress indicators.
+- The Appearance → Window & Layout → Motion setting controls `System`, `Full`,
+  `Reduced`, and `Off` modes.
+- `tests/architecture/test_motion_guardrails.py` rejects direct Qt animation
+  construction, raw duration/easing calls, and hardcoded visual loop intervals.
+
 Construct `Button` directly with a variant and size. Do not reintroduce
 `create_button` or `create_icon_button` factories.
 

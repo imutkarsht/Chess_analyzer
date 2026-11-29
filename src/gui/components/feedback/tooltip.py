@@ -56,7 +56,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from src.gui.theme import Motion, MotionDuration, MotionEasing, ThemeManager
+from src.gui.theme import Motion, MotionPresets, ThemeManager
 from src.gui.theme.tokens import Radius
 from src.utils.logger import logger
 
@@ -827,7 +827,7 @@ class _TooltipPopup(QWidget):
         if QGuiApplication.platformName() != "offscreen":
             self.raise_()
 
-        if animate and Motion.enabled():
+        if animate and Motion.should_animate():
             start = self._scaled_rect(final, origin, 0.96)
             self.setGeometry(start)
             self._surface.setGeometry(self.rect())
@@ -836,16 +836,14 @@ class _TooltipPopup(QWidget):
                 self,
                 b"geometry",
                 final,
-                duration=MotionDuration.FAST,
-                easing=MotionEasing.ENTER,
+                preset=MotionPresets.TOOLTIP_IN,
                 start=start,
             )
             Motion.animate(
                 self._opacity,
                 b"opacity",
                 1.0,
-                duration=MotionDuration.FAST,
-                easing=MotionEasing.ENTER,
+                preset=MotionPresets.TOOLTIP_IN,
                 start=0.0,
             )
         else:
@@ -859,15 +857,15 @@ class _TooltipPopup(QWidget):
         self._hide_token += 1
         token = self._hide_token
         Motion.stop(self, b"geometry")
-        if not Motion.enabled():
+        Motion.stop(self._opacity, b"opacity")
+        if not Motion.should_animate():
             self.hide()
             return
         animation = Motion.animate(
             self._opacity,
             b"opacity",
             0.0,
-            duration=MotionDuration.INSTANT,
-            easing=MotionEasing.EXIT,
+            preset=MotionPresets.TOOLTIP_OUT,
             start=self._opacity.opacity(),
         )
         if animation is None:
@@ -877,6 +875,7 @@ class _TooltipPopup(QWidget):
 
     def hide(self) -> None:
         Motion.stop(self, b"geometry")
+        Motion.stop(self._opacity, b"opacity")
         super().hide()
 
     def _finish_hide(self, token: int) -> None:

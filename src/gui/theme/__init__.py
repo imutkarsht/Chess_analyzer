@@ -9,7 +9,16 @@ from src.gui.theme.bundles.oled import OLED_BUNDLE
 from src.gui.theme.bundles.parchment import PARCHMENT_BUNDLE
 from src.gui.theme.bundles.sage import SAGE_BUNDLE
 from src.gui.theme.manager import ELEVATIONS, Elevation, ThemeManager
-from src.gui.theme.motion import Motion, MotionDuration, MotionEasing
+from src.gui.theme.motion import (
+    Motion,
+    MotionDistance,
+    MotionDuration,
+    MotionEasing,
+    MotionInterval,
+    MotionMode,
+    MotionPreset,
+    MotionPresets,
+)
 from src.gui.theme.palette import (
     ACCENT_PRESETS,
     BOARD_THEMES,
@@ -54,8 +63,13 @@ __all__ = [
     "Elevation",
     "LIGHT",
     "Motion",
+    "MotionDistance",
     "MotionDuration",
     "MotionEasing",
+    "MotionInterval",
+    "MotionMode",
+    "MotionPreset",
+    "MotionPresets",
     "OSThemeWatcher",
     "Radius",
     "Spacing",

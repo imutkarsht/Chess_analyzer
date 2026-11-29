@@ -1,8 +1,9 @@
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QWidget
 
 from src.gui.styles import Styles
+from src.gui.theme import Motion, MotionPresets
 
 
 class EvalBarWidget(QWidget):
@@ -12,49 +13,48 @@ class EvalBarWidget(QWidget):
         self.cp = 0.0
         self.target_cp = 0.0
         self.mate = None  # None, positive int (White mate), negative int (Black mate)
-
-        # Animation
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.animate)
-        # Timer started on demand in set_eval()
+        self._animation = None
 
     def set_eval(self, cp=None, mate=None):
         try:
-            self.target_cp = cp if cp is not None else 0.0
+            self.target_cp = float(cp) if cp is not None else 0.0
             self.mate = mate
-            # If mate, snap immediately
-            if mate is not None:
-                self.cp = self.target_cp
-            elif (
-                abs(self.target_cp - self.cp) > 1
-                and hasattr(self, "timer")
-                and self.timer
-                and not self.timer.isActive()
+            # Mates are discrete; snap instead of interpolating through values.
+            if (
+                mate is not None
+                or not Motion.should_animate()
+                or abs(self.target_cp - self.cp) <= 1
             ):
-                self.timer.start(16)
-
+                self._stop_animation()
+                self.cp = self.target_cp
+            else:
+                self._start_animation()
             self.update()
         except (RuntimeError, AttributeError):
             pass
 
-    def animate(self):
-        try:
-            if self.mate is not None:
-                if hasattr(self, "timer") and self.timer:
-                    self.timer.stop()
-                return
+    def _start_animation(self) -> None:
+        self._stop_animation()
+        self._animation = Motion.animate_value(
+            self,
+            self.cp,
+            self.target_cp,
+            self._set_cp,
+            preset=MotionPresets.STATE,
+        )
 
-            diff = self.target_cp - self.cp
-            if abs(diff) < 1:
-                self.cp = self.target_cp
-                if hasattr(self, "timer") and self.timer:
-                    self.timer.stop()
-            else:
-                # Simple lerp
-                self.cp += diff * 0.1
-                self.update()
-        except (RuntimeError, AttributeError):
-            pass
+    def _stop_animation(self) -> None:
+        animation, self._animation = self._animation, None
+        if animation is not None:
+            try:
+                animation.stop()
+                animation.deleteLater()
+            except RuntimeError:
+                pass
+
+    def _set_cp(self, value) -> None:
+        self.cp = float(value)
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)

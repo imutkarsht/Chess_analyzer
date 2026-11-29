@@ -4,6 +4,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGroupBox, QVBoxLayout
 
 from src.gui.components import RadioChoice, TooltipManager
+from src.gui.theme import Motion
 from src.gui.views.settings.components import SettingsBinder, SettingsForm, make_select
 
 
@@ -39,6 +40,12 @@ class WindowLayoutSettings(QGroupBox):
             "tooltips_enabled",
             on_change=TooltipManager.set_enabled,
         )
+        self.motion_combo = self.binder.add(
+            "motion_mode",
+            make_select(180),
+            width=180,
+            on_change=Motion.set_mode,
+        )
 
     def _add_sidebar_row(self):
         self.sidebar_choice = RadioChoice([(False, "Expanded"), (True, "Collapsed")])
@@ -65,6 +72,7 @@ class WindowLayoutSettings(QGroupBox):
     # ------------------------------------------------------------------
     def reload_from_config(self):
         self.binder.load()
+        Motion.set_mode(self.config_manager.motion_mode)
 
     def set_advanced_visible(self, visible):
         self.binder.set_advanced_visible(visible)

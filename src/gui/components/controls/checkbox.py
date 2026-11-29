@@ -17,19 +17,12 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from PyQt6.QtCore import (
-    QEasingCurve,
-    QPropertyAnimation,
-    QRectF,
-    QSize,
-    Qt,
-    pyqtProperty,
-)
+from PyQt6.QtCore import QRectF, QSize, Qt, pyqtProperty
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QCheckBox, QSizePolicy, QWidget
 
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
+from src.gui.theme import Motion, MotionPresets, ThemeManager
 
 _SWITCH_TRACK_WIDTH = 38
 _SWITCH_TRACK_HEIGHT = 22
@@ -37,7 +30,6 @@ _SWITCH_THUMB_SIZE = 18
 _SWITCH_INSET = 2
 _SWITCH_GAP = 10
 _SWITCH_MARGIN = 3
-_SWITCH_DURATION_MS = 160
 
 
 class CheckboxVariant(StrEnum):
@@ -67,11 +59,8 @@ class Checkbox(QCheckBox):
         self._default_size_policy = self.sizePolicy()
         self._switch_position = 1.0 if self.isChecked() else 0.0
         self._keyboard_focus = False
-        self._switch_animation = QPropertyAnimation(
-            self, b"switchPosition", self
-        )
-        self._switch_animation.setDuration(_SWITCH_DURATION_MS)
-        self._switch_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._switch_target = self._switch_position
+        self._switch_animation = None
 
         if self._visual_only:
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -96,8 +85,10 @@ class Checkbox(QCheckBox):
 
     def set_variant(self, variant: CheckboxVariant | str) -> None:
         self._variant = CheckboxVariant(variant)
-        self._switch_animation.stop()
+        Motion.stop(self, b"switchPosition")
+        self._switch_animation = None
         self._switch_position = 1.0 if self.isChecked() else 0.0
+        self._switch_target = self._switch_position
         self._apply_variant_policy()
         self.refresh_styles()
 
@@ -132,29 +123,27 @@ class Checkbox(QCheckBox):
         self._sync_switch_position()
 
     def _sync_switch_position(self) -> None:
-        if (
-            self._variant is not CheckboxVariant.SWITCH
-            or not hasattr(self, "_switch_animation")
-        ):
+        if self._variant is not CheckboxVariant.SWITCH:
             return
         target = 1.0 if self.isChecked() else 0.0
-        if (
-            self._switch_animation.state()
-            == QPropertyAnimation.State.Running
+        if abs(self._switch_target - target) < 1e-6 and (
+            abs(self._switch_position - target) < 1e-6
+            or self._switch_animation is not None
         ):
-            end_value = self._switch_animation.endValue()
-            if end_value is not None and abs(float(end_value) - target) < 1e-6:
-                return
-        elif abs(self._switch_position - target) < 1e-6:
             return
-
-        self._switch_animation.stop()
-        if not self.isVisible():
+        self._switch_target = target
+        if not self.isVisible() or not Motion.should_animate():
+            Motion.stop(self, b"switchPosition")
+            self._switch_animation = None
             self.switchPosition = target
             return
-        self._switch_animation.setStartValue(self._switch_position)
-        self._switch_animation.setEndValue(target)
-        self._switch_animation.start()
+        self._switch_animation = Motion.animate(
+            self,
+            b"switchPosition",
+            target,
+            start=self._switch_position,
+            preset=MotionPresets.SWITCH,
+        )
 
     def setChecked(self, checked: bool) -> None:  # noqa: N802 - Qt override
         super().setChecked(checked)

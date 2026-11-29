@@ -1,16 +1,10 @@
-from PyQt6.QtCore import (
-    QPropertyAnimation,
-    Qt,
-    pyqtProperty,
-    pyqtSignal,
-)
+from PyQt6.QtCore import Qt, pyqtProperty, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QFrame, QVBoxLayout
 
 from src.gui.components.controls.button import Button, ButtonVariant
 from src.gui.icons import IconSpec, IconStyleManager
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
-from src.gui.theme.motion import MotionDuration, MotionEasing
+from src.gui.theme import Motion, MotionPresets, ThemeManager
 from src.utils.config import ConfigManager
 
 QTAWESOME_ICONS = {
@@ -223,7 +217,8 @@ class Sidebar(QFrame):
                 self._anim.finished.disconnect(self._on_anim_finished)
             except TypeError:
                 pass
-            self._anim.stop()
+            Motion.stop(self, b"sidebar_width")
+            self._anim = None
 
         self._animating = False
         self._collapsed = collapsed
@@ -232,13 +227,17 @@ class Sidebar(QFrame):
 
         self._animating = True
         self.animation_changed.emit(True)
-        self._anim = QPropertyAnimation(self, b"sidebar_width", self)
-        self._anim.setDuration(MotionDuration.BASE)
-        self._anim.setStartValue(float(self.width()))
-        self._anim.setEndValue(float(target))
-        self._anim.setEasingCurve(MotionEasing.STATE)
+        self._anim = Motion.animate(
+            self,
+            b"sidebar_width",
+            float(target),
+            start=float(self.width()),
+            preset=MotionPresets.SIDEBAR,
+        )
+        if self._anim is None:
+            self._on_anim_finished()
+            return
         self._anim.finished.connect(self._on_anim_finished)
-        self._anim.start()
 
     def apply_preferences(self):
         """Re-read the configured default and reflect it immediately."""

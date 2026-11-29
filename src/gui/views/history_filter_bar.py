@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import (
-    QEasingCurve,
-    QPropertyAnimation,
-    Qt,
-    pyqtSignal,
-)
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QFrame,
@@ -45,7 +40,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
+from src.gui.theme import Motion, MotionPresets, ThemeManager
 
 
 class HistoryFilterBar(QWidget):
@@ -144,13 +139,8 @@ class HistoryFilterBar(QWidget):
         self._token_effect = QGraphicsOpacityEffect(self.token_row)
         self._token_effect.setOpacity(1.0)
         self.token_row.setGraphicsEffect(self._token_effect)
-        self._token_anim = QPropertyAnimation(
-            self._token_effect, b"opacity", self
-        )
-        self._token_anim.setDuration(150)
-        self._token_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._token_anim = None
         self._token_hide_pending = False
-        self._token_anim.finished.connect(self._on_token_anim_finished)
 
     def _build_panel(self) -> None:
         self.panel = QFrame()
@@ -569,7 +559,8 @@ class HistoryFilterBar(QWidget):
         if not visible and not was_visible:
             return
 
-        self._token_anim.stop()
+        Motion.stop(self._token_effect, b"opacity")
+        self._token_anim = None
         self._token_hide_pending = False
         if visible:
             self.token_row.setVisible(True)
@@ -577,16 +568,36 @@ class HistoryFilterBar(QWidget):
                 self._token_effect.setOpacity(1.0)
                 return
             self._token_effect.setOpacity(0.0)
-            self._token_anim.setStartValue(0.0)
-            self._token_anim.setEndValue(1.0)
-            self._token_anim.start()
+            self._token_anim = Motion.animate(
+                self._token_effect,
+                b"opacity",
+                1.0,
+                start=0.0,
+                preset=MotionPresets.DISCLOSURE,
+            )
+            if self._token_anim is None:
+                self._token_effect.setOpacity(1.0)
+            else:
+                self._token_anim.finished.connect(
+                    self._on_token_anim_finished
+                )
             return
 
         if animate:
             self._token_hide_pending = True
-            self._token_anim.setStartValue(self._token_effect.opacity())
-            self._token_anim.setEndValue(0.0)
-            self._token_anim.start()
+            self._token_anim = Motion.animate(
+                self._token_effect,
+                b"opacity",
+                0.0,
+                start=self._token_effect.opacity(),
+                preset=MotionPresets.DISCLOSURE,
+            )
+            if self._token_anim is None:
+                self._on_token_anim_finished()
+            else:
+                self._token_anim.finished.connect(
+                    self._on_token_anim_finished
+                )
         else:
             self.token_row.setVisible(False)
             self._token_effect.setOpacity(1.0)

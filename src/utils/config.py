@@ -233,6 +233,12 @@ class ConfigManager:
         return self.get_choice("theme_mode", str(self._setting_default("theme_mode")))
 
     @property
+    def motion_mode(self) -> str:
+        return self.get_choice(
+            "motion_mode", str(self._setting_default("motion_mode"))
+        )
+
+    @property
     def tint_enabled(self) -> bool:
         return self.get_bool(
             "tint_enabled", bool(self._setting_default("tint_enabled"))

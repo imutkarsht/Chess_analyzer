@@ -33,7 +33,7 @@ def paint_toast_glyph(
     """Draw one variant glyph into the square ``size`` box at the painter origin."""
     stroke = _stroke_width(size)
     paintable = size - stroke
-    centre = paintable / 2
+    centre = size / 2
     radius = paintable / 2 - stroke * 0.35
 
     pen = QPen(QColor(color))
@@ -55,12 +55,13 @@ def paint_toast_glyph(
 
     if variant == "warning":
         inset = stroke * 1.4
+        half_base = paintable / 2 - inset
         painter.drawPolygon(
             QPolygonF(
                 [
                     QPointF(centre, inset * 1.1),
-                    QPointF(paintable - inset * 1.2, paintable - inset),
-                    QPointF(inset * 1.2, paintable - inset),
+                    QPointF(centre + half_base, paintable - inset),
+                    QPointF(centre - half_base, paintable - inset),
                 ]
             )
         )
@@ -69,29 +70,47 @@ def paint_toast_glyph(
 
     if variant == "success":
         painter.drawLine(
-            QPointF(size * 0.34, size * 0.52), QPointF(size * 0.46, size * 0.64)
+            QPointF(centre - size * 0.16, centre + size * 0.01),
+            QPointF(centre - size * 0.04, centre + size * 0.13),
         )
         painter.drawLine(
-            QPointF(size * 0.46, size * 0.64), QPointF(size * 0.68, size * 0.38)
+            QPointF(centre - size * 0.04, centre + size * 0.13),
+            QPointF(centre + size * 0.16, centre - size * 0.13),
         )
     elif variant == "error":
         painter.drawLine(
-            QPointF(size * 0.37, size * 0.37), QPointF(size * 0.63, size * 0.63)
+            QPointF(centre - size * 0.13, centre - size * 0.13),
+            QPointF(centre + size * 0.13, centre + size * 0.13),
         )
         painter.drawLine(
-            QPointF(size * 0.63, size * 0.37), QPointF(size * 0.37, size * 0.63)
+            QPointF(centre + size * 0.13, centre - size * 0.13),
+            QPointF(centre - size * 0.13, centre + size * 0.13),
         )
     elif variant == "info":
         painter.setBrush(QColor(color))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(QPointF(size * 0.5, size * 0.35), stroke * 0.62, stroke * 0.62)
+        painter.drawEllipse(
+            QPointF(centre, centre - size * 0.15),
+            stroke * 0.62,
+            stroke * 0.62,
+        )
         painter.setPen(pen)
-        painter.drawLine(QPointF(size * 0.5, size * 0.48), QPointF(size * 0.5, size * 0.69))
+        painter.drawLine(
+            QPointF(centre, centre - size * 0.02),
+            QPointF(centre, centre + size * 0.19),
+        )
     else:  # warning exclamation
-        painter.drawLine(QPointF(size * 0.5, size * 0.42), QPointF(size * 0.5, size * 0.62))
+        painter.drawLine(
+            QPointF(centre, centre - size * 0.08),
+            QPointF(centre, centre + size * 0.12),
+        )
         painter.setBrush(QColor(color))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(QPointF(size * 0.5, size * 0.73), stroke * 0.62, stroke * 0.62)
+        painter.drawEllipse(
+            QPointF(centre, centre + size * 0.23),
+            stroke * 0.62,
+            stroke * 0.62,
+        )
 
 
 def toast_icon(

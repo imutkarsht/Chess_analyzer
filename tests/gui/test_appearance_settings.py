@@ -89,8 +89,22 @@ def test_settings_booleans_use_switch_variant(qapp):
     assert all(
         switch.variant is CheckboxVariant.SWITCH for switch in switches
     )
+    assert layout.motion_combo.currentData() == "system"
     for widget in (board, layout, sound, theme):
         widget.deleteLater()
+
+
+def test_motion_mode_selection_updates_the_global_policy(qapp, monkeypatch):
+    from src.gui.theme import Motion
+
+    applied = []
+    monkeypatch.setattr(Motion, "set_mode", lambda mode: applied.append(mode))
+    widget = WindowLayoutSettings(_FakeConfig())
+
+    widget.motion_combo.set_current_value("off")
+
+    assert applied == ["off"]
+    widget.deleteLater()
 
 
 def test_board_display_toggles_write_config_and_request_repaint(qapp):

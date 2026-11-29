@@ -528,8 +528,7 @@ def test_closing_during_enter_animation_stops_prior_animation(qapp, overlay_wind
     from src.gui.theme.motion import Motion
 
     _window, manager, _trigger = overlay_window
-    mocker.patch.object(Motion, "enabled", return_value=True)
-    mocker.patch.object(Motion, "prefers_reduced_motion", return_value=False)
+    mocker.patch.object(Motion, "should_animate", return_value=True)
 
     card = make_card(title="Quick Cancel")
     manager.open(card)

@@ -51,7 +51,7 @@ from src.gui.main_window.update_mixin import UpdateMixin
 from src.gui.main_window.variation_mixin import VariationMixin
 from src.gui.resources import ResourceManager
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
+from src.gui.theme import Motion, ThemeManager
 from src.gui.utils.assets import app_logo_path
 from src.gui.views import HistoryView, SettingsView
 from src.gui.views.analysis_view import AnalysisPanel, MoveListPanel
@@ -108,6 +108,7 @@ class MainWindow(
         self._sidebar_animating = False
         self._replay_advancing = False
         self.config_manager = ConfigManager()
+        Motion.set_mode(self.config_manager.motion_mode)
         ToastManager.configure(position=self.config_manager.toast_position)
         TooltipManager.set_enabled(self.config_manager.tooltips_enabled)
         resolved = resolve_engine_path(self.config_manager)

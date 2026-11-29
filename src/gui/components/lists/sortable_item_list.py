@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
 
 from src.gui.icons import icon_pixmap
 from src.gui.styles import Styles
-from src.gui.theme.motion import Motion
+from src.gui.theme import Motion, MotionInterval
 from src.gui.utils.smooth_scroll import SmoothScroll
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole
@@ -150,7 +150,9 @@ class SortableItemList(QListWidget):
         self._drop_row: int | None = None
         self._autoscroll_delta = 0
         self._autoscroll_timer = QTimer(self)
-        self._autoscroll_timer.setInterval(30)
+        self._autoscroll_timer.setInterval(
+            Motion.interval(MotionInterval.AUTOSCROLL)
+        )
         self._autoscroll_timer.timeout.connect(self._autoscroll_step)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setItemDelegate(_SortableItemDelegate(self))

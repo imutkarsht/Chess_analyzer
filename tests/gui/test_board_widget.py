@@ -23,6 +23,20 @@ def test_eval_label_is_drawn_when_white_wins(qapp):
     assert dark_pixels > 0
 
 
+def test_eval_bar_animates_to_its_target(qapp, qtbot, monkeypatch):
+    from src.gui.theme import Motion
+
+    monkeypatch.setattr(Motion, "should_animate", lambda **_kwargs: True)
+    bar = EvalBarWidget()
+    bar.resize(24, 200)
+    qtbot.addWidget(bar)
+    bar.show()
+
+    bar.set_eval(200, None)
+
+    qtbot.waitUntil(lambda: bar.cp == 200.0, timeout=500)
+
+
 def test_analysis_position_renders_arrow_and_keeps_game_replay(qapp):
     """Variation rendering must not destroy the moves exit needs to restore."""
     move = MoveAnalysis(1, 1, "e4", "e2e4", chess.STARTING_FEN)

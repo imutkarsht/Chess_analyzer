@@ -9,15 +9,11 @@ one image, so every page transitions at the same frame rate.
 
 from __future__ import annotations
 
-import os
-import sys
-
-from PyQt6.QtCore import QPropertyAnimation, Qt
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtCore import QAbstractAnimation, Qt
 from PyQt6.QtWidgets import QGraphicsOpacityEffect, QStackedWidget
 
 from src.gui.components.display.icon_label import IconLabel
-from src.gui.theme.motion import MotionDuration, MotionEasing
+from src.gui.theme import Motion, MotionPresets
 
 
 class FadedStackedWidget(QStackedWidget):
@@ -25,14 +21,11 @@ class FadedStackedWidget(QStackedWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._fade: QPropertyAnimation | None = None
+        self._fade: QAbstractAnimation | None = None
         self._overlay: IconLabel | None = None
 
     def _should_animate(self) -> bool:
-        if "pytest" in sys.modules or os.environ.get("PYTEST_CURRENT_TEST"):
-            return False
-        app = QGuiApplication.instance()
-        return not (app and app.platformName() == "offscreen")
+        return Motion.should_animate()
 
     def setCurrentIndex(self, index):  # noqa: N802 - Qt override
         if index < 0 or index >= self.count():
@@ -70,16 +63,20 @@ class FadedStackedWidget(QStackedWidget):
         effect.setOpacity(1.0)
         overlay.setGraphicsEffect(effect)
 
-        animation = QPropertyAnimation(effect, b"opacity", overlay)
-        animation.setDuration(MotionDuration.FAST)
-        animation.setStartValue(1.0)
-        animation.setEndValue(0.0)
-        animation.setEasingCurve(MotionEasing.ENTER)
+        animation = Motion.animate(
+            effect,
+            b"opacity",
+            0.0,
+            start=1.0,
+            preset=MotionPresets.PAGE_OUT,
+        )
+        if animation is None:
+            overlay.deleteLater()
+            return
         animation.finished.connect(self._clear_overlay)
 
         self._overlay = overlay
         self._fade = animation
-        animation.start()
 
     def _clear_overlay(self) -> None:
         if self._fade is not None:

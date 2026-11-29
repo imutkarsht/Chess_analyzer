@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from enum import StrEnum
 
-from PyQt6.QtCore import Qt, QTimer, QVariantAnimation, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtProperty, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter
 from PyQt6.QtWidgets import (
     QFrame,
@@ -42,8 +42,12 @@ from src.gui.components.display.label import Label
 from src.gui.components.feedback.toast_icons import toast_icon
 from src.gui.icons import icon_qicon
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
-from src.gui.theme.motion import MotionDuration, MotionEasing
+from src.gui.theme import (
+    Motion,
+    MotionInterval,
+    MotionPresets,
+    ThemeManager,
+)
 from src.gui.theme.typography import ALLOWED_SIZES, TextRole
 
 
@@ -206,6 +210,9 @@ class Toast(QWidget):
         self._message_text = message
         self._dismissing = False
         self._fade = 0.0
+        self._surface_offset = 0.0
+        self._surface_base = None
+        self._surface_animation = None
         self._angle = 0.0
         self._remaining_ms = 0
         self._deadline = 0.0
@@ -222,15 +229,12 @@ class Toast(QWidget):
         self._timer.timeout.connect(self._on_timeout)
 
         self._spin_timer = QTimer(self)
-        self._spin_timer.setInterval(70)
+        self._spin_timer.setInterval(Motion.interval(MotionInterval.SPINNER))
         self._spin_timer.timeout.connect(self._advance_spinner)
 
         self._build_ui()
         self._apply_options()
         self._start_timer()
-        self._fade_animation = QVariantAnimation(self)
-        self._fade_animation.setEasingCurve(MotionEasing.ENTER)
-        self._fade_animation.valueChanged.connect(self._set_fade)
 
         ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
         ThemeManager.instance().accent_changed.connect(self._on_theme_changed)
@@ -527,15 +531,20 @@ class Toast(QWidget):
     # ------------------------------------------------------------------
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
-        self._fade_in()
+        self._animate_in()
         self._sync_loading_animation()
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._spin_timer.stop()
+        self._stop_surface_animation()
         super().hideEvent(event)
 
     def _sync_loading_animation(self) -> None:
-        if self.is_loading and self.isVisible():
+        if (
+            self.is_loading
+            and self.isVisible()
+            and Motion.should_animate(essential=True)
+        ):
             if not self._spin_timer.isActive():
                 self._spin_timer.start()
         else:
@@ -544,15 +553,118 @@ class Toast(QWidget):
                 self._angle = 0.0
 
     def _advance_spinner(self) -> None:
+        if not Motion.should_animate(essential=True):
+            self._spin_timer.stop()
+            return
         self._angle = (self._angle + 20) % 360
         self._refresh_icon()
 
-    def _fade_in(self) -> None:
-        self._fade_animation.stop()
-        self._fade_animation.setDuration(MotionDuration.FAST)
-        self._fade_animation.setStartValue(self._fade)
-        self._fade_animation.setEndValue(1.0)
-        self._fade_animation.start()
+    @pyqtProperty(float)
+    def surfaceOffset(self) -> float:
+        return self._surface_offset
+
+    @surfaceOffset.setter
+    def surfaceOffset(self, value: float) -> None:
+        self._surface_offset = float(value)
+        if self._surface_base is None:
+            return
+        self._surface.move(
+            self._surface_base.x(),
+            self._surface_base.y() + int(round(self._surface_offset)),
+        )
+
+    def _stop_surface_animation(self) -> None:
+        if self._surface_animation is not None:
+            try:
+                self._surface_animation.stop()
+                self._surface_animation.deleteLater()
+            except RuntimeError:
+                pass
+            self._surface_animation = None
+        Motion.stop(self._opacity, b"opacity")
+        Motion.stop(self, b"surfaceOffset")
+
+    def _slides_down(self) -> bool:
+        try:
+            position = coerce_position(
+                self._options.position or ToastPosition.TOP_RIGHT
+            )
+        except (ValueError, TypeError):
+            position = ToastPosition.TOP_RIGHT
+        return position in _TOP_POSITIONS
+
+    def _animate_in(self) -> None:
+        self._stop_surface_animation()
+        self.layout().activate()
+        self._surface_base = self._surface.pos()
+
+        if not Motion.should_animate():
+            self._set_fade(1.0)
+            self.surfaceOffset = 0.0
+            return
+
+        distance = MotionPresets.TOAST_IN.distance
+        start_offset = -distance if self._slides_down() else distance
+        self._set_fade(0.0)
+        self.surfaceOffset = start_offset
+        fade = Motion.fade(
+            self._opacity,
+            0.0,
+            1.0,
+            preset=MotionPresets.TOAST_IN,
+            replace=False,
+            autostart=False,
+        )
+        slide = Motion.animate(
+            self,
+            b"surfaceOffset",
+            0.0,
+            start=start_offset,
+            preset=MotionPresets.TOAST_IN,
+            replace=False,
+            autostart=False,
+        )
+        if fade is None or slide is None:
+            self._set_fade(1.0)
+            self.surfaceOffset = 0.0
+            return
+        fade.valueChanged.connect(self._set_fade)
+        self._surface_animation = Motion.parallel(self, fade, slide)
+        self._surface_animation.start()
+
+    def _animate_out(self) -> bool:
+        """Return False when motion is off and dismissal should be immediate."""
+        if not Motion.should_animate():
+            return False
+        self._stop_surface_animation()
+        if self._surface_base is None:
+            self._surface_base = self._surface.pos()
+        distance = MotionPresets.TOAST_OUT.distance
+        end_offset = -distance if self._slides_down() else distance
+        fade = Motion.fade(
+            self._opacity,
+            self._fade,
+            0.0,
+            preset=MotionPresets.TOAST_OUT,
+            replace=False,
+            autostart=False,
+        )
+        slide = Motion.animate(
+            self,
+            b"surfaceOffset",
+            end_offset,
+            start=self._surface_offset,
+            preset=MotionPresets.TOAST_OUT,
+            replace=False,
+            autostart=False,
+        )
+        if fade is None or slide is None:
+            return False
+        fade.valueChanged.connect(self._set_fade)
+        self._surface_animation = Motion.parallel(self, fade, slide)
+        self._surface_animation.finished.connect(self._finish_dismiss)
+        self._surface_animation.start()
+        return True
 
     def _set_fade(self, value) -> None:
         self._fade = float(value)
@@ -595,25 +707,18 @@ class Toast(QWidget):
         self._dismissing = True
         self._timer.stop()
         self._spin_timer.stop()
-        self._fade_animation.stop()
+        self._stop_surface_animation()
 
         if immediate:
             self.dismissed.emit(self)
             self.deleteLater()
             return
 
-        animation = QVariantAnimation(self)
-        animation.setDuration(MotionDuration.FAST)
-        animation.setEasingCurve(MotionEasing.EXIT)
-        animation.setStartValue(self._fade)
-        animation.setEndValue(0.0)
-        animation.valueChanged.connect(self._set_fade)
-        animation.finished.connect(self._finish_dismiss)
-        # Keep a reference so the animation is not collected mid-flight.
-        self._dismiss_animation = animation
-        animation.start()
+        if not self._animate_out():
+            self._finish_dismiss()
 
     def _finish_dismiss(self) -> None:
+        self._surface_animation = None
         self.dismissed.emit(self)
         self.deleteLater()
 

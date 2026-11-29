@@ -10,6 +10,7 @@ from src.gui.components.feedback.toast import (
     coerce_position,
     coerce_variant,
 )
+from src.gui.components.feedback.toast_icons import toast_icon
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.theme.palette import LIGHT
@@ -165,6 +166,21 @@ def test_icons_are_monochrome_except_for_errors():
         Styles.get_toast_icon_color("success", semantic=True)
         == Styles.COLOR_ENGINE_READY
     )
+
+
+def test_success_glyph_is_optically_centered(qapp):
+    image = toast_icon("success", "#FFFFFF", 20).pixmap(40, 40).toImage()
+    xs: list[int] = []
+    ys: list[int] = []
+    for y in range(image.height()):
+        for x in range(image.width()):
+            if image.pixelColor(x, y).alpha() > 0:
+                xs.append(x)
+                ys.append(y)
+
+    assert xs and ys
+    assert abs((min(xs) + max(xs)) / 2 - (image.width() - 1) / 2) <= 1
+    assert abs((min(ys) + max(ys)) / 2 - (image.height() - 1) / 2) <= 1
 
 
 def test_theme_change_restyles_live_toasts(window, monkeypatch):

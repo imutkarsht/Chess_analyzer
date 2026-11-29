@@ -25,8 +25,6 @@ from src.gui.theme.motion import Motion
 
 _MIN_STEP = 32
 _MAX_STEP = 160
-_MIN_DURATION = 90
-_MAX_DURATION = 220
 _DEFAULT_STEP = 48
 
 
@@ -84,8 +82,7 @@ class SmoothScroll(QObject):
             return False
 
         distance = abs(target - bar.value())
-        duration = _clamp(_MIN_DURATION + distance * 0.35, _MIN_DURATION, _MAX_DURATION)
-        Motion.scroll_to(bar, target, duration=duration)
+        Motion.scroll_to(bar, target, duration=Motion.scroll_duration(distance))
         event.accept()
         return True
 

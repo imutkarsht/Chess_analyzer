@@ -428,6 +428,22 @@ def _specs() -> tuple[SettingSpec, ...]:
             apply="live",
         ),
         SettingSpec(
+            "motion_mode",
+            "Appearance",
+            "Window & Layout",
+            "Motion",
+            "Animation style across the app. System follows the OS reduced-motion preference.",
+            "choice",
+            "system",
+            apply="live",
+            choices=(
+                Choice("system", "System"),
+                Choice("full", "Full"),
+                Choice("reduced", "Reduced"),
+                Choice("off", "Off"),
+            ),
+        ),
+        SettingSpec(
             "sound_enabled",
             "Appearance",
             "Sound & Feedback",
