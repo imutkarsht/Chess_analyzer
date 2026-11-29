@@ -1202,6 +1202,70 @@ QPushButton#ThemeCard:disabled {{
     border-color: {BORDER};
 }}
 
+/* Analysis preset selector. Card chrome only; labels use semantic roles. */
+QPushButton#AnalysisPresetCard {{
+    background-color: {SURFACE_CARD};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+    padding: 0px;
+    text-align: left;
+}}
+QPushButton#AnalysisPresetCard:hover {{
+    background-color: {SURFACE_LIGHT};
+    border-color: {BORDER_LIGHT};
+}}
+QPushButton#AnalysisPresetCard:pressed {{
+    background-color: {HIGHLIGHT};
+}}
+QPushButton#AnalysisPresetCard:checked {{
+    border: 2px solid {ACCENT};
+}}
+QPushButton#AnalysisPresetCard:checked:hover {{
+    border-color: {ACCENT_HOVER};
+}}
+QPushButton#AnalysisPresetCard[presetTint="green"]:checked {{
+    background-color: {PRESET_GREEN_SUBTLE};
+    border: 2px solid {PRESET_GREEN};
+}}
+QPushButton#AnalysisPresetCard[presetTint="amber"]:checked {{
+    background-color: {PRESET_AMBER_SUBTLE};
+    border: 2px solid {PRESET_AMBER};
+}}
+QPushButton#AnalysisPresetCard[presetTint="violet"]:checked {{
+    background-color: {PRESET_VIOLET_SUBTLE};
+    border: 2px solid {PRESET_VIOLET};
+}}
+QPushButton#AnalysisPresetCard[presetTint="green"]:checked:hover {{
+    border-color: {PRESET_GREEN};
+}}
+QPushButton#AnalysisPresetCard[presetTint="amber"]:checked:hover {{
+    border-color: {PRESET_AMBER};
+}}
+QPushButton#AnalysisPresetCard[presetTint="violet"]:checked:hover {{
+    border-color: {PRESET_VIOLET};
+}}
+QPushButton#AnalysisPresetCard:focus {{
+    border: 2px solid {TEXT_PRIMARY};
+}}
+QPushButton#AnalysisPresetCard[presetTint="green"]:checked:focus {{
+    border: 2px solid {PRESET_GREEN};
+}}
+QPushButton#AnalysisPresetCard[presetTint="amber"]:checked:focus {{
+    border: 2px solid {PRESET_AMBER};
+}}
+QPushButton#AnalysisPresetCard[presetTint="violet"]:checked:focus {{
+    border: 2px solid {PRESET_VIOLET};
+}}
+QLabel#PresetDefaultBadge,
+QLabel#PresetCustomBadge {{
+    background-color: {ACCENT_SUBTLE};
+    color: {ACCENT};
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 700;
+}}
+
 /* Metric card chrome is defined above; its children inherit the card
    surface because they carry no background of their own. */
 

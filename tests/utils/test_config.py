@@ -22,7 +22,8 @@ class TestConfigManager:
             assert manager.get("multi_pv") == 2
             assert manager.get("live_analysis_time") == 0.5
             assert manager.get("live_multi_pv") == 2
-            assert manager.get("analysis_depth") == 18
+            assert manager.get("analysis_depth") == 16
+            assert manager.get("analysis_preset") == "light"
             assert manager.get("time_per_move") == 1.0
             assert manager.get("use_cache") is True
             assert manager.get("engine_lines_enabled") is False

@@ -32,7 +32,7 @@ def test_engine_defaults_fall_back_to_thermal_safe_values(qapp):
 def test_full_analysis_defaults_match_schema(qapp):
     widget = FullAnalysisSettings(_FakeConfig())
 
-    assert widget.depth_combo.currentData() == 18
+    assert widget.depth_combo.currentData() == 16
     assert widget.time_cap_combo.currentData() == 1.0
     assert widget.multi_pv_input.text() == "2"
     assert widget.cache_checkbox.isChecked() is True

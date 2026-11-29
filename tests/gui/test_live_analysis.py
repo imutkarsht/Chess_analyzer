@@ -39,7 +39,7 @@ def test_live_worker_defaults_when_no_config(mocker):
     worker = LiveAnalysisWorker("/fake/stockfish")
     assert worker._live_time() == 0.5
     assert worker._live_multi_pv() == 2
-    assert worker._live_depth() == 18
+    assert worker._live_depth() == 16
     assert worker._threads() == 1
     assert worker._hash() == 128
     assert worker.config_manager is None
@@ -70,7 +70,7 @@ def test_live_limit_defaults_without_config(mocker):
     limit = worker._live_limit()
 
     assert limit.time == 0.5
-    assert limit.depth == 24
+    assert limit.depth == 22
 
 
 def test_live_worker_reads_config(mocker):

@@ -196,3 +196,103 @@ def test_invalid_bool_setting_keeps_the_previous_value(config_dir):
     manager.set("use_cache", "not-a-bool")
 
     assert manager.get("use_cache") is True
+
+
+def test_new_config_defaults_to_light_preset(config_dir):
+    manager = ConfigManager()
+
+    assert manager.analysis_preset == "light"
+    assert manager.engine_threads == 1
+    assert manager.engine_hash == 128
+    assert manager.analysis_depth == 16
+
+
+def test_existing_custom_values_stay_custom_during_migration(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(
+        config_file,
+        {
+            "analysis_depth": 23,
+            "time_per_move": 4.0,
+            "multi_pv": 5,
+            "engine_threads": 3,
+            "engine_hash": 512,
+            "live_analysis_time": 3.0,
+            "live_multi_pv": 5,
+        },
+    )
+
+    manager = ConfigManager()
+
+    assert manager.analysis_preset == "custom"
+    assert manager.analysis_depth == 23
+    assert manager.time_per_move == 4.0
+    assert manager.multi_pv == 5
+    assert manager.engine_threads == 3
+
+
+def test_existing_matching_values_select_light_preset(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(
+        config_file,
+        {
+            "engine_threads": 1,
+            "engine_hash": 128,
+            "analysis_depth": 16,
+            "time_per_move": 1.0,
+            "multi_pv": 2,
+            "live_analysis_time": 0.5,
+            "live_multi_pv": 2,
+        },
+    )
+
+    manager = ConfigManager()
+
+    assert manager.analysis_preset == "light"
+    assert manager.engine_threads == 1
+    assert manager.multi_pv == 2
+
+
+def test_set_many_coerces_and_saves_once(config_dir, monkeypatch):
+    manager = ConfigManager()
+    saves = []
+    monkeypatch.setattr(manager, "save_config", lambda: saves.append(True))
+
+    manager.set_many(
+        {
+            "engine_threads": 2,
+            "engine_hash": 256,
+            "analysis_depth": 20,
+            "time_per_move": 2.0,
+            "multi_pv": 3,
+            "live_analysis_time": 1.0,
+            "live_multi_pv": 3,
+            "analysis_preset": "balanced",
+        }
+    )
+
+    assert saves == [True]
+    assert manager.engine_threads == 2
+    assert manager.analysis_preset == "balanced"
+
+
+def test_stored_preset_downgrades_to_custom_when_values_differ(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(
+        config_file,
+        {
+            "analysis_preset": "light",
+            "engine_threads": 1,
+            "engine_hash": 128,
+            "analysis_depth": 18,
+            "time_per_move": 1.0,
+            "multi_pv": 2,
+            "live_analysis_time": 0.5,
+            "live_multi_pv": 2,
+        },
+    )
+
+    manager = ConfigManager()
+
+    assert manager.analysis_preset == "custom"
+    assert manager.analysis_depth == 18

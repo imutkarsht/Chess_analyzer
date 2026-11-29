@@ -2,6 +2,13 @@ import json
 import os
 from copy import deepcopy
 
+from src.config.analysis_presets import (
+    CUSTOM_PRESET,
+    MANAGED_KEYS,
+    PRESET_KEYS,
+    infer_preset,
+    matches_preset,
+)
 from src.config.settings_schema import (
     SECRET_PROFILE_PREFIX,
     allowed_choice_values,
@@ -61,6 +68,7 @@ class ConfigManager:
             return cfg
 
         changed = False
+        changed = self._migrate_analysis_preset(data) or changed
         for spec in self.DEFAULT_CONFIG:
             if spec not in data:
                 data[spec] = deepcopy(self.DEFAULT_CONFIG[spec])
@@ -76,6 +84,24 @@ class ConfigManager:
         if changed:
             self._write_config(data)
         return data
+
+    def _migrate_analysis_preset(self, data: dict) -> bool:
+        """Infer the preset once and keep stored preset state truthful."""
+        values = {}
+        for key in MANAGED_KEYS:
+            spec = get_spec(key)
+            values[key] = data.get(key, spec.default if spec is not None else None)
+
+        current = data.get("analysis_preset")
+        if current in PRESET_KEYS:
+            if matches_preset(values, current):
+                return False
+            data["analysis_preset"] = CUSTOM_PRESET
+            return True
+        if current == CUSTOM_PRESET:
+            return False
+        data["analysis_preset"] = infer_preset(values)
+        return True
 
     def _migrate_legacy_llm(self, data: dict) -> bool:
         """Build the profile list from the pre-profile flat config."""
@@ -451,6 +477,12 @@ class ConfigManager:
         return self.get_int("engine_threads", int(self._setting_default("engine_threads")))
 
     @property
+    def analysis_preset(self) -> str:
+        return self.get_choice(
+            "analysis_preset", str(self._setting_default("analysis_preset"))
+        )
+
+    @property
     def engine_hash(self) -> int:
         return self.get_int("engine_hash", int(self._setting_default("engine_hash")))
 
@@ -607,6 +639,12 @@ class ConfigManager:
             self.config[key] = ""
             return
         self.config[key] = self._coerce(key, value)
+        self.save_config()
+
+    def set_many(self, values: dict) -> None:
+        """Persist several validated settings with a single config write."""
+        for key, value in values.items():
+            self.config[key] = self._coerce(key, value)
         self.save_config()
 
     def _coerce(self, key: str, value):

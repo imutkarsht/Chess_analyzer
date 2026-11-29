@@ -166,7 +166,7 @@ def test_search_scrolls_to_the_matching_card(qapp, qtbot, isolated_config):
 
 
 def test_analysis_page_groups_cards_and_mirrors_shortcuts(qapp, qtbot, isolated_config):
-    """Analysis owns four cards, and the eval-panel shortcuts share their keys."""
+    """Analysis owns five cards, and the eval-panel shortcuts share their keys."""
     from src.gui.views.settings_view import SettingsView
 
     with patch("src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)):
@@ -174,6 +174,7 @@ def test_analysis_page_groups_cards_and_mirrors_shortcuts(qapp, qtbot, isolated_
         qtbot.addWidget(view)
 
         assert view._settings_pages["Analysis"] == [
+            view.analysis_preset_settings,
             view.engine_settings,
             view.full_analysis_settings,
             view.live_analysis_settings,
