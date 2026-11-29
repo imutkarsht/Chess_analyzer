@@ -33,6 +33,12 @@ filters and table selection keep the checkbox variants. The switch is
 custom-painted with a 160 ms thumb/track animation because QSS cannot animate
 the knob smoothly.
 
+`SliderCounter` renders a progress-style track with a ringed thumb and circular
+step buttons. Increment/decrement tween the value through
+`MotionPresets.STATE`, snap to the step grid, and defer `editingFinished` until
+the tween settles; pressing or dragging the slider stops the tween so direct
+manipulation always wins.
+
 ### Motion
 
 `src/gui/theme/motion.py` is the single motion contract. It owns durations,

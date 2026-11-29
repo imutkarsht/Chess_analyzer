@@ -699,6 +699,71 @@ QSlider::handle:horizontal:hover {{
     background: {ACCENT};
 }}
 
+/* SliderCounter: compact progress-style slider with a ringed thumb. */
+QSlider#CounterSlider::groove:horizontal {{
+    height: 6px;
+    background: {SURFACE_LIGHT};
+    border: 1px solid {BORDER};
+    border-radius: 3px;
+}}
+
+QSlider#CounterSlider::sub-page:horizontal {{
+    background: {ACCENT};
+    border-radius: 3px;
+}}
+
+QSlider#CounterSlider::add-page:horizontal {{
+    background: {SURFACE_LIGHT};
+    border-radius: 3px;
+}}
+
+QSlider#CounterSlider::handle:horizontal {{
+    width: 18px;
+    height: 18px;
+    margin: -7px 0;
+    border-radius: 9px;
+    background: {TEXT_PRIMARY};
+    border: 2px solid {SURFACE};
+}}
+
+QSlider#CounterSlider::handle:horizontal:hover {{
+    background: {ACCENT};
+    border-color: {SURFACE};
+}}
+
+QSlider#CounterSlider::handle:horizontal:pressed {{
+    background: {ACCENT_HOVER};
+    border-color: {SURFACE};
+}}
+
+QSlider#CounterSlider::handle:horizontal:disabled {{
+    background: {TEXT_MUTED};
+    border-color: {BORDER};
+}}
+
+QPushButton#SliderStepButton {{
+    background-color: {SURFACE_LIGHT};
+    border: 1px solid {BORDER};
+    border-radius: 14px;
+    padding: 0;
+}}
+
+QPushButton#SliderStepButton:hover {{
+    background-color: {ACCENT_SUBTLE};
+    border-color: {ACCENT};
+}}
+
+QPushButton#SliderStepButton:pressed {{
+    background-color: {ACCENT_SUBTLE};
+    border-color: {ACCENT_HOVER};
+}}
+
+QLabel#SliderValue {{
+    color: {TEXT_PRIMARY};
+    font-size: 14px;
+    font-weight: 700;
+}}
+
 /* Combo Boxes */
 QComboBox {{
     background-color: {SURFACE_LIGHT};
