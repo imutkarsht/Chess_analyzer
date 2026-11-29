@@ -89,9 +89,10 @@ class ThemeAccentSettings(QGroupBox):
     def _add_tint_row(self, outer: QVBoxLayout) -> None:
         self.tint_checkbox = Checkbox(
             "Accent tint",
-            CheckboxVariant.FLAT,
+            CheckboxVariant.SWITCH,
             parent=self,
         )
+        self.tint_checkbox.setAccessibleName("Accent tint")
         self.tint_checkbox.setToolTip(
             "Mix the accent colour into window and card surfaces. "
             "Available for Light and Dark themes."
@@ -107,6 +108,7 @@ class ThemeAccentSettings(QGroupBox):
         self.tint_row = QWidget(self)
         tint_layout = QHBoxLayout(self.tint_row)
         tint_layout.setContentsMargins(4, 0, 0, 0)
+        tint_layout.setSpacing(10)
         tint_layout.addWidget(self.tint_checkbox)
         tint_layout.addStretch(1)
         outer.addWidget(self.tint_row)

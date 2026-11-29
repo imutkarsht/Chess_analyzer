@@ -182,12 +182,8 @@ class LichessCard(_ProfileCard):
 
         self.explorer_checkbox = self.binder.add(
             "lichess_explorer_enabled",
-            Checkbox(
-                "Use the online Lichess opening explorer (token)",
-                CheckboxVariant.FLAT,
-            ),
+            Checkbox("", CheckboxVariant.SWITCH),
             width=None,
-            inline_hint=False,
         )
         self.register_busy_widgets(self.validate_token_btn)
 

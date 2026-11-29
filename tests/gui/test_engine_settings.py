@@ -1,5 +1,6 @@
 """Analysis cards use binder-driven defaults and typed persistence."""
 
+from src.gui.components import CheckboxVariant
 from src.gui.views.settings.engine_settings import EngineSettings
 from src.gui.views.settings.full_analysis_settings import FullAnalysisSettings
 from src.gui.views.settings.live_analysis_settings import LiveAnalysisSettings
@@ -35,6 +36,7 @@ def test_full_analysis_defaults_match_schema(qapp):
     assert widget.time_cap_combo.currentData() == 1.0
     assert widget.multi_pv_input.text() == "2"
     assert widget.cache_checkbox.isChecked() is True
+    assert widget.cache_checkbox.variant is CheckboxVariant.SWITCH
     widget.deleteLater()
 
 
@@ -84,6 +86,7 @@ def test_live_analysis_defaults_and_commit(qapp):
     assert widget.live_time_input.text() == "0.5"
     assert widget.live_multi_pv_input.text() == "2"
     assert widget.engine_lines_checkbox.isChecked() is False
+    assert widget.engine_lines_checkbox.variant is CheckboxVariant.SWITCH
 
     widget.live_multi_pv_input.setValue(4)
     widget.live_multi_pv_input.editingFinished.emit()

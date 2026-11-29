@@ -28,6 +28,11 @@ Use the shared controls for every UI control: `Button`, `Checkbox`, `Input`,
 `EmptyState`, `StatusBadge`, `SegmentedControl`, `MiniBar`, `SegmentedBar`,
 `Icon`, `IconLabel`, and `ElidedLabel`.
 
+Settings booleans use the animated `CheckboxVariant.SWITCH`; analysis/explorer
+filters and table selection keep the checkbox variants. The switch is
+custom-painted with a 160 ms thumb/track animation because QSS cannot animate
+the knob smoothly.
+
 Construct `Button` directly with a variant and size. Do not reintroduce
 `create_button` or `create_icon_button` factories.
 

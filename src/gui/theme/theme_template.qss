@@ -881,6 +881,23 @@ QCheckBox[checkboxVariant="compact"]::indicator:disabled {{
     background-color: {SURFACE_LIGHT};
 }}
 
+/* Animated settings switch; the track and thumb are custom-painted in
+   src/gui/components/controls/checkbox.py. */
+QCheckBox[checkboxVariant="switch"] {{
+    background: transparent;
+    border: none;
+    padding: 0px;
+    spacing: 10px;
+    color: {TEXT_PRIMARY};
+    font-size: 13px;
+    font-weight: 500;
+}}
+
+QCheckBox[checkboxVariant="switch"]:hover {{
+    background: transparent;
+    border: none;
+}}
+
 /* Radio buttons */
 QRadioButton {{
     color: {TEXT_PRIMARY};

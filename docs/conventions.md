@@ -13,6 +13,7 @@ Patterns and rules for changing the codebase. For layer edges, see
 | Qt-free backend | No PyQt6 or `src.gui` imports in `backend`, `utils`, or `config`. Qt work belongs in `src/workers/`. |
 | Component facade | Import shared widgets from `src.gui.components`, never from a subpackage. |
 | Shared controls | Do not construct raw `QPushButton`, `QLineEdit`, `QComboBox`, `QCheckBox`, `QProgressBar`, or `QListWidget`, and do not use `QLabel` for plain text. |
+| Settings toggles | Boolean settings use `CheckboxVariant.SWITCH`; inline filters and selection keep checkbox variants. |
 | No button factories | Construct `Button` directly with a variant and size. |
 | Theme properties | Static looks live in `theme_template.qss` via object names and dynamic properties. |
 | Canvas refresh | Only canvas and data-driven widgets keep `refresh_styles()`. |
@@ -45,6 +46,10 @@ Patterns and rules for changing the codebase. For layer edges, see
 ## Components and settings
 
 - Use the shared component facade for every control.
+- Boolean settings rows use the animated `CheckboxVariant.SWITCH`; inline
+  filters, bulk selection, and log/consent toggles keep the checkbox variants.
+  The switch stays in the existing control column, so settings rows keep their
+  current label and description alignment.
 - Use `Icon` / `Button` / `IconLabel` with pack-independent icon keys. Do not
   import `qtawesome` outside `src/gui/icons/` or pass raw `fa5s.*` names.
 - Icon packs and variants live in `src/gui/icons/`; `IconStyleManager` owns the

@@ -224,6 +224,9 @@ class SettingsBinder(QObject):
         elif choices and isinstance(widget, Select):
             self._populate_select(widget, choices)
 
+        if spec.kind == "bool" and isinstance(widget, Checkbox):
+            widget.setAccessibleName(label or spec.label)
+
         if advanced is None:
             advanced = spec.tier == "advanced"
         if hint is None:
@@ -252,7 +255,7 @@ class SettingsBinder(QObject):
 
     def _make_widget(self, spec: SettingSpec, choices):
         if spec.kind == "bool":
-            return Checkbox("", CheckboxVariant.FLAT)
+            return Checkbox("", CheckboxVariant.SWITCH)
         if spec.kind == "choice":
             select = make_select(CONTROL_DEFAULT)
             self._populate_select(

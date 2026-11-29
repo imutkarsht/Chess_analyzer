@@ -268,6 +268,12 @@ def test_integrations_page_composes_three_cards_and_persists_network_options(
         ]
 
         view.player_settings.lichess_card.explorer_checkbox.setChecked(False)
+        from src.gui.components import CheckboxVariant
+
+        assert (
+            view.player_settings.lichess_card.explorer_checkbox.variant
+            is CheckboxVariant.SWITCH
+        )
         ttl_combo = view.player_settings.import_network_card.cache_ttl_combo
         ttl_combo.setCurrentIndex(ttl_combo.findData(168))
 
