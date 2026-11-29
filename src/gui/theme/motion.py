@@ -108,6 +108,8 @@ class MotionPresets:
     SWITCH = MotionPreset(160, MotionEasing.STATE)
     DISCLOSURE = MotionPreset(MotionDuration.FAST, MotionEasing.ENTER)
     PAGE_OUT = MotionPreset(MotionDuration.FAST, MotionEasing.ENTER)
+    BOARD = MotionPreset(MotionDuration.FAST, MotionEasing.ENTER)
+    PIECE = MotionPreset(180, MotionEasing.STATE)
     SIDEBAR = MotionPreset(MotionDuration.BASE, MotionEasing.STATE)
 
     TOOLTIP_IN = MotionPreset(MotionDuration.FAST, MotionEasing.ENTER)

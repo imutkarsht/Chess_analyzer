@@ -48,6 +48,8 @@ speed multiplier.
   `Motion.should_animate(essential=True)` for progress indicators.
 - The Appearance → Window & Layout → Motion setting controls `System`, `Full`,
   `Reduced`, and `Off` modes.
+- Board moves slide the moving piece (and castling rook) to its destination with
+  a source snapshot mask; uncorrelated page/position loads cross-fade the board.
 - `tests/architecture/test_motion_guardrails.py` rejects direct Qt animation
   construction, raw duration/easing calls, and hardcoded visual loop intervals.
 
