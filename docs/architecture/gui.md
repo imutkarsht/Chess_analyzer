@@ -46,6 +46,18 @@ item-view autoscroll is disabled so the 60 fps edge autoscroll is the only
 scroll driver. Hover is suppressed while dragging and immediately after a drop
 so no stale row highlight is left behind, and one wheel notch moves one row.
 
+### Analysis presets
+
+Analysis settings expose three Stockfish profiles: Light, Balanced, and Deep.
+The preset table lives in `src/config/analysis_presets.py` and is the single
+source of truth for threads, hash, depth, time cap, Multi-PV, and live-analysis
+values. Presets never change the engine path, cache, books, or API settings.
+
+Light is the default. Manual changes to any managed setting set
+`analysis_preset` to `custom` while preserving the user’s values. Selecting a
+preset again applies the full profile. Existing configs are migrated by
+inferring the closest exact preset match; custom values are never overwritten.
+
 ### Motion
 
 `src/gui/theme/motion/` is the single motion package. `motion/motion.py` owns

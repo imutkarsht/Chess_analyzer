@@ -14,6 +14,7 @@
 
 - **Motion modes and presets**: add `System`, `Full`, `Reduced`, and `Off` modes under Appearance → Window & Layout, with live updates and reduced-motion support.
 - **Animated settings switches**: add `CheckboxVariant.SWITCH` for boolean settings, with a custom-painted 160 ms thumb/track animation.
+- **Stockfish analysis presets**: add Light, Balanced, and Deep profiles in Analysis settings. Presets configure threads, hash, depth, time, Multi-PV, and live-analysis values; Light defaults to depth 16 / 1 s, Balanced to depth 18 / 2 s, and Deep to depth 22 / 5 s. Deeper profiles take longer to analyze, and manual edits switch the profile to Custom.
 - **Board move animation**: slide moving pieces and castling rooks, mask the source square, snap drag-and-drop moves after drop, and keep cross-fades for uncorrelated position loads.
 - **Modern slider counter**: circular step buttons, progress track, animated value steps, step-grid snapping, and direct manipulation taking priority over a running tween.
 - **Dashboard layout reordering**: grip-only drag, animated insertion gap, smooth drop settle, 60 fps edge autoscroll, one-row wheel steps, suppressed stale hover, accessible labels, and high-DPI icon centering.

@@ -1,6 +1,7 @@
 """
 Settings view modules.
 """
+from src.gui.views.settings.analysis_preset_settings import AnalysisPresetSettings
 from src.gui.views.settings.api_settings import ApiSettings, test_llm_sync
 from src.gui.views.settings.backup_settings import BackupSettings
 from src.gui.views.settings.board_pieces_settings import BoardPiecesSettings
@@ -27,6 +28,7 @@ from src.gui.views.settings.theme_accent_settings import ThemeAccentSettings
 from src.gui.views.settings.window_layout_settings import WindowLayoutSettings
 
 __all__ = [
+    'AnalysisPresetSettings',
     'EngineSettings',
     'FullAnalysisSettings',
     'LiveAnalysisSettings',

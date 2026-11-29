@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from src.config.analysis_presets import MANAGED_KEYS, PRESET_KEYS, resolve_preset
 from src.config.settings_schema import SETTINGS
 from src.gui.components import (
     Button,
@@ -30,6 +31,7 @@ from src.gui.components import (
 )
 from src.gui.styles import Styles
 from src.gui.views.settings import (
+    AnalysisPresetSettings,
     ApiSettings,
     BackupSettings,
     BoardPiecesSettings,
@@ -88,6 +90,7 @@ class SettingsView(QWidget):
     def __init__(self):
         super().__init__()
         self.config_manager = ConfigManager()
+        self._applying_analysis_preset = False
 
         # Main layout for the widget itself (contains header and scroll area)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -170,6 +173,7 @@ class SettingsView(QWidget):
         main_layout.addWidget(self.content_container, 1)
 
         # Instantiate modular components
+        self.analysis_preset_settings = AnalysisPresetSettings(self)
         self.engine_settings = EngineSettings(self.config_manager, self)
         self.full_analysis_settings = FullAnalysisSettings(self.config_manager, self)
         self.live_analysis_settings = LiveAnalysisSettings(self.config_manager, self)
@@ -197,6 +201,7 @@ class SettingsView(QWidget):
         self._page_dividers: list[tuple[QFrame, QWidget]] = []
         self._settings_pages = {
             "Analysis": [
+                self.analysis_preset_settings,
                 self.engine_settings,
                 self.full_analysis_settings,
                 self.live_analysis_settings,
@@ -254,7 +259,14 @@ class SettingsView(QWidget):
         self.dashboard_layout_settings.order_changed.connect(
             self.appearance_prefs_changed.emit
         )
-        for card in (self.full_analysis_settings, self.live_analysis_settings):
+        self.analysis_preset_settings.preset_selected.connect(
+            self._apply_analysis_preset
+        )
+        for card in (
+            self.engine_settings,
+            self.full_analysis_settings,
+            self.live_analysis_settings,
+        ):
             card.binder.changed.connect(self._on_analysis_binder_changed)
         for card in (
             self.storage_settings,
@@ -325,11 +337,15 @@ class SettingsView(QWidget):
         self._applied_engine_path = self.config_manager.engine_path
         self._applied_engine_threads = self.config_manager.engine_threads
         self._applied_engine_hash = self.config_manager.engine_hash
+        self.analysis_preset_settings.set_preset(self.config_manager.analysis_preset)
 
         self._apply_mode()
 
     def reload_from_config(self):
         self.config_manager.reload_config()
+        self.analysis_preset_settings.set_preset(
+            self.config_manager.analysis_preset
+        )
         self.engine_settings.reload_from_config()
         self.full_analysis_settings.reload_from_config()
         self.live_analysis_settings.reload_from_config()
@@ -374,9 +390,36 @@ class SettingsView(QWidget):
             divider.setVisible(not card.isHidden())
 
     def _on_analysis_binder_changed(self, key, _value) -> None:
-        """Mirror the panel shortcuts when their settings change."""
+        """Mark a preset custom and mirror panel shortcuts."""
+        if (
+            key in MANAGED_KEYS
+            and not self._applying_analysis_preset
+            and self.config_manager.analysis_preset != "custom"
+        ):
+            self.config_manager.set("analysis_preset", "custom")
+            self.analysis_preset_settings.set_preset("custom")
         if key in {"use_cache", "engine_lines_enabled"}:
             self.analysis_prefs_changed.emit()
+
+    def _apply_analysis_preset(self, key: str) -> None:
+        """Apply all managed settings for a preset in one save."""
+        if key not in PRESET_KEYS:
+            return
+        values = resolve_preset(key)
+        self._applying_analysis_preset = True
+        try:
+            self.config_manager.set_many({**values, "analysis_preset": key})
+            self.engine_settings.binder.load()
+            self.full_analysis_settings.binder.load()
+            self.live_analysis_settings.binder.load()
+            self._applied_engine_threads = self.config_manager.engine_threads
+            self._applied_engine_hash = self.config_manager.engine_hash
+            self.analysis_preset_settings.set_preset(key)
+        finally:
+            self._applying_analysis_preset = False
+
+        self.engine_settings_changed.emit()
+        self.analysis_prefs_changed.emit()
 
     def _on_storage_data_changed(self) -> None:
         """Re-read usage numbers after any storage card mutates local data."""
@@ -735,6 +778,7 @@ class SettingsView(QWidget):
             self._update_mode_toggle_text(self.mode_toggle_btn)
 
         cards = (
+            getattr(self, 'analysis_preset_settings', None),
             getattr(self, 'engine_settings', None),
             getattr(self, 'full_analysis_settings', None),
             getattr(self, 'live_analysis_settings', None),

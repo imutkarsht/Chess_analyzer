@@ -54,7 +54,7 @@ class FullAnalysisSettings(QGroupBox):
         self.binder.add(
             "multi_pv",
             self.multi_pv_input,
-            hint="1–5; raising this multiplies analysis time and heat.",
+            hint="1–5; raising this multiplies analysis time and CPU load.",
             width=None,
         )
 
