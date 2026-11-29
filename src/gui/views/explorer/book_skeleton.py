@@ -96,8 +96,7 @@ class ExplorerBookSkeleton(QWidget):
 
     def stop(self) -> None:
         animation, self._animation = self._animation, None
-        if animation is not None:
-            animation.stop()
+        Motion.stop_animation(animation)
         if self._effect is not None:
             self._effect.setOpacity(0.85)
 

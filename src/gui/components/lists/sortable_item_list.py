@@ -421,15 +421,13 @@ class SortableItemList(QListWidget):
             1.0,
             tween,
             preset=preset or MotionPresets.STATE,
+            on_finished=lambda: self._finish_offsets(targets, animation),
         )
         if animation is None:
             self._offsets = list(targets)
             self.viewport().update()
             return
         self._offset_animation = animation
-        animation.finished.connect(
-            lambda: self._finish_offsets(targets, animation)
-        )
 
     def _finish_offsets(
         self, targets: list[float], animation: QAbstractAnimation
@@ -441,15 +439,8 @@ class SortableItemList(QListWidget):
         self.viewport().update()
 
     def _stop_offset_animation(self) -> None:
-        animation = self._offset_animation
-        self._offset_animation = None
-        if animation is None:
-            return
-        try:
-            animation.stop()
-            animation.deleteLater()
-        except RuntimeError:
-            pass
+        animation, self._offset_animation = self._offset_animation, None
+        Motion.stop_animation(animation)
 
     def _reset_transient_state(self) -> None:
         self._stop_offset_animation()

@@ -858,13 +858,7 @@ class _TooltipPopup(QWidget):
 
     def _stop_show_animation(self) -> None:
         animation, self._show_animation = self._show_animation, None
-        if animation is None:
-            return
-        try:
-            animation.stop()
-            animation.deleteLater()
-        except RuntimeError:
-            pass
+        Motion.stop_animation(animation)
 
     def hide_animated(self) -> None:
         if not self.isVisible():

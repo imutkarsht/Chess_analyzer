@@ -80,8 +80,7 @@ class FadedStackedWidget(QStackedWidget):
 
     def _clear_overlay(self) -> None:
         if self._fade is not None:
-            self._fade.stop()
-            self._fade.deleteLater()
+            Motion.stop_animation(self._fade)
             self._fade = None
         if self._overlay is not None:
             self._overlay.deleteLater()

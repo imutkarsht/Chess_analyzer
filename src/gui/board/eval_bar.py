@@ -45,12 +45,7 @@ class EvalBarWidget(QWidget):
 
     def _stop_animation(self) -> None:
         animation, self._animation = self._animation, None
-        if animation is not None:
-            try:
-                animation.stop()
-                animation.deleteLater()
-            except RuntimeError:
-                pass
+        Motion.stop_animation(animation)
 
     def _set_cp(self, value) -> None:
         self.cp = float(value)

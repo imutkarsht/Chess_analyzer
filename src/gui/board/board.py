@@ -834,11 +834,7 @@ class Board(QWidget):
         labels, self._piece_transition_labels = self._piece_transition_labels, []
         masks, self._piece_transition_masks = self._piece_transition_masks, []
         if group is not None:
-            try:
-                group.stop()
-                group.deleteLater()
-            except RuntimeError:
-                pass
+            Motion.stop_animation(group)
         for widget in (*labels, *masks):
             try:
                 widget.hide()
@@ -855,12 +851,7 @@ class Board(QWidget):
         self._board_transition_effect = None
         overlay = self._board_transition_overlay
         self._board_transition_overlay = None
-        if animation is not None:
-            try:
-                animation.stop()
-                animation.deleteLater()
-            except RuntimeError:
-                pass
+        Motion.stop_animation(animation)
         if effect is not None:
             Motion.stop(effect, b"opacity")
         if overlay is not None:

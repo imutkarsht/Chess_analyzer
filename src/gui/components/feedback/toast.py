@@ -575,13 +575,8 @@ class Toast(QWidget):
         )
 
     def _stop_surface_animation(self) -> None:
-        if self._surface_animation is not None:
-            try:
-                self._surface_animation.stop()
-                self._surface_animation.deleteLater()
-            except RuntimeError:
-                pass
-            self._surface_animation = None
+        animation, self._surface_animation = self._surface_animation, None
+        Motion.stop_animation(animation)
         Motion.stop(self._opacity, b"opacity")
         Motion.stop(self, b"surfaceOffset")
 

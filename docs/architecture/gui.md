@@ -56,6 +56,8 @@ choreography shared by multiple widgets, such as `fade_slide` and `pulse`.
 
 - Use `Motion.animate` / `Motion.fade` / `Motion.animate_value`.
 - Build combined motion with `Motion.parallel` / `Motion.sequence`.
+- Release a tween or group with `Motion.stop_animation`; `animate_value` accepts
+  `on_finished` for value-driven animations.
 - Use shared recipes from `motion_patterns` instead of rebuilding the same
   fade/slide/pulse choreography in each widget.
 - Use `MotionPresets` rather than raw durations.

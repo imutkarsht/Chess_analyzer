@@ -17,16 +17,6 @@ from PyQt6.QtWidgets import QGraphicsOpacityEffect
 from src.gui.theme.motion.motion import Motion, MotionPreset, MotionPresets
 
 
-def _discard(animation: QAbstractAnimation | None) -> None:
-    if animation is None:
-        return
-    try:
-        animation.stop()
-        animation.deleteLater()
-    except RuntimeError:
-        pass
-
-
 def fade_slide(
     parent: QObject,
     target: QObject,
@@ -64,8 +54,8 @@ def fade_slide(
         autostart=False,
     )
     if fade is None or slide is None:
-        _discard(fade)
-        _discard(slide)
+        Motion.stop_animation(fade)
+        Motion.stop_animation(slide)
         target.setProperty(prop.decode(), end)
         effect.setOpacity(opacity_end)
         if on_opacity is not None:
@@ -113,8 +103,8 @@ def pulse(
         autostart=False,
     )
     if fade_in is None or fade_out is None:
-        _discard(fade_in)
-        _discard(fade_out)
+        Motion.stop_animation(fade_in)
+        Motion.stop_animation(fade_out)
         effect.setOpacity(high)
         return None
 

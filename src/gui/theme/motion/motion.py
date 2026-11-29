@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Core motion contract: durations, easings, presets and animation helpers.
 
 Every animated surface in the GUI pulls its timing from this module, so the app
@@ -27,6 +28,7 @@ from enum import StrEnum
 from typing import Any
 
 from PyQt6.QtCore import (
+    QAbstractAnimation,
     QEasingCurve,
     QObject,
     QParallelAnimationGroup,
@@ -292,6 +294,7 @@ class Motion:
         easing: QEasingCurve.Type = MotionEasing.STATE,
         preset: MotionPreset | None = None,
         loops: int = 1,
+        on_finished: Callable[[], None] | None = None,
     ) -> QVariantAnimation | None:
         """Tween a bare value (no Qt property) and feed it to ``on_value``."""
         if preset is not None:
@@ -308,6 +311,8 @@ class Motion:
         animation.setEndValue(end)
         animation.setLoopCount(loops)
         animation.valueChanged.connect(on_value)
+        if on_finished is not None:
+            animation.finished.connect(on_finished)
         animation.start()
         return animation
 
@@ -391,6 +396,17 @@ class Motion:
     def stop(cls, target: QObject, prop: bytes) -> None:
         """Cancel a running tween without jumping to its end value."""
         cls._take((id(target), bytes(prop)))
+
+    @staticmethod
+    def stop_animation(animation: QAbstractAnimation | None) -> None:
+        """Stop and release a tween or group obtained from this module."""
+        if animation is None:
+            return
+        try:
+            animation.stop()
+            animation.deleteLater()
+        except RuntimeError:
+            pass
 
     # -- internals ----------------------------------------------------------
 

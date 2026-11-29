@@ -55,8 +55,7 @@ class _CardLayer(QWidget):
                 anim.finished.disconnect()
             except (TypeError, RuntimeError):
                 pass
-            anim.stop()
-            anim.deleteLater()
+        Motion.stop_animation(anim)
 
     def resizeEvent(self, event):
         bounds = self._card_bounds()

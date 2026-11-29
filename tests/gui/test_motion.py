@@ -134,3 +134,25 @@ def test_parallel_and_sequence_groups_own_their_animations(qtbot):
     assert sequence.animationCount() == 2
     parallel.deleteLater()
     sequence.deleteLater()
+
+
+def test_value_animation_finishes_and_reports(qtbot):
+    widget = QWidget()
+    qtbot.addWidget(widget)
+    Motion.set_enabled(True)
+    values: list[float] = []
+    finished: list[bool] = []
+
+    animation = Motion.animate_value(
+        widget,
+        0.0,
+        1.0,
+        values.append,
+        preset=MotionPresets.STATE,
+        on_finished=lambda: finished.append(True),
+    )
+
+    assert animation is not None
+    qtbot.waitUntil(lambda: finished == [True], timeout=1000)
+    assert values[-1] == 1.0
+    Motion.stop_animation(animation)
