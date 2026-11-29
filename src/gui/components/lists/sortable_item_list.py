@@ -67,7 +67,7 @@ class _SortableItemDelegate(QStyledItemDelegate):
         self._list = list_widget
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802 - Qt override
-        return QSize(0, _ROW_HEIGHT)
+        return QSize(0, self._list.row_height())
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         if self._list.is_dragged_row(index.row()):
@@ -111,15 +111,7 @@ class _SortableItemDelegate(QStyledItemDelegate):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(rect.adjusted(0, 0, -1, -1), 8, 8)
 
-        leading_center = rect.center().y()
-        self._draw_handle(painter, rect, hovered, leading_center)
-        self._draw_icon(
-            painter,
-            rect,
-            leading_center,
-            index.data(_ICON_ROLE) or "",
-        )
-        self._draw_text(painter, rect, index, option.font)
+        self._list.paint_row(painter, rect, index, hovered, option.font)
         painter.restore()
 
     @staticmethod
@@ -218,6 +210,8 @@ class SortableItemList(QListWidget):
     """A reusable list whose rows reorder smoothly from the grip handle."""
 
     order_changed = pyqtSignal(list)
+    drag_finished = pyqtSignal()
+    offsets_settled = pyqtSignal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -257,7 +251,41 @@ class SortableItemList(QListWidget):
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         # One wheel notch moves exactly one row, eased by the shared router.
-        SmoothScroll(self, step=_ROW_HEIGHT)
+        SmoothScroll(self, step=self.row_height())
+
+    # ------------------------------------------------------------------
+    # Rendering hooks
+    # ------------------------------------------------------------------
+    def row_height(self) -> int:
+        """Row height for delegates, offsets, and wheel scrolling."""
+        return _ROW_HEIGHT
+
+    def paint_row(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        index,
+        hovered: bool,
+        base_font: QFont | None = None,
+    ) -> None:
+        """Paint row content; subclasses can replace the default layout."""
+        leading_center = rect.center().y()
+        _SortableItemDelegate._draw_handle(painter, rect, hovered, leading_center)
+        _SortableItemDelegate._draw_icon(
+            painter,
+            rect,
+            leading_center,
+            index.data(_ICON_ROLE) or "",
+        )
+        _SortableItemDelegate._draw_text(painter, rect, index, base_font)
+
+    def handle_contains(self, row: int, position: QPoint) -> bool:
+        """Return True when a press at ``position`` should begin a drag."""
+        return row >= 0 and position.x() <= _HANDLE_WIDTH
+
+    def _on_drag_started(self) -> None:
+        """Hook for subclasses that need to change visuals during a drag."""
+        return
 
     # ------------------------------------------------------------------
     # Data
@@ -318,11 +346,18 @@ class SortableItemList(QListWidget):
             return
         if not 0 <= source < self.count() or not 0 <= destination < self.count():
             return
-        row = self.takeItem(source)
-        if row is None:
-            return
-        self.insertItem(destination, row)
-        self.setCurrentItem(row)
+        model = self.model()
+        # QListWidget.moveRow keeps item widgets attached; take/insert would
+        # delete the custom queue row and its remove button.
+        target = destination + 1 if destination > source else destination
+        if not model.moveRow(self.rootIndex(), source, self.rootIndex(), target):
+            row = self.takeItem(source)
+            if row is None:
+                return
+            self.insertItem(destination, row)
+        row = self.item(destination)
+        if row is not None:
+            self.setCurrentItem(row)
         self.order_changed.emit(self.keys())
 
     def fit_to_contents(self) -> None:
@@ -335,7 +370,7 @@ class SortableItemList(QListWidget):
             self.fit_to_contents()
             return
         if self.count() > rows:
-            self.setFixedHeight(rows * _ROW_HEIGHT)
+            self.setFixedHeight(rows * self.row_height())
         else:
             self.fit_to_contents()
 
@@ -397,14 +432,17 @@ class SortableItemList(QListWidget):
         if len(targets) != self.count():
             self._offsets = [0.0] * self.count()
             self.viewport().update()
+            self.offsets_settled.emit()
             return
         start = list(self._offsets)
         if start == targets:
             self.viewport().update()
+            self._emit_settled(targets)
             return
         if not Motion.should_animate():
             self._offsets = list(targets)
             self.viewport().update()
+            self._emit_settled(targets)
             return
 
         def tween(value) -> None:
@@ -426,8 +464,13 @@ class SortableItemList(QListWidget):
         if animation is None:
             self._offsets = list(targets)
             self.viewport().update()
+            self._emit_settled(targets)
             return
         self._offset_animation = animation
+
+    def _emit_settled(self, targets: list[float]) -> None:
+        if all(abs(value) < 0.01 for value in targets):
+            self.offsets_settled.emit()
 
     def _finish_offsets(
         self, targets: list[float], animation: QAbstractAnimation
@@ -437,6 +480,7 @@ class SortableItemList(QListWidget):
         self._offset_animation = None
         self._offsets = list(targets)
         self.viewport().update()
+        self._emit_settled(targets)
 
     def _stop_offset_animation(self) -> None:
         animation, self._offset_animation = self._offset_animation, None
@@ -517,6 +561,7 @@ class SortableItemList(QListWidget):
             drag.setPixmap(pixmap)
             drag.setHotSpot(self._press_pos - rect.topLeft())
         self._drag_active = True
+        self._on_drag_started()
         self.viewport().update()
 
         QApplication.setOverrideCursor(Qt.CursorShape.ClosedHandCursor)
@@ -530,6 +575,7 @@ class SortableItemList(QListWidget):
             if self._drag_source_row is not None:
                 self._cancel_drag()
             self.viewport().unsetCursor()
+            self.drag_finished.emit()
 
     def _cancel_drag(self) -> None:
         self._drag_active = False
@@ -684,7 +730,8 @@ class SortableItemList(QListWidget):
         self._press_row = index.row() if index.isValid() else None
         self._press_pos = position
         self._press_on_handle = (
-            index.isValid() and position.x() <= _HANDLE_WIDTH
+            index.isValid()
+            and self.handle_contains(index.row(), position)
         )
 
     def mouseMoveEvent(self, event) -> None:
@@ -698,7 +745,7 @@ class SortableItemList(QListWidget):
             self.viewport().update()
         over_handle = (
             self.indexAt(position).isValid()
-            and position.x() <= _HANDLE_WIDTH
+            and self.handle_contains(self.indexAt(position).row(), position)
         )
         self.viewport().setCursor(
             Qt.CursorShape.OpenHandCursor

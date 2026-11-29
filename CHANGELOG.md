@@ -1,6 +1,73 @@
 # Changelog
 
+## v2.7.0 - 2026-11-29
+
+### Highlights
+
+- **Central motion system**: one motion contract for the whole app, with System, Full, Reduced, and Off modes, shared presets, reusable fade/slide and pulse patterns, and central animation cleanup.
+- **Interaction polish**: animated settings switches, modern stepped sliders, board piece movement, smoother toast/overlay/tooltip motion, and a rebuilt dashboard card reorder list.
+- **Visual refresh**: appearance gallery with curated themes, accent presets and tint, centralized QSS, refined labels and badges, and soft danger buttons.
+- **Central icon system**: semantic icon keys, Phosphor outline support, icon style/variant settings, and crisp high-DPI rendering.
+- **Unified feedback surfaces**: an app-wide tooltip system and animated in-window overlay dialogs.
+
+### Features
+
+- **Motion modes and presets**: add `System`, `Full`, `Reduced`, and `Off` modes under Appearance → Window & Layout, with live updates and reduced-motion support.
+- **Animated settings switches**: add `CheckboxVariant.SWITCH` for boolean settings, with a custom-painted 160 ms thumb/track animation.
+- **Board move animation**: slide moving pieces and castling rooks, mask the source square, snap drag-and-drop moves after drop, and keep cross-fades for uncorrelated position loads.
+- **Modern slider counter**: circular step buttons, progress track, animated value steps, step-grid snapping, and direct manipulation taking priority over a running tween.
+- **Dashboard layout reordering**: grip-only drag, animated insertion gap, smooth drop settle, 60 fps edge autoscroll, one-row wheel steps, suppressed stale hover, accessible labels, and high-DPI icon centering.
+- **Appearance gallery and themes**: replace the theme dropdown with preview cards; add Parchment, Nord, Sage, Ember, and High Contrast; add mode-aware accent presets and an accent tint modifier.
+- **Central icon layer**: semantic icon keys, Font Awesome and Phosphor outline packs, icon style/variant settings, and high-DPI rasterization.
+- **App-wide tooltip system**: shared popup, placement/dismissal handling, semantic tooltip factories, item-view support, and an app-wide toggle.
+- **In-window overlay dialogs**: replace the lightweight native-window dialogs with animated overlay panels, focus handling, backdrop isolation, and native fallbacks where required.
+
+### Improvements
+
+- **Central QSS architecture**: move widget chrome into `theme_template.qss`, introduce `ThemeBundle` palettes, remove cascade-style per-widget sheets, and make theme switches cheaper.
+- **Component consistency**: complete the shared component facade, centralize raw Qt controls, and standardise labels, badges, buttons, inputs, tabs, segmented controls, pagination, skeletons, and progress indicators.
+- **Performance**: single application stylesheet application, lazy rebuilds for hidden pages, coalesced analysis UI updates, lighter metric summaries, and reduced repeated style work.
+- **Tooltips and accessible affordances**: route existing tooltips through the shared manager, add item-view and disabled-control tooltips, and improve high-DPI icon rendering.
+- **Documentation**: restructure architecture and contributor guides into focused topic documents with package-boundary and documentation guards.
+
+### Bug Fixes
+
+- Remove the Chess.com HTML scraping fallback and raise the public recent-game import cap to 50.
+- Refresh variation viewport and eval-bar colours when themes change.
+- Fix overlay timer cleanup, worker shutdown, focus handling, and native-dialog fallback paths.
+- Fix accent and light-theme contrast across labels, badges, engine lines, and book ratios.
+- Fix high-DPI icon centering and stale hover effects in the sortable list.
+- Fix board drag-and-drop replaying the slide after drop; dropped pieces now snap into place.
+- Fix eval-bar float/integer animation handling.
+- **Linux AppImage compatibility**: build the AppImage on Ubuntu 22.04 so it targets GLIBC 2.35 instead of the `ubuntu-latest` runner's newer GLIBC. This restores startup on Debian 13 and Linux Mint systems with GLIBC 2.41.
+
+### Under the Hood
+
+- Enforce architecture boundaries and absolute imports.
+- Consolidate duplicated backend/GUI utilities.
+- Move Qt workers into `src/workers/` and register/clean them up centrally.
+- Centralize termination detection and remove the metrics facade.
+- Add typed `ConfigManager` accessors.
+- Split `AnalysisPanel` into focused tabs.
+- Decompose `MainWindow` mixins into controllers.
+- Split `styles.py` into a styles package.
+- Split the motion contract into `motion/motion.py` and `motion/motion_patterns.py`.
+- Add `Motion.stop_animation()` and `animate_value(on_finished=...)` to centralize animation cleanup.
+- Add changed-line hygiene checks, source/test guardrails, and CI integration.
+
+### Chores
+
+- Add SPDX headers and licence checks for changed files.
+- Add test-hygiene, icon, motion, theme-token, and boundary guards.
+- Remove unused icon assets and refresh attribution files.
+- Keep release version resolution dynamic across runtime, updater, installers, and CI.
+
+### Contributors
+
+- **Utkarsh Tiwari** ([@imutkarsht](https://github.com/imutkarsht)) — maintainer and release engineering.
+
 ## v2.6.1 - 2026-11-18
+
 
 ### Licensing
 

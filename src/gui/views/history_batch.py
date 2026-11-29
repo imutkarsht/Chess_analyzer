@@ -7,14 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from PyQt6 import sip
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QFrame,
     QHBoxLayout,
-    QListWidget,
-    QListWidgetItem,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -36,6 +34,8 @@ from src.gui.components import (
     IconLabel,
     Label,
     MiniBar,
+    SortableItem,
+    SortableItemList,
     StatusBadge,
     TextRole,
     TextTone,
@@ -53,6 +53,9 @@ class UpNextEntry:
     moves: int
     eta_seconds: float | None = None
     number: int = 0
+
+
+_ENTRY_ROLE = Qt.ItemDataRole.UserRole + 10
 
 
 class BatchSelectionBar(QFrame):
@@ -169,6 +172,7 @@ class _QueueRow(QWidget):
         handle = IconLabel(size=16)
         handle.set_icon("grip-vertical")
         handle.setToolTip("Drag to reorder")
+        handle.setCursor(Qt.CursorShape.OpenHandCursor)
         layout.addWidget(handle)
 
         self.remove_button = Button(
@@ -227,47 +231,202 @@ class _QueueRow(QWidget):
         return
 
 
-class _ReorderList(QListWidget):
-    """Internal-move list used by the Up next section."""
+class _ReorderList(SortableItemList):
+    """Animated internal-move list used by the Up next section."""
 
-    drag_finished = pyqtSignal()
+    drag_settled = pyqtSignal()
+    remove_requested = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("BatchUpNextList")
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self.setDragEnabled(True)
-        self.setAcceptDrops(True)
-        self.setDropIndicatorShown(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.setSpacing(0)
-        self.setUniformItemSizes(True)
-        self._dragging = False
+        self._row_widgets: dict[str, _QueueRow] = {}
+        self._drag_hidden = False
+        self.offsets_settled.connect(self._show_row_widgets)
 
-    @property
-    def is_dragging(self) -> bool:
-        return self._dragging
+    def row_height(self) -> int:
+        return 42
 
-    def startDrag(self, supported_actions):
-        self._dragging = True
-        try:
-            super().startDrag(supported_actions)
-        finally:
-            self._dragging = False
-            self.drag_finished.emit()
+    def handle_contains(self, row: int, position: QPoint) -> bool:
+        """The queue grip sits at the right, before the remove action."""
+        return row >= 0 and position.x() >= self.viewport().width() - 64
+
+    def _on_drag_started(self) -> None:
+        self._drag_hidden = True
+        for widget in self._row_widgets.values():
+            widget.hide()
+
+    def _show_row_widgets(self) -> None:
+        if self.is_dragging:
+            return
+        for widget in self._row_widgets.values():
+            widget.show()
+        if self._drag_hidden:
+            self._drag_hidden = False
+            self.drag_settled.emit()
+
+    def set_entries(self, entries: list[UpNextEntry]) -> None:
+        self._row_widgets.clear()
+        super().set_items(
+            [SortableItem(entry.game_id, entry.label) for entry in entries]
+        )
+        for row, entry in enumerate(entries):
+            item = self.item(row)
+            if item is None:
+                continue
+            item.setData(_ENTRY_ROLE, entry)
+            widget = _QueueRow(row + 1, entry)
+            widget.remove_requested.connect(self.remove_requested.emit)
+            widget.drag_requested.connect(self.begin_drag)
+            self.setItemWidget(item, widget)
+            self._row_widgets[entry.game_id] = widget
+        self._show_row_widgets()
+
+    def remove_entry(self, game_id: str) -> None:
+        for row in range(self.count()):
+            item = self.item(row)
+            if item is None or item.data(Qt.ItemDataRole.UserRole) != game_id:
+                continue
+            widget = self.itemWidget(item)
+            self.takeItem(row)
+            self._row_widgets.pop(game_id, None)
+            if widget is not None:
+                widget.deleteLater()
+            return
+
+    def _render_drag_pixmap(self, index):
+        widget = self.itemWidget(self.item(index.row()))
+        if isinstance(widget, _QueueRow):
+            return widget.grab()
+        return super()._render_drag_pixmap(index)
 
     def begin_drag(self, game_id: str) -> None:
         for row in range(self.count()):
             item = self.item(row)
-            widget = self.itemWidget(item)
-            if isinstance(widget, _QueueRow) and widget.entry.game_id == game_id:
-                self.setCurrentItem(item)
-                self.startDrag(Qt.DropAction.MoveAction)
-                return
+            if item is None or item.data(Qt.ItemDataRole.UserRole) != game_id:
+                continue
+            self.setCurrentItem(item)
+            rect = self.visualRect(self.model().index(row, 0))
+            self._press_row = row
+            self._press_pos = QPoint(
+                rect.right() - 40,
+                rect.center().y(),
+            )
+            self._press_on_handle = True
+            self.startDrag(Qt.DropAction.MoveAction)
+            return
+
+    def paint_row(
+        self,
+        painter: QPainter,
+        rect,
+        index,
+        hovered: bool,
+        base_font: QFont | None = None,
+    ) -> None:
+        entry = index.data(_ENTRY_ROLE)
+        if not isinstance(entry, UpNextEntry):
+            super().paint_row(painter, rect, index, hovered, base_font)
+            return
+
+        painter.save()
+        base = QFont(base_font or painter.font())
+        muted = QColor(Styles.COLOR_TEXT_MUTED)
+        secondary = QColor(Styles.COLOR_TEXT_SECONDARY)
+        primary = QColor(Styles.COLOR_TEXT_PRIMARY)
+
+        number_font = QFont(base)
+        number_font.setPixelSize(11)
+        painter.setFont(number_font)
+        painter.setPen(QPen(muted))
+        painter.drawText(
+            rect.adjusted(12, 0, 0, 0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            str(entry.number or index.row() + 1),
+        )
+
+        remove_left = rect.right() - 8 - 24
+        grip_left = remove_left - 10 - 16
+        eta_right = grip_left - 10
+        eta_left = eta_right - 58
+        moves_right = eta_left - 10
+        moves_left = moves_right - 72
+        title_left = rect.left() + 40
+        title_right = moves_left - 10
+
+        title_font = QFont(base)
+        title_font.setPixelSize(13)
+        title_font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(title_font)
+        painter.setPen(QPen(primary))
+        title_width = max(10, title_right - title_left)
+        painter.drawText(
+            rect.adjusted(
+                title_left - rect.left(),
+                0,
+                -(rect.right() - title_right),
+                0,
+            ),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            painter.fontMetrics().elidedText(
+                entry.label, Qt.TextElideMode.ElideRight, title_width
+            ),
+        )
+
+        meta_font = QFont(base)
+        meta_font.setPixelSize(11)
+        painter.setFont(meta_font)
+        painter.setPen(QPen(muted))
+        moves_text = f"{entry.moves} moves" if entry.moves else "—"
+        painter.drawText(
+            rect.adjusted(
+                moves_left - rect.left(),
+                0,
+                -(rect.right() - moves_right),
+                0,
+            ),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            moves_text,
+        )
+        eta_text = (
+            f"~{format_clock(entry.eta_seconds, pad_minutes=True, round_seconds=True)}"
+            if entry.eta_seconds is not None
+            else "—"
+        )
+        painter.drawText(
+            rect.adjusted(
+                eta_left - rect.left(),
+                0,
+                -(rect.right() - eta_right),
+                0,
+            ),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            eta_text,
+        )
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(secondary if hovered else muted)
+        center_y = rect.center().y()
+        for column in (0, 1):
+            x = grip_left + 3 + column * 6
+            for dot in (-1, 0, 1):
+                painter.drawEllipse(x, center_y + dot * 5 - 2, 3, 3)
+
+        # Keep the remove affordance visible while the row widgets are hidden
+        # during a drag; the real button returns after the settle.
+        x_pen = QPen(secondary if hovered else muted)
+        x_pen.setWidthF(1.4)
+        x_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(x_pen)
+        remove_center_x = remove_left + 12
+        for delta in (-4, 4):
+            painter.drawLine(
+                remove_center_x + delta,
+                center_y - 4,
+                remove_center_x - delta,
+                center_y + 4,
+            )
+        painter.restore()
 
 
 class BatchQueueCard(QFrame):
@@ -442,8 +601,9 @@ class BatchQueueCard(QFrame):
             Label("Up next", role=TextRole.BODY, tone=TextTone.SECONDARY)
         )
         self.up_next_list = _ReorderList()
-        self.up_next_list.model().rowsMoved.connect(self._on_rows_moved)
-        self.up_next_list.drag_finished.connect(self._apply_pending_up_next)
+        self.up_next_list.remove_requested.connect(self.remove_requested.emit)
+        self.up_next_list.order_changed.connect(self._on_rows_moved)
+        self.up_next_list.drag_settled.connect(self._apply_pending_up_next)
         up_next_layout.addWidget(self.up_next_list)
         root.addWidget(self.up_next_container)
 
@@ -572,15 +732,7 @@ class BatchQueueCard(QFrame):
         entries = self._up_next
         self._populating_up_next = True
         try:
-            self.up_next_list.clear()
-            for number, entry in enumerate(entries, start=1):
-                item = QListWidgetItem()
-                item.setSizeHint(QSize(0, 42))
-                row = _QueueRow(number, entry)
-                row.remove_requested.connect(self.remove_requested.emit)
-                row.drag_requested.connect(self.up_next_list.begin_drag)
-                self.up_next_list.addItem(item)
-                self.up_next_list.setItemWidget(item, row)
+            self.up_next_list.set_entries(entries)
             rows = min(3, max(1, len(entries)))
             self.up_next_list.setFixedHeight(42 * rows + 2)
         finally:
@@ -599,13 +751,7 @@ class BatchQueueCard(QFrame):
         if was_dirty:
             self._rebuild_up_next()
             return
-        for row in range(self.up_next_list.count()):
-            item = self.up_next_list.item(row)
-            widget = self.up_next_list.itemWidget(item)
-            if isinstance(widget, _QueueRow) and widget.entry.game_id == game_id:
-                self.up_next_list.takeItem(row)
-                widget.deleteLater()
-                break
+        self.up_next_list.remove_entry(game_id)
         numbers = sorted(entry.number for entry in self._up_next if entry.number)
         if len(numbers) != len(self._up_next):
             numbers = list(range(1, len(self._up_next) + 1))
@@ -798,6 +944,10 @@ class BatchQueueCard(QFrame):
                     )
                 )
         self._up_next = reordered
+        for row, entry in enumerate(reordered):
+            item = self.up_next_list.item(row)
+            if item is not None:
+                item.setData(_ENTRY_ROLE, entry)
         self.reorder_requested.emit(order)
 
     def _set_running_buttons(self) -> None:

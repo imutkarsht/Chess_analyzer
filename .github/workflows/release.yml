@@ -132,7 +132,10 @@ jobs:
   build-linux:
     name: Build Linux AppImage
     needs: [prepare-version]
-    runs-on: ubuntu-latest
+    # Build on an older distro so the AppImage links against an older GLIBC.
+    # ubuntu-latest currently produces artifacts that fail on Debian 13 / Mint
+    # with GLIBC 2.41. Ubuntu 22.04 keeps the compatibility floor at 2.35.
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
 
     steps:

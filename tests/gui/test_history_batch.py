@@ -2,6 +2,7 @@
 
 import json
 
+from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QLabel
 
 from src.backend.models.analysis_batch import (
@@ -281,3 +282,65 @@ def test_batch_queue_card_renders_running_paused_and_summary_states(qtbot, qapp)
     assert card.up_next_list.count() == 0
     card.show()
     qtbot.waitUntil(lambda: card.up_next_list.count() == 1, timeout=500)
+
+
+def test_up_next_begin_drag_prepares_the_shared_drag_path(qtbot, monkeypatch):
+    card = BatchQueueCard()
+    qtbot.addWidget(card)
+    card.show()
+    card.show_batch(AnalysisBatch(state=BATCH_RUNNING, items=[]))
+    card.set_up_next(
+        [
+            UpNextEntry("a", "Alice vs Bob", 30, 60),
+            UpNextEntry("b", "Carol vs Dave", 40, 80),
+        ]
+    )
+
+    started: list[object] = []
+    monkeypatch.setattr(
+        card.up_next_list,
+        "startDrag",
+        lambda action: started.append(action),
+    )
+
+    card.up_next_list.begin_drag("b")
+
+    assert started
+    assert card.up_next_list._press_row == 1
+    assert card.up_next_list._press_on_handle is True
+
+
+def test_up_next_reorder_uses_the_shared_animated_gap(qtbot, qapp):
+    card = BatchQueueCard()
+    qtbot.addWidget(card)
+    card.show()
+    card.show_batch(AnalysisBatch(state=BATCH_RUNNING, items=[]))
+    card.set_up_next(
+        [
+            UpNextEntry("a", "Alice vs Bob", 30, 60),
+            UpNextEntry("b", "Carol vs Dave", 40, 80),
+            UpNextEntry("c", "Eve vs Frank", 50, 100),
+        ]
+    )
+    qapp.processEvents()
+
+    order_changes: list[list[str]] = []
+    card.reorder_requested.connect(order_changes.append)
+    card.up_next_list.move_item(0, 1)
+    qapp.processEvents()
+    assert order_changes == [["b", "a", "c"]]
+
+    up_next = card.up_next_list
+    up_next._drag_source_row = 0
+    up_next._drag_active = True
+    up_next._on_drag_started()
+    assert all(widget.isHidden() for widget in up_next._row_widgets.values())
+
+    row_rect = up_next.visualRect(up_next.model().index(1, 0))
+    up_next._update_drop_target(
+        QPointF(row_rect.center().x(), row_rect.bottom() - 2)
+    )
+    assert up_next._offsets == [0.0, -42.0, 0.0]
+
+    up_next._cancel_drag()
+    assert all(not widget.isHidden() for widget in up_next._row_widgets.values())
