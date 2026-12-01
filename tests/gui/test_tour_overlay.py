@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import pytest
-from PyQt6.QtCore import QEvent, QPoint, QRect, Qt
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from src.config.tour.registry import Tour, TourStep
+from src.gui.components import Button
 from src.gui.theme import Motion
 from src.gui.tour.overlay import TourOverlay
 
@@ -104,7 +105,10 @@ def _show(
 
 
 def _rect_in_host(host: QWidget, target: QWidget) -> QRect:
-    return QRect(target.mapTo(host, QPoint(0, 0)), target.size())
+    return QRect(
+        target.mapTo(host, QPoint(0, 0)),
+        QSize(target.width(), target.height()),
+    )
 
 
 def test_bubble_is_placed_without_overlapping_the_target(host, qtbot) -> None:
@@ -121,6 +125,19 @@ def test_bubble_is_placed_without_overlapping_the_target(host, qtbot) -> None:
     assert overlay._caret_side in {"up", "down", "left", "right"}
     assert overlay.mask().contains(target_rect.center()) is False
     assert overlay.mask().contains(QPoint(host.width() - 4, host.height() - 4))
+
+
+def test_button_targets_use_widget_dimensions(host, qtbot) -> None:
+    overlay, _manager = _overlay(host, qtbot)
+    target = Button("Load Game")
+    target.setParent(host)
+    target.setGeometry(40, 40, 140, 40)
+    target.show()
+
+    assert _show(overlay, target) is True
+    assert overlay.bubble.geometry().intersects(
+        _rect_in_host(host, target)
+    ) is False
 
 
 def test_bubble_flips_and_clamps_near_window_edges(host, qtbot) -> None:

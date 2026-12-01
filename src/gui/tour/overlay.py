@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import (
     QAbstractScrollArea,
@@ -327,7 +327,12 @@ class TourOverlay(QWidget):
     # ------------------------------------------------------------------
     def _target_rect(self, target: QWidget) -> QRect:
         top_left = target.mapToGlobal(QPoint(0, 0))
-        return QRect(self.mapFromGlobal(top_left), target.size())
+        # Button overrides ``size`` with a ButtonSize property, so read the
+        # widget dimensions directly instead of calling QWidget.size().
+        return QRect(
+            self.mapFromGlobal(top_left),
+            QSize(target.width(), target.height()),
+        )
 
     def _compute_geometry(self, target: QWidget | None) -> None:
         rect = self.rect()
