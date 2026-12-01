@@ -10,6 +10,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from src.config.tour.defaults import default_tour_state
 from src.constants import (
     COACH_PERSONAS,
     DEFAULT_ACCENT,
@@ -827,9 +828,20 @@ def _specs() -> tuple[SettingSpec, ...]:
             "General",
             "Updates",
             "Seen tour pages",
-            "Tour pages already shown.",
+            "Legacy tour pages already shown; retained for migration.",
             "json",
             {},
+            tier="internal",
+            ui=False,
+        ),
+        SettingSpec(
+            "tours",
+            "General",
+            "Updates",
+            "Guided tour state",
+            "Versioned completion and dismissal state for guided tours.",
+            "json",
+            default_tour_state(),
             tier="internal",
             ui=False,
         ),
