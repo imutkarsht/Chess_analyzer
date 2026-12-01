@@ -296,3 +296,91 @@ def test_stored_preset_downgrades_to_custom_when_values_differ(config_dir):
 
     assert manager.analysis_preset == "custom"
     assert manager.analysis_depth == 18
+
+
+def test_legacy_tour_seen_pages_migrate_to_versioned_state(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(
+        config_file,
+        {"tour_seen_pages": {"0": True, "2": True, "metrics_drill_down": True}},
+    )
+
+    manager = ConfigManager()
+
+    tours = manager.tours
+    assert tours["schema"] == 1
+    assert tours["completed"] == {
+        "page.analyze": 1,
+        "page.history": 1,
+        "page.metrics_drilldown": 1,
+    }
+    assert tours["dismissed"] == {}
+    assert manager.tour_seen_pages == {
+        "0": True,
+        "2": True,
+        "metrics_drill_down": True,
+    }
+    saved = _saved_config(config_file)
+    assert saved["tour_seen_pages"] == {
+        "0": True,
+        "2": True,
+        "metrics_drill_down": True,
+    }
+
+
+def test_existing_tour_state_is_normalized_and_unknown_keys_survive(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(
+        config_file,
+        {
+            "tours": {
+                "schema": 1,
+                "completed": {"page.history": 2, "future.tour": 3},
+                "future_key": "keep-me",
+            }
+        },
+    )
+
+    manager = ConfigManager()
+
+    tours = manager.tours
+    assert tours["dismissed"] == {}
+    assert tours["completed"]["future.tour"] == 3
+    assert tours["future_key"] == "keep-me"
+    assert _saved_config(config_file)["tours"]["future_key"] == "keep-me"
+
+
+def test_malformed_tour_state_is_replaced(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(config_file, {"tours": "broken"})
+
+    manager = ConfigManager()
+
+    assert manager.tours == {"schema": 1, "completed": {}, "dismissed": {}}
+    assert _saved_config(config_file)["tours"]["schema"] == 1
+
+
+def test_missing_tour_state_gets_defaults(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(config_file, {"theme_mode": "dark"})
+
+    manager = ConfigManager()
+
+    assert manager.tours == {"schema": 1, "completed": {}, "dismissed": {}}
+    assert _saved_config(config_file)["tours"]["schema"] == 1
+
+
+def test_set_tours_normalizes_and_persists(config_dir):
+    config_file = config_dir / "config.json"
+    _write_config(config_file, {})
+
+    manager = ConfigManager()
+    manager.set_tours({"completed": {"page.history": 4}, "future_key": True})
+
+    assert manager.tours == {
+        "schema": 1,
+        "completed": {"page.history": 4},
+        "dismissed": {},
+        "future_key": True,
+    }
+    assert _saved_config(config_file)["tours"]["completed"] == {"page.history": 4}

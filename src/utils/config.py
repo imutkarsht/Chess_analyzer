@@ -15,6 +15,7 @@ from src.config.settings_schema import (
     default_config,
     get_spec,
 )
+from src.config.tour.state import migrate_state, state_from_legacy
 from src.utils.logger import logger
 from src.utils.path_utils import get_user_data_dir
 from src.utils.secrets import SecretStore
@@ -69,6 +70,9 @@ class ConfigManager:
 
         changed = False
         changed = self._migrate_analysis_preset(data) or changed
+        # Run before the defaults pass: once "tours" is seeded, an upgrade can
+        # no longer be distinguished from a fresh install.
+        changed = self._migrate_tours(data) or changed
         for spec in self.DEFAULT_CONFIG:
             if spec not in data:
                 data[spec] = deepcopy(self.DEFAULT_CONFIG[spec])
@@ -102,6 +106,20 @@ class ConfigManager:
             return False
         data["analysis_preset"] = infer_preset(values)
         return True
+
+    def _migrate_tours(self, data: dict) -> bool:
+        """Normalise the tour state and import legacy seen-page flags once."""
+        if "tours" in data:
+            state, changed = migrate_state(data.get("tours"))
+            if changed:
+                data["tours"] = state.to_dict()
+            return changed
+
+        legacy = data.get("tour_seen_pages")
+        if isinstance(legacy, dict) and any(legacy.values()):
+            data["tours"] = state_from_legacy(legacy).to_dict()
+            return True
+        return False
 
     def _migrate_legacy_llm(self, data: dict) -> bool:
         """Build the profile list from the pre-profile flat config."""
@@ -352,6 +370,15 @@ class ConfigManager:
     def tour_seen_pages(self) -> dict:
         value = self.get("tour_seen_pages", self._setting_default("tour_seen_pages") or {})
         return deepcopy(value) if isinstance(value, dict) else {}
+
+    @property
+    def tours(self) -> dict:
+        value = self.get("tours", self._setting_default("tours") or {})
+        return deepcopy(value) if isinstance(value, dict) else {}
+
+    def set_tours(self, value: dict) -> None:
+        state, _changed = migrate_state(value)
+        self.set("tours", state.to_dict())
 
     @property
     def import_show_boards(self) -> bool:
