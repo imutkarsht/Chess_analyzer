@@ -5,7 +5,9 @@
 ### Features
 
 - **Data-driven guided tours**: Replaced the hardcoded tour system with versioned, 3–5 step page tours (`src/config/tour/` and `src/gui/tour/`), an accessible spotlight overlay with focus trapping, keyboard navigation, scroll/resize tracking, reduced-motion support, and persisted completion/dismissal state.
-- **Guided tour replay & controls**: Added **Settings → About & Links → Guided Tours** to replay any page tour, kept `Ctrl+T` bound to the active page or Metrics drill-down tour, paused active tours automatically while in-window overlays are open, and prevented tours from auto-starting during the setup wizard or programmatic page switches.
+- **First-analysis interactive journey**: Added a skippable onboarding walkthrough (`journey.first_analysis`) for new users covering Load/Paste PGN, `LoadGamePanel` (with empty-username and no-games-found guidance), multi-game import vs direct open, non-blocking Stockfish analysis, engine lines/tabs/variations, Explore from here → Explorer, and conditional overviews of History, Stats, and Settings, with live Engine Lines enabled by default.
+- **What's New release tour**: Added version-aware `whats_new` tours (`last_seen_app_version` + `seen_steps`) shown once after upgrades to highlight new features and restore the user's starting page.
+- **Guided tour replay & conditional page tours**: Added **Settings → About & Links → Guided Tours** to replay any page tour, the First-Analysis guide, or What's New, kept `Ctrl+T` bound to the active page or Metrics drill-down tour, paused active tours automatically while in-window overlays are open, and deferred hidden conditional steps until their UI becomes visible on the page.
 
 ## v2.7.0 - 2026-11-29
 

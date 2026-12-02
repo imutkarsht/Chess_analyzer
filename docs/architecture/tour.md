@@ -18,9 +18,10 @@ definition validation are covered without booting a window:
 | `src/config/tour/registry.py` | `Tour`, `TourStep`, `TourRegistry`, and definition validation |
 | `src/gui/tour/anchors.py` | Target providers returning a visible `QWidget` or `None` |
 | `src/gui/tour/definitions/` | Page tour definitions and `build_registry()` |
-| `src/gui/tour/manager.py` | `TourManager`: single-active rule, queue, pause/resume, persisted outcomes |
-| `src/gui/tour/overlay.py` | `TourOverlay` & `TourBubble`: dimmed cutout, caret placement, focus trap, scroll/resize tracking, reduced motion |
-| `src/gui/main_window/tour_mixin.py` | `MainWindow` lifecycle hooks, sidebar auto-start gates, `OverlayManager.stack_changed` pause/resume, `Ctrl+T`, replay |
+| `src/gui/tour/manager.py` | `TourManager`: single-active rule, queue, pause/resume, `jump_to`, persisted outcomes |
+| `src/gui/tour/overlay.py` | `TourOverlay` & `TourBubble`: dimmed cutout, interactive spotlight mode, bubble CTA, caret placement, focus trap, scroll/resize tracking, reduced motion |
+| `src/gui/tour/journey.py` | `FirstAnalysisJourneyController`: reactive Load Game, import workspace, and analysis gates |
+| `src/gui/main_window/tour_mixin.py` | `MainWindow` lifecycle hooks, startup What's New/journey/sidebar gates, `OverlayManager.stack_changed` pause/resume, `Ctrl+T`, replay |
 | `src/gui/views/settings/tour_settings.py` | **Settings → About & Links → Guided Tours** replay card |
 
 `src/config/tour/` must never import PyQt6 or `src.gui` (`tests/architecture/test_boundaries.py`).
@@ -132,19 +133,34 @@ Tour persistence lives under the single internal `tours` setting in
 
 ---
 
-## Auto-start, overlay pause, and replay rules
+## Auto-start, first-analysis journey, What's New, and replay
 
-- **Startup**: `MainWindow.showEvent()` schedules auto-start only after the window
-  is shown, never during `SetupWizard`, modal dialogs, or open `OverlayManager`
-  cards.
-- **Sidebar navigation**: Page tours auto-start once per version only on explicit
-  sidebar navigation (`user_initiated=True`), with at most one auto-started tour
-  per launch. Programmatic switches (game load, analysis, import) never
-  auto-start tours.
-- **In-window overlays**: `OverlayManager.stack_changed` pauses an active tour
-  while an overlay card (Load Game, update, engine error, review prompt,
-  feedback, shortcut help) is open and resumes it when the stack clears.
+- **Startup priority**: After `MainWindow.showEvent()` (never during `SetupWizard`,
+  modal dialogs, or open `OverlayManager` cards), `TourMixin` checks:
+  1. **What's New** (`whats_new.release`): runs once after an upgrade when
+     `last_seen_app_version < APP_VERSION` and unseen `whats_new` steps exist
+     (capped at 5 steps, restoring the origin page on close). Fresh installs
+     seed `last_seen_app_version = APP_VERSION` so new users skip What's New.
+  2. **First-Analysis Journey** (`journey.first_analysis`): runs once on a fresh
+     launch when no analyzed games exist and the journey has not been
+     completed or dismissed. It guides Load/Paste → `LoadGamePanel` (handling
+     empty usernames and no-games-found states) → multi-game `GameImportView`
+     or direct open → Stockfish analysis (pausing non-blockingly while analysis
+     runs) → engine lines, tabs, variations → **Explore from here** into the
+     Explorer sandbox → conditional overviews of History, Stats, and Settings.
+  3. **Sidebar navigation & conditional page readiness**: Unseen page tours
+     auto-start when switching to a page via sidebar (`user_initiated=True`) or
+     when deferred UI becomes ready while on the page (e.g., `MetricsWidget`
+     completing async dashboard load or `HistoryView` revealing **Batch analyze**).
+     Hidden targets are deferred via `seen_steps` until visible, while explicit
+     Skip/close dismisses the tour for that version. Programmatic switches never
+     auto-start tours.
+- **In-window overlays**: `OverlayManager.stack_changed` pauses page/What's New
+  tours while an overlay card is open and resumes when the stack clears. During
+  `journey.first_analysis`, `TourOverlay` cooperates with `OverlayManager` above
+  `LoadGamePanel` so spotlighted controls remain interactive.
 - **Replay**: `Ctrl+T` replays the active page tour (or `page.metrics_drilldown`
   when inspecting a drill-down). **Settings → About & Links → Guided Tours**
-  replays any page tour and switches to its page. If another tour is active, the
-  request is queued in `TourManager` instead of stacking.
+  can replay any page tour, the First-Analysis Journey, or What's New. If
+  another tour is active, the request is queued in `TourManager` instead of
+  stacking.
