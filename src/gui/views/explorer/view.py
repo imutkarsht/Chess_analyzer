@@ -76,11 +76,11 @@ class ExplorerView(
 
         self._init_opening_sources()
         self.setup_ui()
+        self.session.set_enabled(self.chk_engine.isChecked())
         self._init_online_explorer()
 
-        # The engine worker starts lazily on the first engine-lines request:
-        # the toggle is off by default, so an eager search would heat the
-        # machine on every launch.
+        # The engine worker starts lazily when the Explorer is shown or a
+        # position is loaded, keeping app launch free of background searches.
         self.update_opening_db(self.board.fen())
 
     def _init_opening_sources(self) -> None:

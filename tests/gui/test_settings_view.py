@@ -188,8 +188,8 @@ def test_analysis_page_groups_cards_and_mirrors_shortcuts(qapp, qtbot, isolated_
         assert view.config_manager.get("use_cache") is False
         assert emitted == [True]
 
-        view.engine_lines_checkbox.setChecked(True)
-        assert view.config_manager.get("engine_lines_enabled") is True
+        view.engine_lines_checkbox.setChecked(False)
+        assert view.config_manager.get("engine_lines_enabled") is False
         assert emitted == [True, True]
 
 

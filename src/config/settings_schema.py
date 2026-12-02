@@ -243,7 +243,7 @@ def _specs() -> tuple[SettingSpec, ...]:
             "Show engine lines",
             "Start the live engine lines panel automatically after a move is selected.",
             "bool",
-            False,
+            True,
             apply="live",
         ),
         SettingSpec(

@@ -26,7 +26,7 @@ class TestConfigManager:
             assert manager.get("analysis_preset") == "light"
             assert manager.get("time_per_move") == 1.0
             assert manager.get("use_cache") is True
-            assert manager.get("engine_lines_enabled") is False
+            assert manager.get("engine_lines_enabled") is True
             assert manager.get("board_show_best_move_arrow") is True
             assert manager.get("board_show_last_move") is True
             assert manager.get("board_show_eval_bar") is True

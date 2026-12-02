@@ -85,13 +85,13 @@ def test_live_analysis_defaults_and_commit(qapp):
 
     assert widget.live_time_input.text() == "0.5"
     assert widget.live_multi_pv_input.text() == "2"
-    assert widget.engine_lines_checkbox.isChecked() is False
+    assert widget.engine_lines_checkbox.isChecked() is True
     assert widget.engine_lines_checkbox.variant is CheckboxVariant.SWITCH
 
     widget.live_multi_pv_input.setValue(4)
     widget.live_multi_pv_input.editingFinished.emit()
-    widget.engine_lines_checkbox.setChecked(True)
+    widget.engine_lines_checkbox.setChecked(False)
 
     assert config.config["live_multi_pv"] == 4
-    assert config.config["engine_lines_enabled"] is True
+    assert config.config["engine_lines_enabled"] is False
     widget.deleteLater()

@@ -181,8 +181,11 @@ class ExplorerUiMixin:
         self.chk_legal.setToolTip("Show legal move markers on the board")
         self.chk_legal.toggled.connect(self.on_legal_moves_toggled)
 
+        engine_default = bool(
+            getattr(self.config_manager, "engine_lines_enabled", True)
+        )
         self.chk_engine = Checkbox("Engine Lines", CheckboxVariant.COMPACT)
-        self.chk_engine.setChecked(False)
+        self.chk_engine.setChecked(engine_default)
         self.chk_engine.setToolTip("Show Stockfish candidate lines for this position")
         self.chk_engine.toggled.connect(self.on_engine_toggled)
 
@@ -200,7 +203,7 @@ class ExplorerUiMixin:
             EngineLinesConfig(empty_text="Enable Engine Lines to see analysis")
         )
         self.lines_widget.line_clicked.connect(self.on_engine_line_clicked)
-        self.lines_widget.setVisible(False)
+        self.lines_widget.setVisible(self.chk_engine.isChecked())
         right_layout.addWidget(self.lines_widget, stretch=0)
 
     def _build_book_section(self, right_layout: QVBoxLayout) -> None:

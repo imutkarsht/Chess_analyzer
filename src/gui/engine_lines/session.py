@@ -190,7 +190,8 @@ class LiveEngineSession(QObject):
         if self._worker is not None:
             self._worker.configure_engine()
         if self._enabled and not self._paused and self._pending is not None:
-            self.request(*self._pending, force=True)
+            fen, chess960 = self._pending
+            self.request(fen, chess960=chess960, force=True)
 
     def shutdown(self) -> None:
         self._debounce.stop()

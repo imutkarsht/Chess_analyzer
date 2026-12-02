@@ -123,3 +123,15 @@ def test_rendered_line_count_follows_the_live_engine_lines_setting(mocker):
         )
 
     assert [line.rank for line in emitted[-1]] == [1, 2, 3]
+
+
+def test_reconfigure_re_requests_pending_position(mocker):
+    session, worker, _slots = _session(mocker)
+    session.request(FEN, chess960=True)
+    worker.set_position.reset_mock()
+
+    session.reconfigure()
+
+    worker.configure_engine.assert_called_once()
+    worker.set_chess960.assert_called_with(True)
+    worker.set_position.assert_called_once_with(FEN, 2)
