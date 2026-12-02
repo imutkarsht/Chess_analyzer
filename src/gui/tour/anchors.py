@@ -48,12 +48,19 @@ def _active_load_panel(host: Any) -> QWidget | None:
     return top_card.findChild(LoadGamePanel)
 
 
-def sidebar(host: Any) -> QWidget | None:
-    return _widget(host, "sidebar")
+def _import_view_widget(host: Any, attr: str) -> QWidget | None:
+    hv = getattr(host, "history_view", None)
+    if hv is None:
+        return None
+    page_stack = getattr(hv, "page_stack", None)
+    import_view = getattr(hv, "import_view", None)
+    if page_stack is not None and page_stack.currentWidget() is not import_view:
+        return None
+    return _widget(import_view, attr)
 
 
 def landing_cta(host: Any) -> QWidget | None:
-    return _first(_widget(host, "empty_state_cta"), load_button(host))
+    return _first(_widget(host, "empty_state_cta"), _load_button(host))
 
 
 def load_panel_tabs(host: Any) -> QWidget | None:
@@ -72,25 +79,11 @@ def load_online_form(host: Any) -> QWidget | None:
 
 
 def import_table(host: Any) -> QWidget | None:
-    hv = getattr(host, "history_view", None)
-    if hv is None:
-        return None
-    page_stack = getattr(hv, "page_stack", None)
-    import_view = getattr(hv, "import_view", None)
-    if page_stack is not None and page_stack.currentWidget() is not import_view:
-        return None
-    return _widget(import_view, "table")
+    return _import_view_widget(host, "table")
 
 
 def import_actions(host: Any) -> QWidget | None:
-    hv = getattr(host, "history_view", None)
-    if hv is None:
-        return None
-    page_stack = getattr(hv, "page_stack", None)
-    import_view = getattr(hv, "import_view", None)
-    if page_stack is not None and page_stack.currentWidget() is not import_view:
-        return None
-    return _widget(import_view, "action_bar")
+    return _import_view_widget(host, "action_bar")
 
 
 def engine_lines(host: Any) -> QWidget | None:
@@ -102,10 +95,6 @@ def engine_lines(host: Any) -> QWidget | None:
 
 def analysis_tabs(host: Any) -> QWidget | None:
     return _widget(host, "analysis_panel", "tabs")
-
-
-def variation_surface(host: Any) -> QWidget | None:
-    return _first(_widget(host, "variation_graph"), board_panel(host))
 
 
 def variation_entry(host: Any) -> QWidget | None:
@@ -128,7 +117,7 @@ def settings_guided_tours(host: Any) -> QWidget | None:
     return _widget(host, "settings_view", "tour_settings")
 
 
-def load_button(host: Any) -> QWidget | None:
+def _load_button(host: Any) -> QWidget | None:
     """Landing hero button when no game is loaded, header button otherwise."""
     if getattr(host, "current_game", None) is None:
         return _first(_widget(host, "btn_hero_load"), _widget(host, "btn_load"))
@@ -190,12 +179,8 @@ def journey_history_filters(host: Any) -> QWidget | None:
     return history_filters(host)
 
 
-def history_games(host: Any) -> QWidget | None:
-    return _widget(host, "history_view", "game_list")
-
-
 def history_first_game(host: Any) -> QWidget | None:
-    gl = history_games(host)
+    gl = _widget(host, "history_view", "game_list")
     if gl is None:
         return None
     hv = getattr(host, "history_view", None)

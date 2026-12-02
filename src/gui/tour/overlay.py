@@ -604,18 +604,20 @@ class TourOverlay(QWidget):
         y = max(EDGE_MARGIN, min(y, rect.height() - height - EDGE_MARGIN))
         self.bubble.move(x, y)
 
+    def _clear_caret(self) -> None:
+        self._caret_side = None
+        self._caret_points = []
+
     def _compute_caret(self, target_rect: QRect, side: str) -> None:
         bubble = self.bubble.geometry()
         if bubble.intersects(target_rect):
-            self._caret_side = None
-            self._caret_points = []
+            self._clear_caret()
             return
         x = target_rect.center().x()
         y = target_rect.center().y()
         if side == "above":
             if bubble.bottom() >= target_rect.top() - 4:
-                self._caret_side = None
-                self._caret_points = []
+                self._clear_caret()
                 return
             x = max(bubble.left() + 20, min(x, bubble.right() - 20))
             base = QPointF(x, bubble.bottom())
@@ -628,8 +630,7 @@ class TourOverlay(QWidget):
             self._caret_side = "down"
         elif side == "below":
             if bubble.top() <= target_rect.bottom() + 4:
-                self._caret_side = None
-                self._caret_points = []
+                self._clear_caret()
                 return
             x = max(bubble.left() + 20, min(x, bubble.right() - 20))
             base = QPointF(x, bubble.top() + 1)
@@ -642,8 +643,7 @@ class TourOverlay(QWidget):
             self._caret_side = "up"
         elif side == "left":
             if bubble.right() >= target_rect.left() - 4:
-                self._caret_side = None
-                self._caret_points = []
+                self._clear_caret()
                 return
             y = max(bubble.top() + 20, min(y, bubble.bottom() - 20))
             base = QPointF(bubble.right(), y)
@@ -656,8 +656,7 @@ class TourOverlay(QWidget):
             self._caret_side = "right"
         else:
             if bubble.left() <= target_rect.right() + 4:
-                self._caret_side = None
-                self._caret_points = []
+                self._clear_caret()
                 return
             y = max(bubble.top() + 20, min(y, bubble.bottom() - 20))
             base = QPointF(bubble.left() + 1, y)

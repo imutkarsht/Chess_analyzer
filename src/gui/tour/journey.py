@@ -240,6 +240,14 @@ class FirstAnalysisJourneyController(QObject):
             return
         self._manager.jump_to("journey.load_entry")
 
+    def _fetch_signal_bindings(self) -> tuple[tuple[str, Any], ...]:
+        return (
+            ("fetch_validation_failed", self._on_fetch_validation_failed),
+            ("fetch_empty", self._on_fetch_empty),
+            ("fetch_failed", self._on_fetch_failed),
+            ("form_restored", self._on_fetch_form_restored),
+        )
+
     def _attach_fetch_panel(self) -> None:
         panel = anchors._active_load_panel(self._host)
         fetch = getattr(panel, "_online_fetch_panel", None) if panel is not None else None
@@ -249,12 +257,7 @@ class FirstAnalysisJourneyController(QObject):
         if fetch is None:
             return
         self._fetch_panel = fetch
-        for name, slot in (
-            ("fetch_validation_failed", self._on_fetch_validation_failed),
-            ("fetch_empty", self._on_fetch_empty),
-            ("fetch_failed", self._on_fetch_failed),
-            ("form_restored", self._on_fetch_form_restored),
-        ):
+        for name, slot in self._fetch_signal_bindings():
             sig = getattr(fetch, name, None)
             if sig is not None:
                 sig.connect(slot)
@@ -263,12 +266,7 @@ class FirstAnalysisJourneyController(QObject):
         fetch, self._fetch_panel = self._fetch_panel, None
         if fetch is None or sip.isdeleted(fetch):
             return
-        for name, slot in (
-            ("fetch_validation_failed", self._on_fetch_validation_failed),
-            ("fetch_empty", self._on_fetch_empty),
-            ("fetch_failed", self._on_fetch_failed),
-            ("form_restored", self._on_fetch_form_restored),
-        ):
+        for name, slot in self._fetch_signal_bindings():
             sig = getattr(fetch, name, None)
             if sig is not None:
                 try:

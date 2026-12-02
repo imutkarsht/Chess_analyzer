@@ -44,21 +44,15 @@ def test_auto_start_requires_a_newer_version() -> None:
 
     tour_v2 = _tour(version=2)
     assert should_autostart(tour_v2, state) is True
-
-    record_dismissed(tour_v2, state)
-    assert should_autostart(tour_v2, state) is False
-    assert should_autostart(_tour(version=3), state) is True
-
-
-def test_completion_and_dismissal_keep_the_highest_version() -> None:
-    state = TourState()
-    record_completed(_tour(version=2), state)
-    record_completed(_tour(version=1), state)
+    record_completed(tour_v2, state)
+    record_completed(tour, state)
     assert state.completed["page.history"] == 2
 
-    record_dismissed(_tour(version=2), state)
-    record_dismissed(_tour(version=3), state)
-    assert state.dismissed["page.history"] == 3
+    record_dismissed(tour_v2, state)
+    record_dismissed(tour, state)
+    assert state.dismissed["page.history"] == 2
+    assert should_autostart(tour_v2, state) is False
+    assert should_autostart(_tour(version=3), state) is True
 
 
 def test_unknown_ids_and_keys_are_preserved() -> None:

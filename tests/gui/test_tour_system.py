@@ -192,9 +192,7 @@ def test_ctrl_t_drilldown_and_replay_queueing(tour_window, qapp) -> None:
     assert win.tour_manager.current_tour.id == "page.metrics_drilldown"
 
 
-def test_close_shutdown_persists_active_tour_dismissal(
-    tour_window, tmp_path, monkeypatch
-) -> None:
+def test_close_shutdown_persists_active_tour_dismissal(tour_window) -> None:
     win = tour_window
     assert win.replay_tour("page.explore") is True
     assert win.tour_manager.active is True

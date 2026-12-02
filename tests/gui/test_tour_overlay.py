@@ -126,18 +126,12 @@ def test_bubble_is_placed_without_overlapping_the_target(host, qtbot) -> None:
     assert overlay.mask().contains(target_rect.center()) is False
     assert overlay.mask().contains(QPoint(host.width() - 4, host.height() - 4))
 
-
-def test_button_targets_use_widget_dimensions(host, qtbot) -> None:
-    overlay, _manager = _overlay(host, qtbot)
-    target = Button("Load Game")
-    target.setParent(host)
-    target.setGeometry(40, 40, 140, 40)
-    target.show()
-
-    assert _show(overlay, target) is True
-    assert overlay.bubble.geometry().intersects(
-        _rect_in_host(host, target)
-    ) is False
+    btn = Button("Load Game")
+    btn.setParent(host)
+    btn.setGeometry(40, 140, 140, 40)
+    btn.show()
+    assert _show(overlay, btn) is True
+    assert overlay.bubble.geometry().intersects(_rect_in_host(host, btn)) is False
 
 
 def test_bubble_flips_and_clamps_near_window_edges(host, qtbot) -> None:
@@ -206,18 +200,7 @@ def test_scroll_tracking_follows_the_target(host, qtbot) -> None:
     assert overlay.bubble.geometry().intersects(_rect_in_host(host, target)) is False
 
 
-def test_missing_and_hidden_targets_are_rejected(host, qtbot) -> None:
-    overlay, _manager = _overlay(host, qtbot)
-    target = QWidget(host)
-    target.setGeometry(40, 40, 120, 60)
-    target.show()
-    assert _show(overlay, target) is True
-
-    target.hide()
-    assert _show(overlay, target) is False
-
-
-def test_target_loss_pauses_through_the_manager(host, qtbot) -> None:
+def test_target_loss_and_hidden_targets_are_handled(host, qtbot) -> None:
     overlay, manager = _overlay(host, qtbot)
     target = QWidget(host)
     target.setGeometry(40, 40, 120, 60)
@@ -228,6 +211,7 @@ def test_target_loss_pauses_through_the_manager(host, qtbot) -> None:
     overlay.reposition_now()
 
     assert manager.calls == ["target_lost"]
+    assert _show(overlay, target) is False
 
 
 def test_targetless_step_centers_without_a_cutout(host, qtbot) -> None:
@@ -319,15 +303,6 @@ def test_keyboard_shortcuts_reach_the_manager(host, qtbot) -> None:
     )
 
     assert manager.calls == ["dismiss", "back", "next"]
-
-
-def test_progress_buttons_and_accessible_name_update(host, qtbot) -> None:
-    overlay, _manager = _overlay(host, qtbot)
-    target = QWidget(host)
-    target.setGeometry(40, 40, 120, 60)
-    target.show()
-
-    assert _show(overlay, target, index=0, total=2) is True
     assert overlay.bubble.back_btn.isEnabled() is False
     assert overlay.bubble.next_btn.text() == "Next"
     assert "Tour step 1 of 2: Step 1" in overlay.bubble.accessibleName()

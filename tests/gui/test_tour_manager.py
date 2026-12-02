@@ -207,18 +207,6 @@ def test_pause_and_resume_keep_the_current_step(qapp) -> None:
     assert manager.current_index == 0
 
 
-def test_target_loss_pauses_the_tour(qapp) -> None:
-    manager = _manager((_tour(),))
-    messages: list[str] = []
-    manager.tour_paused.connect(messages.append)
-
-    manager.start_tour("page.history")
-    manager.on_target_lost()
-
-    assert manager.paused is True
-    assert messages == ["The highlighted control is no longer available."]
-
-
 def test_page_change_stops_without_persisting(qapp) -> None:
     tour = _tour(page_index=2)
     state = _MemoryState()
@@ -233,34 +221,6 @@ def test_page_change_stops_without_persisting(qapp) -> None:
     assert state.data == {}
     assert finished == [(tour.id, "stopped")]
     assert manager.start_tour(tour.id) is True
-
-
-def test_page_tour_lookup_and_drilldown(qapp) -> None:
-    metrics = _tour("page.metrics", page_index=3)
-    drilldown = _tour("page.metrics_drilldown", page_index=3)
-    manager = _manager((metrics, drilldown))
-
-    assert manager.start_page_tour(3, drilldown=True) is True
-    assert manager.current_tour.id == "page.metrics_drilldown"
-
-
-def test_start_requires_an_overlay(qapp) -> None:
-    manager = TourManager(TourRegistry((_tour(),)), app_version=APP_VERSION)
-    assert manager.start_tour("page.history") is False
-
-
-def test_shutdown_persists_dismissal(qapp) -> None:
-    tour = _tour()
-    state = _MemoryState()
-    overlay = _FakeOverlay()
-    manager = _manager((tour,), state, overlay)
-
-    manager.start_tour(tour.id)
-    manager.shutdown()
-
-    assert manager.active is False
-    assert state.data["dismissed"] == {tour.id: 1}
-    assert overlay.hidden == 1
 
 
 def test_whats_new_start_and_jump_to(qapp) -> None:

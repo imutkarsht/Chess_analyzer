@@ -73,7 +73,6 @@ class TourManager(QObject):
         self._steps: tuple[TourStep, ...] = ()
         self._all_active_ids: tuple[str, ...] = ()
         self._shown_step_ids: set[str] = set()
-        self._force_current = False
         self._index = -1
         self._paused = False
         self._pending: list[tuple[str, bool]] = []
@@ -103,10 +102,6 @@ class TourManager(QObject):
     @property
     def current_index(self) -> int:
         return self._index
-
-    @property
-    def total_steps(self) -> int:
-        return len(self._steps)
 
     @property
     def pending(self) -> tuple[str, ...]:
@@ -258,7 +253,6 @@ class TourManager(QObject):
             else tuple(step.id for step in steps)
         )
         self._shown_step_ids = set()
-        self._force_current = force
         self._index = -1
         self._paused = False
         self.started.emit(tour)
@@ -430,7 +424,6 @@ class TourManager(QObject):
         self._steps = ()
         self._all_active_ids = ()
         self._shown_step_ids = set()
-        self._force_current = False
         self._index = -1
         self._paused = False
         self.finished.emit(tour.id, outcome)
