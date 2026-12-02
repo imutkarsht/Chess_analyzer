@@ -353,6 +353,22 @@ class TooltipManager(QObject):
 
     _instance: TooltipManager | None = None
     _default_enabled = True
+    _HANDLED_EVENTS = frozenset(
+        {
+            QEvent.Type.ToolTip,
+            QEvent.Type.Leave,
+            QEvent.Type.Enter,
+            QEvent.Type.MouseMove,
+            QEvent.Type.MouseButtonPress,
+            QEvent.Type.Wheel,
+            QEvent.Type.KeyPress,
+            QEvent.Type.WindowDeactivate,
+            QEvent.Type.ApplicationDeactivate,
+            QEvent.Type.FocusIn,
+            QEvent.Type.FocusOut,
+            QEvent.Type.Hide,
+        }
+    )
 
     def __init__(self, app: QApplication | None = None) -> None:
         super().__init__(app)
@@ -366,6 +382,7 @@ class TooltipManager(QObject):
         self._focus_candidate: QWidget | None = None
 
         self._popup = _TooltipPopup()
+        self._popup.setProperty("_skip_global_qss", True)
 
         self._focus_timer = QTimer(self)
         self._focus_timer.setSingleShot(True)
@@ -441,7 +458,8 @@ class TooltipManager(QObject):
             except TypeError:
                 pass
         self._hide_now()
-        self._popup.deleteLater()
+        if self._popup is not None and not sip.isdeleted(self._popup):
+            self._popup.deleteLater()
         if TooltipManager._instance is self:
             TooltipManager._instance = None
 
@@ -469,12 +487,22 @@ class TooltipManager(QObject):
     # Event routing
     # ------------------------------------------------------------------
     def eventFilter(self, obj, event) -> bool:
-        if not self._installed or not isinstance(obj, QWidget):
-            return False
-        if obj is self._popup or self._popup.isAncestorOf(obj):
+        if not self._installed:
             return False
 
         event_type = event.type()
+        if event_type not in self._HANDLED_EVENTS:
+            return False
+        if event_type == QEvent.Type.MouseMove and self._owner is None:
+            return False
+        if not isinstance(obj, QWidget):
+            return False
+
+        popup = self._popup
+        if popup is None or sip.isdeleted(popup):
+            return False
+        if obj is popup or popup.isAncestorOf(obj):
+            return False
         if not self._enabled:
             # Swallow ToolTip events so Qt cannot fall back to its native
             # popup when the user has turned tooltips off.
@@ -593,7 +621,8 @@ class TooltipManager(QObject):
         self._safety_timer.stop()
         self._owner = None
         self._focus_candidate = None
-        self._popup.hide_animated()
+        if self._popup is not None and not sip.isdeleted(self._popup):
+            self._popup.hide_animated()
 
     def _show_focused(self) -> None:
         candidate = self._focus_candidate

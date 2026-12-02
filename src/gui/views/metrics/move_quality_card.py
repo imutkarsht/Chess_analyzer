@@ -1,13 +1,13 @@
 import os
 
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy
+from PyQt6.QtWidgets import QHBoxLayout
 
 from src.constants import CLASSIFICATION_ORDER
 from src.gui.components import LegendList
+from src.gui.metrics.charts import fig_to_widget
 from src.gui.resources import CLASSIFICATION_ICONS
 from src.gui.styles import Styles
 from src.gui.utils.assets import resolve_asset
@@ -82,15 +82,13 @@ class MoveQualityCard(MetricCard):
 
         ax.set_aspect("equal")
 
-        canvas = FigureCanvasQTAgg(fig)
-        Styles.apply_transparent(canvas, borderless=False)
-        canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        chart = fig_to_widget(fig)
 
         # Container for Chart + Legend
         chart_row = self.new_content().layout()
         layout = QHBoxLayout()
         chart_row.addLayout(layout)
-        layout.addWidget(canvas, stretch=3)
+        layout.addWidget(chart, stretch=3)
 
         # Custom Legend Sidebar
         legend = LegendList(spacing=6)

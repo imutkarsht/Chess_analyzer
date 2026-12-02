@@ -761,3 +761,41 @@ def test_history_view_prefetches_one_page_beyond_the_first(tmp_path, qtbot):
     # Prefetch stops after one page of headroom; scrolling takes over from here.
     view._schedule_prefetch()
     assert not view._prefetch_timer.isActive()
+
+
+def test_history_view_refresh_if_needed_skips_when_clean(tmp_path, qtbot, monkeypatch):
+    manager = GameHistoryManager(str(tmp_path / "dirty.db"))
+    _seed_games(manager, 3)
+
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    assert not view.needs_refresh
+
+    reloads = []
+    monkeypatch.setattr(view, "load_history", lambda: reloads.append(True))
+
+    view.refresh_if_needed()
+    assert reloads == []
+
+    view.mark_dirty()
+    assert view.needs_refresh
+    view.refresh_if_needed()
+    assert reloads == [True]
+
+
+def test_history_sync_item_size_hints_matches_rendered_widget(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "hints.db"))
+    _seed_games(manager, 2)
+
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.game_list.set_view_mode("detailed")
+    view.load_history()
+    view.game_list.sync_item_size_hints()
+
+    item = view.game_list.list_widget.item(0)
+    widget = view.game_list.list_widget.itemWidget(item)
+    assert item.sizeHint().height() >= widget.sizeHint().height()

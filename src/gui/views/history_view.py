@@ -93,6 +93,7 @@ class HistoryView(QWidget):
         self._total = 0
         self._offset = 0
         self._loading_more = False
+        self._needs_refresh = True
         # Load the second page while the reader is still looking at the first,
         # so scrolling rarely waits on the database or on row construction.
         self._prefetch_timer = QTimer(self)
@@ -309,10 +310,11 @@ class HistoryView(QWidget):
         """Return to the normal history list and release the batch."""
         self.import_view.clear()
         self.page_stack.setCurrentWidget(self.history_page)
-        self.load_history()
+        self.refresh_if_needed()
 
     def _on_import_games_added(self, inserted: int, _skipped: int) -> None:
         if inserted:
+            self.mark_dirty()
             self.games_imported.emit(inserted)
 
     def _on_icon_style_changed(self, *_args) -> None:
@@ -778,6 +780,20 @@ class HistoryView(QWidget):
         self._batch_processed = 0
         self.batch_collapsed_bar.setVisible(False)
 
+    @property
+    def needs_refresh(self) -> bool:
+        """Whether underlying history data has changed since the last reload."""
+        return self._needs_refresh
+
+    def mark_dirty(self) -> None:
+        """Mark history stale so the next visit reloads from storage."""
+        self._needs_refresh = True
+
+    def refresh_if_needed(self) -> None:
+        """Reload from storage only when marked dirty."""
+        if self._needs_refresh:
+            self.load_history()
+
     def load_history(self):
         """Reload the current query from the first page, keeping the reader's place."""
         self._reload(preserve_position=True)
@@ -880,6 +896,7 @@ class HistoryView(QWidget):
             self._refresh_batch_availability()
             self._update_selection_bar_page()
             self._schedule_prefetch()
+            self._needs_refresh = False
             self.history_loaded.emit()
         except Exception as e:
             logger.error(f"Failed to load history: {e}")
@@ -1005,6 +1022,8 @@ class HistoryView(QWidget):
             logger.debug(f"Failed to refresh history row {game_id}: {e}")
         if not self._batch_running:
             self._refresh_batch_availability()
+        if self.analysis_filter.value():
+            self.mark_dirty()
 
 
     def on_game_selected(self, game):
@@ -1226,7 +1245,7 @@ class HistoryView(QWidget):
                 handle.dismiss()
             ToastManager.error(self, f"Failed to start import: {e}")
 
-    def refresh_styles(self):
+    def refresh_styles(self, *, include_rows: bool = True):
         """Refresh data-driven children; view chrome is owned by global QSS."""
         if hasattr(self, "filter_bar"):
             self.filter_bar.refresh_styles()
@@ -1238,7 +1257,7 @@ class HistoryView(QWidget):
             self.batch_collapsed_bar.refresh_styles()
         if hasattr(self, "export_csv_action"):
             self._refresh_export_menu_icons()
-        if hasattr(self, "game_list"):
+        if include_rows and hasattr(self, "game_list"):
             self.game_list.refresh_styles()
         if hasattr(self, "import_view"):
             self.import_view.refresh_styles()

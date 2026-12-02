@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QHBoxLayout
 
 from src.gui.components import LegendList, SegmentedControl, StatusBadge, TextTone
 from src.gui.icons import icon_pixmap
-from src.gui.metrics.charts import create_donut_figure, fig_to_canvas
+from src.gui.metrics.charts import create_donut_figure, fig_to_widget
 from src.gui.styles import Styles
 from src.gui.utils.assets import resolve_asset
 from src.gui.views.metrics.base_card import MetricCard
@@ -119,13 +119,13 @@ class EndingDistributionCard(MetricCard):
             figsize=(3.5, 3.0),
             text_color=Styles.COLOR_TEXT_PRIMARY,
         )
-        canvas = fig_to_canvas(fig)
+        chart = fig_to_widget(fig)
 
         main_vbox = self.new_content(spacing=6).layout()
 
         chart_row = QHBoxLayout()
         chart_row.setContentsMargins(0, 0, 0, 0)
-        chart_row.addWidget(canvas, stretch=3)
+        chart_row.addWidget(chart, stretch=3)
 
         # Legend Sidebar
         legend = LegendList(spacing=6)

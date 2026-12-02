@@ -757,3 +757,21 @@ def test_metrics_widget_smart_invalidation_and_filter_cache(qapp, qtbot):
         timeout=3000,
     )
     qtbot.waitUntil(lambda: not widget.needs_refresh, timeout=3000)
+
+
+def test_static_chart_cards_render_pixmap_widgets(qapp, qtbot):
+    """Static summary chart cards render lightweight pixmap widgets instead of live Agg canvases."""
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+
+    from src.gui.views.metrics.ending_distribution_card import EndingDistributionCard
+    from src.gui.views.metrics.move_quality_card import MoveQualityCard
+
+    ending = EndingDistributionCard()
+    qtbot.addWidget(ending)
+    ending.set_stats({"termination_counts": {"Checkmate": 4, "Resignation": 2}})
+    assert ending.findChildren(FigureCanvasQTAgg) == []
+
+    quality = MoveQualityCard()
+    qtbot.addWidget(quality)
+    quality.set_stats({"detailed_quality_counts": {"Best": 10, "Blunder": 1}})
+    assert quality.findChildren(FigureCanvasQTAgg) == []

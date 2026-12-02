@@ -163,7 +163,7 @@ class MiniBoardWidget(QFrame):
 
         self._layout = QVBoxLayout(self)
         self._layout.setSpacing(0)
-        self._layout.addWidget(self._label)
+        self._layout.addWidget(self._label, 0, Qt.AlignmentFlag.AlignCenter)
         self._apply_geometry()
 
         manager = ThemeManager.instance()
@@ -178,7 +178,10 @@ class MiniBoardWidget(QFrame):
     def _apply_geometry(self) -> None:
         border = self._config.border_width if self._config.show_border else 0
         inset = self._config.padding + border
-        self._layout.setContentsMargins(inset, inset, inset, inset)
+        # QFrame's QSS border already insets contentsRect by border_width;
+        # layout margins only add extra padding on top of the border.
+        pad = self._config.padding
+        self._layout.setContentsMargins(pad, pad, pad, pad)
         side = self._config.size + 2 * inset
         self.setFixedSize(side, side)
         self._label.setFixedSize(self._config.size, self._config.size)

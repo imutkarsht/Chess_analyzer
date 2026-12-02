@@ -330,3 +330,32 @@ def test_short_page_does_not_scroll_past_its_content(qapp, qtbot):
     view.category_list.setCurrentRow(short_row)
     view._sync_page_height()
     assert view.scroll_area.verticalScrollBar().maximum() == 0
+
+
+def test_resize_coalesces_sync_page_height_and_caches_theme_card_hint(qapp, qtbot):
+    """Rapid resizes share one debounced timer and ThemeCard caches sizeHint."""
+    from PyQt6.QtCore import QEvent, QSize
+    from PyQt6.QtGui import QResizeEvent
+
+    from src.gui.components.controls.theme_card import ThemeCard
+    from src.gui.views.settings_view import SettingsView
+
+    view = SettingsView()
+    qtbot.addWidget(view)
+
+    calls = []
+    view._sync_height_timer.timeout.disconnect()
+    view._sync_height_timer.timeout.connect(lambda: calls.append(True))
+
+    for width in (900, 950, 1000):
+        view.resizeEvent(QResizeEvent(QSize(width, 700), QSize(width - 50, 700)))
+    assert view._sync_height_timer.isActive()
+    qtbot.waitUntil(lambda: len(calls) == 1, timeout=500)
+
+    card = ThemeCard("dark", "Dark", "Dark", "Dark theme", ("#111", "#222", "#333"))
+    qtbot.addWidget(card)
+    first_hint = card.sizeHint()
+    assert card._cached_size_hint == first_hint
+    assert card.sizeHint() == first_hint
+    card.changeEvent(QEvent(QEvent.Type.FontChange))
+    assert card._cached_size_hint is None
