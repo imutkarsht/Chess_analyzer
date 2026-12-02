@@ -840,6 +840,8 @@ class _ToastHost(QWidget):
         return list(self._toasts)
 
     def add(self, toast: Toast, position: ToastPosition, max_visible: int) -> None:
+        if ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(self)
         self._position = position
         self._max_visible = max(1, max_visible)
         self._toasts.append(toast)

@@ -31,6 +31,7 @@ from src.gui.components import (
 )
 from src.gui.engine_lines.config import EngineLinesConfig
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 
 
 def format_pv_html(text: str) -> str:
@@ -208,6 +209,7 @@ class EngineLinesWidget(QFrame):
         self.config = config or EngineLinesConfig()
         self._empty_text = self.config.empty_text
         self._lines: list[EngineLine] = []
+        self._style_revision = ThemeManager.style_revision()
 
         self.setObjectName("EngineLinesPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -215,6 +217,10 @@ class EngineLinesWidget(QFrame):
         self._build_ui()
         self._apply_styles()
         self.clear()
+
+        theme_mgr = ThemeManager.instance()
+        theme_mgr.theme_changed.connect(self._on_theme_changed)
+        theme_mgr.accent_changed.connect(self._on_theme_changed)
 
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
@@ -265,7 +271,17 @@ class EngineLinesWidget(QFrame):
         root.addWidget(self._scroll)
 
     def _apply_styles(self) -> None:
-        """Panel chrome is global; rows repaint their data-driven badges."""
+        """Apply live palette tokens to the panel surface and candidate rows."""
+        palette = ThemeManager.palette()
+        self.setStyleSheet(
+            f"""
+            QFrame#EngineLinesPanel {{
+                background-color: {palette.surface};
+                border: 1px solid {palette.border};
+                border-radius: 10px;
+            }}
+            """
+        )
         for row in self._rows:
             row.refresh_styles()
 
@@ -304,13 +320,29 @@ class EngineLinesWidget(QFrame):
         self._empty_text = text
         self._empty.setText(text)
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if self._style_revision != ThemeManager.style_revision():
+            self.refresh_styles()
+
+    def _on_theme_changed(self, *_args) -> None:
+        from PyQt6 import sip
+
+        if sip.isdeleted(self):
+            return
+        if self.isVisible():
+            self.refresh_styles()
+
     def refresh_styles(self) -> None:
+        self._style_revision = ThemeManager.style_revision()
         self._apply_styles()
-        for widget in (self, self._scroll, self._scroll.viewport(), self._body):
+        for widget in (self, self._scroll, self._scroll.viewport(), self._body, self._empty):
             style = widget.style()
             style.unpolish(widget)
             style.polish(widget)
             widget.update()
+        # QScrollArea::polish can restore autoFillBackground on the viewport.
+        self._scroll.viewport().setAutoFillBackground(False)
         for index, row in enumerate(self._rows):
             if index < len(self._lines):
                 row.set_line(self._lines[index], force=True)

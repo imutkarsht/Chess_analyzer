@@ -491,7 +491,7 @@ class UpdateNotificationPanel(QWidget):
 
         body_html = "\n".join(html_parts)
         return f"""
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: {Styles.COLOR_TEXT_SECONDARY};">
+        <div style="font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: {Styles.COLOR_TEXT_SECONDARY};">
             {body_html}
         </div>
         """

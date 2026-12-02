@@ -761,3 +761,25 @@ def test_history_view_prefetches_one_page_beyond_the_first(tmp_path, qtbot):
     # Prefetch stops after one page of headroom; scrolling takes over from here.
     view._schedule_prefetch()
     assert not view._prefetch_timer.isActive()
+
+
+def test_history_view_refresh_if_needed_skips_when_clean(tmp_path, qtbot, monkeypatch):
+    manager = GameHistoryManager(str(tmp_path / "dirty.db"))
+    _seed_games(manager, 3)
+
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    assert not view.needs_refresh
+
+    reloads = []
+    monkeypatch.setattr(view, "load_history", lambda: reloads.append(True))
+
+    view.refresh_if_needed()
+    assert reloads == []
+
+    view.mark_dirty()
+    assert view.needs_refresh
+    view.refresh_if_needed()
+    assert reloads == [True]

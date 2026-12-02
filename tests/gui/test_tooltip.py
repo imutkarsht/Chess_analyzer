@@ -333,3 +333,23 @@ def test_popup_is_click_through_and_frameless(qapp):
         assert popup.windowFlags() & Qt.WindowType.FramelessWindowHint
     finally:
         manager.shutdown()
+
+
+def test_event_filter_handles_deleted_popup(qtbot, qapp):
+    target = QPushButton("Target")
+    qtbot.addWidget(target)
+
+    manager = TooltipManager.instance(qapp).install()
+    try:
+        # Unrelated events exit before touching popup hierarchy.
+        assert manager.eventFilter(target, QEvent(QEvent.Type.Paint)) is False
+
+        # Simulate Qt destroying the popup while the filter is still installed.
+        popup = manager.popup
+        popup.setParent(None)
+        from PyQt6 import sip
+
+        sip.delete(popup)
+        assert manager.eventFilter(target, QEvent(QEvent.Type.ToolTip)) is False
+    finally:
+        manager.shutdown()

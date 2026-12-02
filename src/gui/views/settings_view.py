@@ -92,6 +92,10 @@ class SettingsView(QWidget):
         super().__init__()
         self.config_manager = ConfigManager()
         self._applying_analysis_preset = False
+        self._sync_height_timer = QTimer(self)
+        self._sync_height_timer.setSingleShot(True)
+        self._sync_height_timer.setInterval(60)
+        self._sync_height_timer.timeout.connect(self._sync_page_height)
 
         # Main layout for the widget itself (contains header and scroll area)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -568,8 +572,8 @@ class SettingsView(QWidget):
 
     def resizeEvent(self, event):  # noqa: N802 - Qt override
         super().resizeEvent(event)
-        # Let the scroll area lay itself out before re-measuring the panel.
-        QTimer.singleShot(0, self._sync_page_height)
+        # Coalesce rapid window-drag resize frames before re-measuring height.
+        self._sync_height_timer.start()
 
     def _filter_categories(self, text: str) -> None:
         self._populate_categories(text)

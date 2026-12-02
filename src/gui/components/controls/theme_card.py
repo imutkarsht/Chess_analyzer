@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
+from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
@@ -119,6 +119,7 @@ class ThemeCard(Button):
         self._title = title
         self._mode_label = mode_label
         self._description = description
+        self._cached_size_hint: QSize | None = None
 
         self.setObjectName("ThemeCard")
         self.setAutoDefault(False)
@@ -196,9 +197,16 @@ class ThemeCard(Button):
         self.setAccessibleDescription(description)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        layout = self.layout()
-        hint = layout.sizeHint() if layout is not None else QSize(210, 56)
-        return hint.expandedTo(QSize(210, 56))
+        if self._cached_size_hint is None:
+            layout = self.layout()
+            hint = layout.sizeHint() if layout is not None else QSize(210, 56)
+            self._cached_size_hint = hint.expandedTo(QSize(210, 56))
+        return QSize(self._cached_size_hint)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._cached_size_hint = None
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(190, 56)

@@ -75,3 +75,18 @@ def test_widget_geometry_includes_padding_and_border(qapp, qtbot):
     )
     assert widget.width() == 80
     assert widget.config.size == 80
+
+
+def test_widget_label_geometry_does_not_double_count_border(qapp, qtbot):
+    widget = MiniBoardWidget(
+        chess.STARTING_FEN,
+        MiniBoardConfig(size=100, padding=0, border_width=1),
+    )
+    qtbot.addWidget(widget)
+    widget.show()
+    qapp.processEvents()
+
+    assert widget.size().width() == 102
+    assert widget._label.geometry().x() == 1
+    assert widget._label.geometry().y() == 1
+    assert widget._label.size().width() == 100

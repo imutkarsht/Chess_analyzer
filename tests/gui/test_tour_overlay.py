@@ -341,3 +341,20 @@ def test_reduced_motion_skips_the_fade(host, qtbot) -> None:
         assert overlay.bubble._opacity.opacity() == 1.0
     finally:
         Motion.set_enabled(None)
+
+
+def test_bubble_receives_stylesheet_under_scoped_host(host, qtbot) -> None:
+    from src.gui.theme import ThemeManager
+
+    overlay, _manager = _overlay(host, qtbot)
+    target = QWidget(host)
+    target.setGeometry(40, 40, 120, 60)
+    target.show()
+
+    ThemeManager.register_scoped_host(host)
+    try:
+        assert _show(overlay, target) is True
+        assert len(overlay.bubble.styleSheet()) > 50
+    finally:
+        ThemeManager.unregister_scoped_host(host)
+        ThemeManager.apply_app_stylesheet()

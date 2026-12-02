@@ -29,6 +29,7 @@
 - **Central QSS architecture**: move widget chrome into `theme_template.qss`, introduce `ThemeBundle` palettes, remove cascade-style per-widget sheets, and make theme switches cheaper.
 - **Component consistency**: complete the shared component facade, centralize raw Qt controls, and standardise labels, badges, buttons, inputs, tabs, segmented controls, pagination, skeletons, and progress indicators.
 - **Performance**: single application stylesheet application, lazy rebuilds for hidden pages, coalesced analysis UI updates, cached HiDPI board/piece pixmaps, in-place move-list updates on analysis completion, a Qt overlay cursor for the evaluation graph, lighter metric summaries, and reduced repeated style work.
+- **Scoped rendering and refresh**: apply QSS only to visible hosts, cutting theme-switch time from about 7 seconds to 0.4 seconds; rasterize static metric charts to HiDPI pixmaps, skip redundant history reloads, and debounce settings height and game-list size-hint recalculations.
 - **Tooltips and accessible affordances**: route existing tooltips through the shared manager, add item-view and disabled-control tooltips, and improve high-DPI icon rendering.
 - **Documentation**: restructure architecture and contributor guides into focused topic documents with package-boundary and documentation guards.
 
@@ -36,6 +37,7 @@
 
 - Remove the Chess.com HTML scraping fallback and raise the public recent-game import cap to 50.
 - Refresh variation viewport and eval-bar colours when themes change.
+- Keep overlays, tour bubbles, engine lines, and tooltips styled under scoped theme changes; fix mini-board border padding and guard the Explorer local-book fallback.
 - Fix overlay timer cleanup, worker shutdown, focus handling, and native-dialog fallback paths.
 - Fix accent and light-theme contrast across labels, badges, engine lines, and book ratios.
 - Fix high-DPI icon centering and stale hover effects in the sortable list.

@@ -35,11 +35,11 @@ class NavigationMixin:
             return
         if index == 3:
             self._ensure_metrics_view()
-        self.stack.setCurrentIndex(index)
-        # Rebuild a page that was hidden during the last theme switch before
-        # its navigation hooks run (analysis has no load hook of its own).
+        # Flush hidden-page theme styles before revealing the page so
+        # crossfade snapshots, showEvent, and item sizeHints see live QSS.
         if hasattr(self, "_flush_theme_refresh"):
             self._flush_theme_refresh(index)
+        self.stack.setCurrentIndex(index)
         if index == 2 and hasattr(self, "history_view"):
             analyzing_id = (
                 self.current_game.game_id
@@ -47,7 +47,7 @@ class NavigationMixin:
                 else None
             )
             self.history_view.set_analyzing_game_id(analyzing_id)
-            self.history_view.load_history()
+            self.history_view.refresh_if_needed()
         if (
             index == 3
             and self.metrics_view is not None

@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.gui.components import IconLabel, Label, SegmentedControl, TextRole, TextTone
-from src.gui.metrics.charts import create_accuracy_trend_figure, fig_to_canvas
+from src.gui.metrics.charts import create_accuracy_trend_figure, fig_to_widget
 from src.gui.styles import Styles
 from src.gui.views.metrics.base_card import MetricCard
 
@@ -152,7 +152,7 @@ class AccuracyTrendCard(MetricCard):
             baseline_acc=baseline,
             text_color=Styles.COLOR_TEXT_PRIMARY,
         )
-        canvas = fig_to_canvas(fig)
-        main_vbox.addWidget(canvas, stretch=1)
+        chart = fig_to_widget(fig)
+        main_vbox.addWidget(chart, stretch=1)
 
         self.set_content(self.content_widget)

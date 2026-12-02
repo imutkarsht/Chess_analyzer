@@ -293,6 +293,11 @@ class TourOverlay(QWidget):
             self._override_allow_next = False
 
         host = self.parentWidget()
+        from src.gui.theme import ThemeManager
+
+        if ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(self)
+            ThemeManager.sync_widget_stylesheet(self.bubble)
         if step.prepare is not None:
             try:
                 step.prepare(host)

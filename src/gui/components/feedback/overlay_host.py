@@ -457,6 +457,8 @@ class OverlayHost(QWidget):
 
     def _on_theme_changed(self, *_args) -> None:
         self._background = None
+        if self.is_showing and ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(self)
         self.update()
         if self.is_showing:
             # Let the global stylesheet repaint once before grabbing the new
@@ -536,4 +538,6 @@ class OverlayHost(QWidget):
 
     def showEvent(self, event):
         self.setGeometry(self._window.rect())
+        if ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(self)
         super().showEvent(event)

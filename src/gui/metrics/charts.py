@@ -3,9 +3,11 @@ Chart creation functions for metrics dashboard.
 Uses matplotlib to create chart figures.
 """
 
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
-from PyQt6.QtGui import QImage, QPixmap
+from PyQt6.QtCore import QRect, QSize, Qt
+from PyQt6.QtGui import QImage, QPainter, QPixmap
+from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from src.gui.styles import Styles
 
@@ -254,38 +256,73 @@ def create_accuracy_trend_figure(
 
 
 def fig_to_pixmap(fig: Figure) -> QPixmap:
-    """
-    Converts a matplotlib figure to a QPixmap.
+    """Render a matplotlib figure to a HiDPI-scaled QPixmap."""
+    app = QApplication.instance()
+    dpr = max(1.0, float(app.devicePixelRatio())) if app is not None else 1.0
+    base_dpi = float(fig.get_dpi())
+    fig.set_dpi(base_dpi * dpr)
+    try:
+        canvas = FigureCanvasAgg(fig)
+        canvas.draw()
+        width, height = canvas.get_width_height()
+        rgba = canvas.buffer_rgba()
+        qimg = QImage(
+            rgba,
+            width,
+            height,
+            width * 4,
+            QImage.Format.Format_RGBA8888,
+        ).copy()
+        pixmap = QPixmap.fromImage(qimg)
+        pixmap.setDevicePixelRatio(dpr)
+        return pixmap
+    finally:
+        fig.set_dpi(base_dpi)
 
-    Args:
-        fig: matplotlib Figure
 
-    Returns:
-        QPixmap
-    """
-    canvas = FigureCanvasQTAgg(fig)
-    canvas.draw()
+class _ChartPixmapWidget(QWidget):
+    """Static HiDPI chart surface that scales cheaply during window resizes."""
 
-    width = int(fig.get_figwidth() * fig.get_dpi())
-    height = int(fig.get_figheight() * fig.get_dpi())
+    def __init__(self, pixmap: QPixmap, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._pixmap = pixmap
+        Styles.apply_transparent(self, borderless=False)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
 
-    buf = canvas.buffer_rgba()
-    qimg = QImage(buf, width, height, QImage.Format.Format_ARGB32)
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        if self._pixmap.isNull():
+            return super().sizeHint()
+        return self._pixmap.deviceIndependentSize().toSize()
 
-    return QPixmap.fromImage(qimg)
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        return QSize(120, 90)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        del event
+        if self._pixmap.isNull():
+            return
+        avail = self.rect()
+        if avail.isEmpty():
+            return
+        logical = self._pixmap.deviceIndependentSize()
+        if logical.width() <= 0 or logical.height() <= 0:
+            return
+        scaled = logical.scaled(
+            avail.width(),
+            avail.height(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+        )
+        x = avail.x() + max(0, int((avail.width() - scaled.width()) / 2))
+        y = avail.y() + max(0, int((avail.height() - scaled.height()) / 2))
+        target = QRect(x, y, int(scaled.width()), int(scaled.height()))
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.drawPixmap(target, self._pixmap)
+        painter.end()
 
 
-
-def fig_to_canvas(fig: Figure) -> FigureCanvasQTAgg:
-    """
-    Wraps a matplotlib figure in a canvas widget.
-
-    Args:
-        fig: matplotlib Figure
-
-    Returns:
-        FigureCanvasQTAgg widget
-    """
-    canvas = FigureCanvasQTAgg(fig)
-    Styles.apply_transparent(canvas, borderless=False)
-    return canvas
+def fig_to_widget(fig: Figure) -> QWidget:
+    """Wrap a static matplotlib chart in a lightweight pixmap widget."""
+    return _ChartPixmapWidget(fig_to_pixmap(fig))

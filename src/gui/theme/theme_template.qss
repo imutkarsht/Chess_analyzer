@@ -6,7 +6,7 @@
    own the backgrounds; pages opt in through QWidget[appBackground="..."]. */
 QWidget {{
     color: {TEXT_PRIMARY};
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: {UI_FONT};
 }}
 
 /* Text defaults. Labels are transparent by default; semantic roles and tones

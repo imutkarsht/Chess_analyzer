@@ -433,3 +433,29 @@ def test_registered_bundles_and_set_bundle_state(qapp, qtbot, monkeypatch):
         ThemeManager._bundles.pop("test-oled", None)
         ThemeManager.set_theme_mode("dark")
         ThemeManager.set_mode("dark")
+
+
+def test_scoped_host_defers_stylesheet_to_visible_widgets(qapp, qtbot):
+    """Scoped hosts keep qapp.styleSheet empty and stamp targets on sync."""
+    from PyQt6.QtWidgets import QWidget
+
+    host = QWidget()
+    page = QWidget()
+    qtbot.addWidget(host)
+    qtbot.addWidget(page)
+
+    previous_sheet = qapp.styleSheet()
+    ThemeManager.register_scoped_host(host)
+    try:
+        assert ThemeManager.is_scoped_host(host)
+        assert qapp.styleSheet() == ""
+        ThemeManager.apply_app_stylesheet()
+        assert qapp.styleSheet() == ""
+
+        ThemeManager.sync_widget_stylesheet(page)
+        assert len(page.styleSheet()) > 50
+    finally:
+        ThemeManager.unregister_scoped_host(host)
+        assert not ThemeManager.is_scoped_host(host)
+        if previous_sheet:
+            ThemeManager.apply_app_stylesheet()

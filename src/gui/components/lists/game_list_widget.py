@@ -58,6 +58,7 @@ class GameListWidget(QWidget):
         self._batch_states: dict[str, str] = {}
         self._batch_active_id: str | None = None
         self._batch_locked = False
+        self._theme_dirty = False
 
         from src.gui.theme import ThemeManager
 
@@ -235,8 +236,8 @@ class GameListWidget(QWidget):
             if item is None:
                 return
             widget = self._build_item_widget(game)
-            item.setSizeHint(widget.sizeHint())
             self.list_widget.setItemWidget(item, widget)
+            self._sync_row_size_hint(item, widget)
             self._all_games[row] = game
             return
 
@@ -405,6 +406,17 @@ class GameListWidget(QWidget):
 
     # ── Rendering ─────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _sync_row_size_hint(item: QListWidgetItem, widget: QWidget) -> None:
+        card_frame = getattr(widget, "card_frame", None)
+        if card_frame is not None and card_frame.layout() is not None:
+            card_frame.layout().invalidate()
+            card_frame.layout().activate()
+        if widget.layout() is not None:
+            widget.layout().invalidate()
+            widget.layout().activate()
+        item.setSizeHint(widget.sizeHint())
+
     def _render_from(self, start: int):
         """Render stored rows from ``start`` to the end of the list."""
         self.list_widget.setUpdatesEnabled(False)
@@ -412,11 +424,10 @@ class GameListWidget(QWidget):
             for index in range(start, len(self._all_games)):
                 game = self._all_games[index]
                 widget = self._build_item_widget(game)
-                hint = widget.sizeHint()
                 item = QListWidgetItem()
-                item.setSizeHint(hint)
                 self.list_widget.addItem(item)
                 self.list_widget.setItemWidget(item, widget)
+                self._sync_row_size_hint(item, widget)
         finally:
             self.list_widget.setUpdatesEnabled(True)
             self.list_widget.viewport().update()
@@ -501,8 +512,30 @@ class GameListWidget(QWidget):
         if self.list_widget.verticalScrollBar().maximum() <= 0:
             self._request_page()
 
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if (
+            event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange)
+            and self._all_games
+        ):
+            self.sync_item_size_hints()
+
+    def sync_item_size_hints(self) -> None:
+        """Recompute item size hints after a stylesheet or font change."""
+        for row in range(self.list_widget.count()):
+            item = self.list_widget.item(row)
+            if item is None:
+                continue
+            widget = self.list_widget.itemWidget(item)
+            if widget is not None:
+                self._sync_row_size_hint(item, widget)
+        self.list_widget.doItemsLayout()
+
     def showEvent(self, event):  # noqa: N802 - Qt override
         super().showEvent(event)
+        if self._theme_dirty:
+            self._theme_dirty = False
+            self.refresh_styles()
         # The first page loads while the page is hidden, so top up on reveal.
         QTimer.singleShot(0, self._fill_if_needed)
 
@@ -570,6 +603,9 @@ class GameListWidget(QWidget):
 
         if sip.isdeleted(self):
             return
+        if not self.isVisible():
+            self._theme_dirty = True
+            return
         try:
             self.refresh_styles()
         except RuntimeError:
@@ -579,5 +615,6 @@ class GameListWidget(QWidget):
 
     def refresh_styles(self):
         """Rebuild data-driven rows; list/header chrome is owned by global QSS."""
+        self._theme_dirty = False
         self._update_view_toggle_styles()
         self._rebuild(preserve_scroll=True)
