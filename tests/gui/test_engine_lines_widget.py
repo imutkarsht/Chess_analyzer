@@ -89,11 +89,9 @@ def test_panel_refreshes_styles_when_hidden_then_shown(qtbot, monkeypatch):
     try:
         target_mode = "parchment" if previous != "parchment" else "dark"
         ThemeManager.set_theme_mode(target_mode)
-        assert widget._theme_dirty is True
         assert calls == []
 
         widget.show()
-        assert widget._theme_dirty is False
         assert calls == [True]
         assert widget._scroll.viewport().autoFillBackground() is False
         assert ThemeManager.palette().surface in widget.styleSheet()

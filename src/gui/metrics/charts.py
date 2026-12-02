@@ -4,7 +4,6 @@ Uses matplotlib to create chart figures.
 """
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import QRect, QSize, Qt
 from PyQt6.QtGui import QImage, QPainter, QPixmap
@@ -327,19 +326,3 @@ class _ChartPixmapWidget(QWidget):
 def fig_to_widget(fig: Figure) -> QWidget:
     """Wrap a static matplotlib chart in a lightweight pixmap widget."""
     return _ChartPixmapWidget(fig_to_pixmap(fig))
-
-
-
-def fig_to_canvas(fig: Figure) -> FigureCanvasQTAgg:
-    """
-    Wraps a matplotlib figure in a canvas widget.
-
-    Args:
-        fig: matplotlib Figure
-
-    Returns:
-        FigureCanvasQTAgg widget
-    """
-    canvas = FigureCanvasQTAgg(fig)
-    Styles.apply_transparent(canvas, borderless=False)
-    return canvas

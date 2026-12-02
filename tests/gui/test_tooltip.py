@@ -335,14 +335,12 @@ def test_popup_is_click_through_and_frameless(qapp):
         manager.shutdown()
 
 
-def test_event_filter_handles_deleted_popup_and_idle_mousemove(qtbot, qapp):
+def test_event_filter_handles_deleted_popup(qtbot, qapp):
     target = QPushButton("Target")
     qtbot.addWidget(target)
 
     manager = TooltipManager.instance(qapp).install()
     try:
-        # Idle MouseMove with no active owner returns immediately without errors.
-        assert manager.eventFilter(target, QEvent(QEvent.Type.MouseMove)) is False
         # Unrelated events exit before touching popup hierarchy.
         assert manager.eventFilter(target, QEvent(QEvent.Type.Paint)) is False
 

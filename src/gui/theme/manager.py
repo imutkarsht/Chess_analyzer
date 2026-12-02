@@ -340,12 +340,12 @@ class ThemeManager(QObject):
         ]
 
     @classmethod
-    def sync_widget_stylesheet(cls, widget: QWidget | None, *, force: bool = False) -> None:
+    def sync_widget_stylesheet(cls, widget: QWidget | None) -> None:
         """Apply the compiled stylesheet to ``widget`` only when its revision is stale."""
         if widget is None or sip.isdeleted(widget):
             return
         rev = cls._style_revision
-        if not force and getattr(widget, "_theme_qss_revision", -1) == rev:
+        if getattr(widget, "_theme_qss_revision", -1) == rev:
             return
         widget.setStyleSheet(cls.compiled_stylesheet())
         widget._theme_qss_revision = rev

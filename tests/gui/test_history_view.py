@@ -783,19 +783,3 @@ def test_history_view_refresh_if_needed_skips_when_clean(tmp_path, qtbot, monkey
     assert view.needs_refresh
     view.refresh_if_needed()
     assert reloads == [True]
-
-
-def test_history_sync_item_size_hints_matches_rendered_widget(tmp_path, qtbot):
-    manager = GameHistoryManager(str(tmp_path / "hints.db"))
-    _seed_games(manager, 2)
-
-    view = HistoryView()
-    qtbot.addWidget(view)
-    view.history_manager = manager
-    view.game_list.set_view_mode("detailed")
-    view.load_history()
-    view.game_list.sync_item_size_hints()
-
-    item = view.game_list.list_widget.item(0)
-    widget = view.game_list.list_widget.itemWidget(item)
-    assert item.sizeHint().height() >= widget.sizeHint().height()

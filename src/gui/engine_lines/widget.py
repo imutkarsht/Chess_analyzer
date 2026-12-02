@@ -209,7 +209,6 @@ class EngineLinesWidget(QFrame):
         self.config = config or EngineLinesConfig()
         self._empty_text = self.config.empty_text
         self._lines: list[EngineLine] = []
-        self._theme_dirty = False
         self._style_revision = ThemeManager.style_revision()
 
         self.setObjectName("EngineLinesPanel")
@@ -323,7 +322,7 @@ class EngineLinesWidget(QFrame):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
-        if self._theme_dirty or self._style_revision != ThemeManager.style_revision():
+        if self._style_revision != ThemeManager.style_revision():
             self.refresh_styles()
 
     def _on_theme_changed(self, *_args) -> None:
@@ -331,13 +330,10 @@ class EngineLinesWidget(QFrame):
 
         if sip.isdeleted(self):
             return
-        if not self.isVisible():
-            self._theme_dirty = True
-            return
-        self.refresh_styles()
+        if self.isVisible():
+            self.refresh_styles()
 
     def refresh_styles(self) -> None:
-        self._theme_dirty = False
         self._style_revision = ThemeManager.style_revision()
         self._apply_styles()
         for widget in (self, self._scroll, self._scroll.viewport(), self._body, self._empty):
