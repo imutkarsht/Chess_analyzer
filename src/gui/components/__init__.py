@@ -38,7 +38,6 @@ from src.gui.components.display.circular_accuracy import CircularAccuracyWidget
 from src.gui.components.display.clock_label import ClockLabel
 from src.gui.components.display.color_label import ColorLabel
 from src.gui.components.display.elided_label import ElidedLabel
-from src.gui.components.display.graph_widget import GraphWidget
 from src.gui.components.display.icon import Icon
 from src.gui.components.display.icon_label import IconLabel
 from src.gui.components.display.label import Label
@@ -98,7 +97,7 @@ _LAZY_EXPORTS = {"GameListItemWidget", "GameListWidget"}
 
 
 def __getattr__(name: str):
-    """Resolve list widgets lazily to avoid the board <-> facade import cycle."""
+    """Resolve heavy or cyclic widgets lazily (lists and Matplotlib graph)."""
     if name in _LAZY_EXPORTS:
         from src.gui.components.lists.game_list_item_widget import GameListItemWidget
         from src.gui.components.lists.game_list_widget import GameListWidget
@@ -107,6 +106,10 @@ def __getattr__(name: str):
             "GameListItemWidget": GameListItemWidget,
             "GameListWidget": GameListWidget,
         }[name]
+    if name == "GraphWidget":
+        from src.gui.components.display.graph_widget import GraphWidget
+
+        return GraphWidget
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

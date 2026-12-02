@@ -3,13 +3,18 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
-from src.gui.components import Checkbox, GraphWidget
+from src.gui.components import Checkbox
 from src.gui.engine_lines import EngineLinesConfig, EngineLinesWidget
 from src.gui.styles import Styles
 from src.utils.config import ConfigManager
+
+if TYPE_CHECKING:
+    from src.gui.components.display.graph_widget import GraphWidget
 
 
 class EvaluationTab(QWidget):
@@ -65,6 +70,8 @@ class EvaluationTab(QWidget):
         """Create the Matplotlib-backed graph on first game load."""
         if self.graph_widget is not None:
             return
+
+        from src.gui.components import GraphWidget
 
         graph = GraphWidget()
         graph.setSizePolicy(
