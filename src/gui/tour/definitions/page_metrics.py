@@ -11,7 +11,16 @@ from src.gui.tour import anchors
 
 
 def _ready(host: Any) -> bool:
-    return getattr(host, "metrics_view", None) is not None
+    mv = getattr(host, "metrics_view", None)
+    if mv is None or not getattr(mv, "usernames", []):
+        return False
+    stacked = getattr(mv, "stacked_widget", None)
+    if stacked is not None and stacked.currentIndex() != 0:
+        return False
+    return any(
+        getattr(mv, attr, None) is not None and getattr(mv, attr).isVisible()
+        for attr in ("stats_container", "charts_container")
+    )
 
 
 TOUR = Tour(

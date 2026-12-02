@@ -1,710 +1,338 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Guided tour orchestration on MainWindow."""
+
+from __future__ import annotations
+
 from PyQt6 import sip
 from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QApplication
 
-from src.gui.components import TourStep
+from src.backend.storage.game_query import GameQuery
+from src.config.tour.registry import (
+    FIRST_ANALYSIS_JOURNEY_ID,
+    METRICS_DRILLDOWN_TOUR_ID,
+    WHATS_NEW_TOUR_ID,
+    Tour,
+)
+from src.config.tour.state import should_autostart
+from src.constants import PAGE_HISTORY, PAGE_METRICS
+from src.gui.components import OverlayManager, ToastManager
+from src.gui.tour import anchors
+from src.gui.tour.journey import FirstAnalysisJourneyController
 
 
 class TourMixin:
-    """Page switching, tour orchestration, and tour step definitions."""
+    """Connects TourManager and TourOverlay to MainWindow lifecycle and overlays."""
 
-    def switch_page(self, index):
-        QTimer.singleShot(0, lambda: self._do_switch_page(index))
+    def _init_tour_hooks(self) -> None:
+        self._tour_autostart_timer = QTimer(self)
+        self._tour_autostart_timer.setSingleShot(True)
+        self._tour_autostart_timer.timeout.connect(self._on_tour_autostart_timeout)
+        self._pending_autostart: tuple[int, bool, bool] | None = None
+        self._initial_tour_shown = False
+        self._tour_paused_by_overlay = False
+        self._whats_new_origin_page: int | None = None
+        self._whats_new_manual_nav = False
 
-    def _do_switch_page(self, index):
-        if sip.isdeleted(self):
+        self._journey_controller = FirstAnalysisJourneyController(
+            self, self.tour_manager, self.tour_overlay
+        )
+        self.tour_manager.started.connect(self._on_tour_started)
+        self.tour_manager.finished.connect(self._on_tour_finished)
+        self.tour_manager.tour_paused.connect(self._on_tour_paused)
+        OverlayManager.for_window(self).stack_changed.connect(
+            self._on_overlay_stack_changed
+        )
+
+    def _shutdown_tour(self) -> None:
+        self._cancel_pending_autostart()
+        manager = getattr(self, "tour_manager", None)
+        if manager is not None:
+            manager.shutdown()
+
+    def _has_open_overlay(self) -> bool:
+        overlay_manager = getattr(self, "_overlay_manager", None)
+        return bool(
+            overlay_manager is not None
+            and not sip.isdeleted(overlay_manager)
+            and overlay_manager.is_open
+        )
+
+    def _can_show_tour(self, *, allow_load_overlay: bool = False) -> bool:
+        if sip.isdeleted(self) or not self.isVisible():
+            return False
+        if QApplication.activeModalWidget() is not None:
+            return False
+        if self._has_open_overlay():
+            return allow_load_overlay and anchors._active_load_panel(self) is not None
+        return True
+
+    def _has_metrics_drilldown(self) -> bool:
+        mv = getattr(self, "metrics_view", None)
+        stacked = getattr(mv, "stacked_widget", None) if mv is not None else None
+        return stacked is not None and stacked.currentIndex() == 1
+
+    def _is_metrics_drilldown_active(self) -> bool:
+        return (
+            self.stack.currentIndex() == PAGE_METRICS
+            and self._has_metrics_drilldown()
+        )
+
+    def _on_window_shown_for_tour(self) -> None:
+        if self._initial_tour_shown:
             return
-        if index == 3:
-            self._ensure_metrics_view()
-        self.stack.setCurrentIndex(index)
-        # Rebuild a page that was hidden during the last theme switch before
-        # its navigation hooks run (analysis has no load hook of its own).
-        if hasattr(self, "_flush_theme_refresh"):
-            self._flush_theme_refresh(index)
-        if index == 2 and hasattr(self, "history_view"):
-            analyzing_id = (
-                self.current_game.game_id
-                if self.analysis_controller.is_running and self.current_game
-                else None
-            )
-            self.history_view.set_analyzing_game_id(analyzing_id)
-            self.history_view.load_history()
-        if index == 3 and self.metrics_view is not None and self.metrics_view.needs_refresh:
-            self.metrics_view.refresh()
-        # If a tour is active, close it silently (don't mark seen — user didn't finish it).
-        if hasattr(self, "tour_overlay") and self.tour_overlay.isVisible():
-            self.tour_overlay.close_silently()
-        # Auto-start the tour the first time the user visits this page.
-        tour_key = self._get_tour_key(index)
-        if not self.tour_manager.has_seen_tour(tour_key):
-            QTimer.singleShot(400, lambda idx=index: self._auto_start_tour(idx))
+        self._initial_tour_shown = True
+        self._schedule_tour_autostart(
+            self.stack.currentIndex(), delay_ms=600, initial_launch=True
+        )
 
-    def _get_tour_key(self, page_index: int | None = None) -> str:
-        """Resolve the semantic tour key for the specified or current page."""
-        if page_index is None:
-            page_index = self.stack.currentIndex()
+    def _on_tour_page_changed(
+        self, page_index: int, *, user_initiated: bool = False
+    ) -> None:
+        self._cancel_pending_autostart()
+        manager = getattr(self, "tour_manager", None)
+        if manager is None:
+            return
+        if (
+            user_initiated
+            and manager.active
+            and manager.current_tour is not None
+            and manager.current_tour.id == WHATS_NEW_TOUR_ID
+        ):
+            self._whats_new_manual_nav = True
+        manager.on_page_changed(page_index)
+        if not manager.active:
+            self._tour_paused_by_overlay = False
+        if user_initiated:
+            self._schedule_tour_autostart(page_index)
 
-        if page_index == 0:
-            return "landing" if self.current_game is None else "analysis"
-        if page_index == 1:
-            return "explorer"
-        if page_index == 2:
-            return "history"
-        if page_index == 3:
+    def _on_drill_down_opened(self) -> None:
+        """Stop the dashboard tour and auto-start drill-down on first inspection."""
+        self._cancel_pending_autostart()
+        manager = getattr(self, "tour_manager", None)
+        if manager is not None and manager.active:
+            current = manager.current_tour
             if (
-                self.metrics_view is not None
-                and hasattr(self.metrics_view, "stacked_widget")
-                and self.metrics_view.stacked_widget.currentIndex() == 1
+                current is not None
+                and current.kind == "page"
+                and current.id != METRICS_DRILLDOWN_TOUR_ID
             ):
-                return "metrics_drill_down"
-            return "metrics"
-        if page_index == 4:
-            return "settings"
-        return str(page_index)
+                manager.stop_silently()
+        self._schedule_tour_autostart(PAGE_METRICS, drilldown=True)
 
-    def _on_drill_down_opened(self):
-        """Auto-start drill-down tour on first inspection."""
-        if hasattr(self, "tour_manager") and not self.tour_manager.has_seen_tour("metrics_drill_down"):
-            QTimer.singleShot(400, lambda: self._auto_start_tour(3))
+    def _on_drill_down_closed(self) -> None:
+        """Stop the drill-down tour when returning to the metrics dashboard."""
+        self._cancel_pending_autostart()
+        manager = getattr(self, "tour_manager", None)
+        if manager is not None and manager.active:
+            current = manager.current_tour
+            if current is not None and current.id == METRICS_DRILLDOWN_TOUR_ID:
+                manager.stop_silently()
 
-    def _on_drill_down_closed(self):
-        """Silently dismiss tour overlay if open when returning to metrics dashboard."""
-        if hasattr(self, "tour_overlay") and self.tour_overlay.isVisible():
-            self.tour_overlay.close_silently()
-
-    def _auto_start_tour(self, page_index: int):
-        """Start tour on first visit only — guards against delayed mis-fires."""
-        if sip.isdeleted(self):
+    def _schedule_tour_autostart(
+        self,
+        page_index: int,
+        *,
+        drilldown: bool = False,
+        delay_ms: int = 400,
+        initial_launch: bool = False,
+    ) -> None:
+        if getattr(self, "tour_manager", None) is not None and self.tour_manager.active:
             return
+        self._pending_autostart = (page_index, drilldown, initial_launch)
+        self._tour_autostart_timer.start(delay_ms)
+
+    def _on_metrics_dashboard_ready(self) -> None:
+        if (
+            self.stack.currentIndex() == PAGE_METRICS
+            and not self._has_metrics_drilldown()
+        ):
+            self._schedule_tour_autostart(PAGE_METRICS, drilldown=False, delay_ms=150)
+
+    def _on_history_loaded_for_tour(self) -> None:
+        if self.stack.currentIndex() == PAGE_HISTORY:
+            self._schedule_tour_autostart(PAGE_HISTORY, delay_ms=150)
+
+    def _cancel_pending_autostart(self) -> None:
+        self._pending_autostart = None
+        timer = getattr(self, "_tour_autostart_timer", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
+
+    def _maybe_seed_fresh_version_baseline(self) -> None:
+        state = self.tour_manager.state
+        if state.last_seen_app_version:
+            return
+        if state.completed or state.dismissed:
+            self.tour_manager.ensure_version_baseline()
+            return
+        hm = getattr(self, "history_manager", None)
+        if hm is not None and hm.count_games(GameQuery()) > 0:
+            return
+        self.tour_manager.ensure_version_baseline()
+
+    def _should_autostart_journey(self) -> bool:
+        if getattr(self, "current_game", None) is not None:
+            return False
+        journey = self.tour_registry.get(FIRST_ANALYSIS_JOURNEY_ID)
+        if journey is None or not should_autostart(journey, self.tour_manager.state):
+            return False
+        hm = getattr(self, "history_manager", None)
+        return not (
+            hm is not None and hm.count_games(GameQuery(analysis_status="analyzed")) > 0
+        )
+
+    def _on_tour_autostart_timeout(self) -> None:
+        target = self._pending_autostart
+        self._pending_autostart = None
+        if target is None or not self._can_show_tour():
+            return
+        if self.tour_manager.active:
+            return
+
+        page_index, drilldown, initial_launch = target
+        if initial_launch:
+            self._maybe_seed_fresh_version_baseline()
+            if (
+                self.tour_manager.has_unseen_whats_new()
+                and self.tour_manager.start_whats_new(force=False)
+            ):
+                return
+            if (
+                self._should_autostart_journey()
+                and self.tour_manager.start_tour(
+                    FIRST_ANALYSIS_JOURNEY_ID, force=False
+                )
+            ):
+                return
+
         if self.stack.currentIndex() != page_index:
-            return  # user navigated away during the 400ms delay
-        tour_key = self._get_tour_key(page_index)
-        if self.tour_manager.has_seen_tour(tour_key):
-            return  # already seen (e.g. Ctrl+T was pressed and dismissed)
-
-        # Skip tour if the page has no relevant data yet (don't mark seen,
-        # so the tour retriggers on next visit once data becomes available).
-        if tour_key == "history" and hasattr(self, "history_view") and not self.history_view.games:
             return
-        if tour_key == "metrics" and self.metrics_view is not None:
-            mv = self.metrics_view
-            if not any(
-                hasattr(mv, attr) and getattr(mv, attr) and getattr(mv, attr).isVisible()
-                for attr in ("stats_container", "accuracy_card", "openings_card", "quality_card")
+        if (
+            page_index == PAGE_METRICS
+            and self._is_metrics_drilldown_active() != drilldown
+        ):
+            return
+        tour = self.tour_registry.page_tour(page_index, drilldown=drilldown)
+        if tour is None:
+            return
+        if tour.ready is not None and not tour.ready(self):
+            return
+        if not self.tour_manager.has_visible_unseen_steps(
+            page_index, self, drilldown=drilldown
+        ):
+            return
+        self.tour_manager.start_page_tour(
+            page_index, drilldown=drilldown, force=False
+        )
+
+    def _on_overlay_stack_changed(self, is_open: bool) -> None:
+        manager = getattr(self, "tour_manager", None)
+        if manager is None:
+            return
+        if (
+            manager.active
+            and manager.current_tour is not None
+            and manager.current_tour.id == FIRST_ANALYSIS_JOURNEY_ID
+            and anchors._active_load_panel(self) is not None
+        ):
+            return
+        if is_open:
+            self._cancel_pending_autostart()
+            if manager.active and not manager.paused:
+                self._tour_paused_by_overlay = True
+                manager.pause("Tour paused while dialog is open.")
+            return
+        if self._tour_paused_by_overlay:
+            QTimer.singleShot(0, self._resume_tour_after_overlay)
+
+    def _resume_tour_after_overlay(self) -> None:
+        if not self._tour_paused_by_overlay:
+            return
+        allow_load = (
+            self.tour_manager.current_tour is not None
+            and self.tour_manager.current_tour.id == FIRST_ANALYSIS_JOURNEY_ID
+        )
+        if not self._can_show_tour(allow_load_overlay=allow_load):
+            return
+        self._tour_paused_by_overlay = False
+        manager = getattr(self, "tour_manager", None)
+        if manager is not None and manager.active and manager.paused:
+            manager.resume()
+
+    def _on_tour_started(self, tour: Tour) -> None:
+        if tour.id == WHATS_NEW_TOUR_ID:
+            self._whats_new_origin_page = self.stack.currentIndex()
+            self._whats_new_manual_nav = False
+        self._prepare_page_for_tour(tour)
+
+    def _on_tour_finished(self, tour_id: str, outcome: str) -> None:
+        if tour_id == WHATS_NEW_TOUR_ID:
+            origin = self._whats_new_origin_page
+            manual = self._whats_new_manual_nav
+            self._whats_new_origin_page = None
+            self._whats_new_manual_nav = False
+            if (
+                origin is not None
+                and not manual
+                and outcome in {"completed", "skipped", "dismissed"}
+                and self.stack.currentIndex() != origin
             ):
-                return
-        if tour_key == "metrics_drill_down" and self.metrics_view is not None:
-            ddv = getattr(self.metrics_view, "drill_down_view", None)
-            if not ddv or not ddv.items:
-                return
+                self.sidebar.set_active(origin)
+                self._do_switch_page(origin, user_initiated=False)
 
-        self._launch_tour(page_index)
+    def _on_tour_paused(self, message: str) -> None:
+        if not self._tour_paused_by_overlay and message and hasattr(self, "_set_status"):
+            self._set_status(message, "info")
 
-    def start_tour(self):
-        """Ctrl+T: start/replay tour for the currently active page/view."""
-        index = self.stack.currentIndex()
-        self._launch_tour(index)
+    def _prepare_page_for_tour(self, tour: Tour) -> None:
+        if (
+            tour.page_index is not None
+            and self.stack.currentIndex() != tour.page_index
+        ):
+            self.sidebar.set_active(tour.page_index)
+            self._do_switch_page(tour.page_index, user_initiated=False)
 
-    def _launch_tour(self, page_index: int):
-        """Build steps and show the tour overlay for the given page/view."""
-        tour_key = self._get_tour_key(page_index)
-        steps = self._build_tour_steps(page_index, tour_key=tour_key)
-        if not steps:
-            return
-        self._tour_page = page_index  # remember the originating page
-        self._tour_key = tour_key
-        self.tour_overlay.setGeometry(self.rect())
-        self.tour_manager.start(steps)
-        self.tour_overlay.show_tour()
+    def start_tour(self) -> bool:
+        """Ctrl+T: replay the guided tour for the current page or drill-down."""
+        if not self._can_show_tour():
+            return False
+        self._cancel_pending_autostart()
+        manager = getattr(self, "tour_manager", None)
+        if manager is None:
+            return False
+        if manager.active and manager.paused and not self._tour_paused_by_overlay:
+            manager.stop_silently()
+        return manager.start_page_tour(
+            self.stack.currentIndex(),
+            drilldown=self._is_metrics_drilldown_active(),
+            force=True,
+        )
 
-    def _on_tour_finished(self):
-        """Called when the tour overlay closes."""
-        tour_key = getattr(self, "_tour_key", None)
-        if not tour_key:
-            tour_key = self._get_tour_key(getattr(self, "_tour_page", self.stack.currentIndex()))
-        self.tour_manager.mark_seen(tour_key)
-
-    def _build_tour_steps(self, page_index: int, tour_key: str | None = None) -> list:
-        """Return a list of TourStep objects tailored to the visible page/view."""
-        if tour_key is None:
-            tour_key = self._get_tour_key(page_index)
-
-        ev = self.explorer_view
-        hv = self.history_view
-        sv = self.settings_view
-        mv = self.metrics_view
-        steps = []
-
-        if tour_key == "landing":
-            # Hero focus empty-state landing view
-            if hasattr(self, "board_widget"):
-                steps.append(
-                    TourStep(
-                        target=self.board_widget,
-                        title="Interactive Chessboard",
-                        text="Welcome to Chess Analyzer Pro! Drag & drop any .pgn file directly onto the board, or press Ctrl+V to paste game text from your clipboard.",
-                        position="right",
-                        page_index=0,
-                        tour_key="landing",
-                    )
-                )
-            if hasattr(self, "btn_hero_load"):
-                steps.append(
-                    TourStep(
-                        target=self.btn_hero_load,
-                        title="Load Game",
-                        text="Click 'Load Game' to open local PGN files, paste raw moves, or import matches directly from Chess.com and Lichess.",
-                        position="below",
-                        page_index=0,
-                        tour_key="landing",
-                    )
-                )
-            if hasattr(self, "sidebar"):
-                steps.append(
-                    TourStep(
-                        target=self.sidebar,
-                        title="Navigation",
-                        text="Use the sidebar to explore openings, browse your game history archive, inspect performance analytics, and adjust engine settings.",
-                        position="right",
-                        page_index=0,
-                        tour_key="landing",
-                    )
-                )
-        elif tour_key == "analysis":
-                # Full 3-column analysis workspace
-                if hasattr(self, "btn_load"):
-                    steps.append(
-                        TourStep(
-                            target=self.btn_load,
-                            title="Load Game",
-                            text="Open new games from local files, clipboard text, or online accounts at any time.",
-                            position="below",
-                            page_index=0,
-                        )
-                    )
-                if hasattr(self, "btn_analyze"):
-                    steps.append(
-                        TourStep(
-                            target=self.btn_analyze,
-                            title="Engine Analysis",
-                            text="Click 'Analyze Game' to run Stockfish. If you pause, 'Resume Analysis' continues right where it stopped. You can also re-analyze completed games.",
-                            position="below",
-                            page_index=0,
-                        )
-                    )
-                if hasattr(self, "board_widget"):
-                    steps.append(
-                        TourStep(
-                            target=self.board_widget,
-                            title="Analysis Board",
-                            text="Displays moves with a dynamic evaluation bar, best-move arrows, threat indicators, and real-time material balance.",
-                            position="right",
-                            page_index=0,
-                        )
-                    )
-                if hasattr(self, "move_list_panel"):
-                    steps.append(
-                        TourStep(
-                            target=self.move_list_panel,
-                            title="Move List & Badges",
-                            text="Colour-coded move list with classification badges (Brilliant, Great, Best, Inaccuracy, Mistake, Blunder) and multi-PV candidate lines.",
-                            position="left",
-                            page_index=0,
-                        )
-                    )
-                if hasattr(self, "analysis_panel"):
-                    steps.append(
-                        TourStep(
-                            target=self.analysis_panel,
-                            title="Analysis Dashboard",
-                            text="Interactive evaluation chart (click any move to jump to it), circular accuracy gauges, and AI Coach match reviews.",
-                            position="left",
-                            page_index=0,
-                        )
-                    )
-                if hasattr(self, "controls"):
-                    steps.append(
-                        TourStep(
-                            target=self.controls,
-                            title="Playback Controls",
-                            text="Step through moves with the arrow keys or by scrolling over the board, use the inline play button for auto-replay, and flip the board perspective. The follow icon appears while analysis runs.",
-                            position="above",
-                            page_index=0,
-                        )
-                    )
-                if hasattr(self, "btn_explore"):
-                    steps.append(
-                        TourStep(
-                            target=self.btn_explore,
-                            title="Opening Explorer",
-                            text="'Explore from here' opens the Opening Explorer at the current position to research master continuations and book statistics.",
-                            position="below",
-                            page_index=0,
-                        )
-                    )
-
-        elif page_index == 1 or tour_key == "explorer":  # ── Explorer ────────────────────────────────
-            if hasattr(ev, "header_bar") and ev.header_bar.isVisible():
-                steps.append(
-                    TourStep(
-                        target=ev.header_bar,
-                        title="Opening Recognition",
-                        text="Displays the current opening ECO code and opening name, updating dynamically with every played move.",
-                        position="below",
-                        page_index=1,
-                    )
-                )
-            if hasattr(ev, "board_widget") and ev.board_widget.isVisible():
-                steps.append(
-                    TourStep(
-                        target=ev.board_widget,
-                        title="Sandbox Board",
-                        text="Interactive sandbox board: Play moves freely, test alternate lines, or study continuations with live Stockfish evaluation.",
-                        position="right",
-                        page_index=1,
-                    )
-                )
-            if hasattr(ev, "chk_classify") and ev.chk_classify.isVisible():
-                steps.append(
-                    TourStep(
-                        target=ev.chk_classify,
-                        title="Move Evaluation",
-                        text="Toggle 'Classify Moves' to receive real-time Brilliant, Great, and Blunder badges on every move you test.",
-                        position="below",
-                        page_index=1,
-                    )
-                )
-            if hasattr(ev, "book_toggle") and ev.book_toggle.isVisible():
-                steps.append(
-                    TourStep(
-                        target=ev.book_toggle,
-                        title="Opening Book",
-                        text="Book Moves queries the Lichess Masters & Public database with interactive Win/Draw/Loss ratio bars and move statistics.",
-                        position="left",
-                        page_index=1,
-                    )
-                )
-            if hasattr(ev, "btn_flip") and ev.btn_flip.isVisible():
-                steps.append(
-                    TourStep(
-                        target=ev.btn_flip,
-                        title="Board Tools",
-                        text="Use Flip Board, Copy FEN, and Copy PGN to easily export, analyze, or share any board position.",
-                        position="below",
-                        page_index=1,
-                    )
-                )
-
-        elif page_index == 2 or tour_key == "history":  # ── History ──────────────────────────────────
-            if hasattr(hv, "search_input") and hv.search_input.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.search_input,
-                        title="Instant Search",
-                        text="Search your game history archive by player username, opening ECO code, event title, or date in real time.",
-                        position="below",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "result_filter") and hv.result_filter.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.result_filter,
-                        title="Outcome Filter",
-                        text="Filter games by result: Wins, Losses, or Draws.",
-                        position="below",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "type_filter") and hv.type_filter.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.type_filter,
-                        title="Format & Speed Filter",
-                        text="Filter games by time control speed: Rapid, Blitz, Bullet, Classical, or multi-day Daily correspondence.",
-                        position="below",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "source_filter") and hv.source_filter.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.source_filter,
-                        title="Platform Source",
-                        text="Filter matches by origin platform: Chess.com, Lichess, or local imported files.",
-                        position="below",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "btn_import") and hv.btn_import.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.btn_import,
-                        title="Bulk Import",
-                        text="'Import' bulk-loads game archives from CSV or PGN files into your local offline database off the UI thread.",
-                        position="left",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "btn_export") and hv.btn_export.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.btn_export,
-                        title="Export Games",
-                        text="'Export' saves your analyzed games to standard PGN files compatible with ChessBase and Lichess Studies.",
-                        position="left",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "btn_clear") and hv.btn_clear.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.btn_clear,
-                        title="Clear History",
-                        text="'Clear' safely cleans up or resets your saved history database. Always export a backup first if you want to keep the data.",
-                        position="left",
-                        page_index=2,
-                    )
-                )
-            if hasattr(hv, "game_list") and hv.game_list.isVisible():
-                steps.append(
-                    TourStep(
-                        target=hv.game_list,
-                        title="Game Archive",
-                        text="Saved game archive cards: Displays accuracy ratings, termination badges, live 'Analyzing...' progress, and quick action buttons to Analyze or Resume.",
-                        position="above",
-                        page_index=2,
-                    )
-                )
-
-        elif tour_key == "metrics" or (page_index == 3 and tour_key != "metrics_drill_down"):  # ── Metrics Dashboard ──────────────────────
-            if hasattr(mv, "btn_refresh") and mv.btn_refresh.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.btn_refresh,
-                        title="Refresh Stats",
-                        text="Stats calculate automatically when you open this page. Click Refresh to recalculate with newly analyzed games.",
-                        position="left",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "filter_bar") and mv.filter_bar.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.filter_bar,
-                        title="Filter Dashboard",
-                        text="Filter your analytics across Colors (White/Black), Formats (Rapid, Blitz, Bullet, Chess960), Sources, and Time Periods.",
-                        position="below",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "stats_container") and mv.stats_container.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.stats_container,
-                        title="Performance Overview",
-                        text="Key performance summary cards: Total Games, Win Rate, and Average Accuracy. Notice 'Blunders / Game' and 'Clean Games' cards are interactive — click them to drill down into specific positions!",
-                        position="below",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "accuracy_card") and mv.accuracy_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.accuracy_card,
-                        title="Accuracy Trend",
-                        text="Accuracy Trend charts your average move accuracy trajectory over time. Watch the trend line climb as your play improves.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "phase_card") and mv.phase_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.phase_card,
-                        title="Phase Performance",
-                        text="Phase Performance evaluates your tactical precision and accuracy separately across Opening, Middlegame, and Endgame.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "ending_card") and mv.ending_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.ending_card,
-                        title="Ending Distribution",
-                        text="Ending Distribution breaks down how your games finish (Checkmate, Resignation, Timeout, Stalemate, or Draw).",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "quality_card") and mv.quality_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.quality_card,
-                        title="Move Quality Breakdown",
-                        text="Move Quality Breakdown: Donut chart showing your proportion of Brilliant, Great, Best, Inaccurate, Mistake, and Blunder moves.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "hanging_card") and mv.hanging_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.hanging_card,
-                        title="Hanging Pieces Drill-Down",
-                        text="Missed Tactics & Hanging Pieces: Click this card to open a full interactive drill-down with board review of all tactical errors.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "tactics_card") and mv.tactics_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.tactics_card,
-                        title="Tactical Themes Drill-Down",
-                        text="Tactical Themes: Identifies pins, forks, skewers, and discovered attacks. Click any theme to drill down into exact board positions.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "advantage_card") and mv.advantage_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.advantage_card,
-                        title="Advantage Conversion",
-                        text="Advantage Conversion: Tracks your conversion rate in winning positions vs squandered leads. Click to inspect squandered positions.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "openings_card") and mv.openings_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.openings_card,
-                        title="Top Openings",
-                        text="Top Openings: Ranks your most-played repertoires and win rates. Click any opening to inspect all games played in that line.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "brilliancy_card") and mv.brilliancy_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.brilliancy_card,
-                        title="Brilliancy Hall of Fame",
-                        text="Brilliancy Hall: Highlights your highest-rated brilliant moves and sacrifices. Click any card to jump directly to that position on the board!",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if hasattr(mv, "ai_coach_card") and mv.ai_coach_card.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mv.ai_coach_card,
-                        title="AI Coach Insights",
-                        text="AI Coach Insights: Personalized tactical diagnosis, recurring mistake patterns, and tailored training priorities powered by your configured LLM.",
-                        position="above",
-                        page_index=3,
-                    )
-                )
-            if not steps:
-                steps.append(
-                    TourStep(
-                        target=mv,
-                        title="Performance Dashboard",
-                        text="Your personal performance dashboard with accuracy trends, interactive drill-downs, tactical cards, and AI Coach insights. Configure your usernames in Settings or analyze games to populate stats.",
-                        position="below",
-                        page_index=3,
-                        tour_key="metrics",
-                    )
-                )
-
-        elif tour_key == "metrics_drill_down":
-            ddv = getattr(mv, "drill_down_view", None)
-            if ddv is not None:
-                if hasattr(ddv, "btn_back") and ddv.btn_back.isVisible():
-                    steps.append(
-                        TourStep(
-                            target=ddv.btn_back,
-                            title="Return to Metrics",
-                            text="Click 'Back to Dashboard' whenever you want to return to your main performance analytics overview.",
-                            position="below",
-                            page_index=3,
-                            tour_key="metrics_drill_down",
-                        )
-                    )
-                if hasattr(ddv, "badge_count") and ddv.badge_count.isVisible():
-                    steps.append(
-                        TourStep(
-                            target=ddv.badge_count,
-                            title="Occurrence Filter",
-                            text="Shows the exact metric or tactical pattern you are inspecting and total occurrences detected across all your analyzed games.",
-                            position="below",
-                            page_index=3,
-                            tour_key="metrics_drill_down",
-                        )
-                    )
-                first_card = None
-                if hasattr(ddv, "list_layout") and ddv.list_layout.count() > 0:
-                    item = ddv.list_layout.itemAt(0)
-                    if item and item.widget() and item.widget().isVisible():
-                        first_card = item.widget()
-                target_card = first_card or getattr(ddv, "scroll_area", None)
-                if target_card and target_card.isVisible():
-                    steps.append(
-                        TourStep(
-                            target=target_card,
-                            title="Interactive Position Cards",
-                            text="Each card shows the board position, opponent, played move, and engine classification. Click anywhere on a card to jump directly into the full analysis workspace at that exact move!",
-                            position="right" if first_card else "below",
-                            page_index=3,
-                            tour_key="metrics_drill_down",
-                        )
-                    )
-                if hasattr(ddv, "pagination_bar") and ddv.pagination_bar.isVisible():
-                    steps.append(
-                        TourStep(
-                            target=ddv.pagination_bar,
-                            title="Pagination Controls",
-                            text="Browse through large sets of tactical occurrences 10 at a time with Previous and Next page controls.",
-                            position="above",
-                            page_index=3,
-                            tour_key="metrics_drill_down",
-                        )
-                    )
-
-        elif page_index == 4 or tour_key == "settings":  # ── Settings ─────────────────────────────────
-            mode_btn = getattr(sv, "mode_toggle_btn", None)
-            eng = getattr(sv, "engine_settings", None)
-            app = getattr(sv, "theme_accent_settings", None)
-            board = getattr(sv, "board_pieces_settings", None)
-            api = getattr(sv, "api_settings", None)
-            ply = getattr(sv, "player_settings", None)
-            bok = getattr(sv, "book_settings", None)
-            dat = getattr(sv, "storage_settings", None)
-            bak = getattr(sv, "backup_settings", None)
-            lnk = getattr(sv, "links_settings", None)
-            save_btn = getattr(sv, "save_settings_btn", None)
-
-            if mode_btn and mode_btn.isVisible():
-                steps.append(
-                    TourStep(
-                        target=mode_btn,
-                        title="Settings Mode",
-                        text="Settings Mode: Toggle between 'Basic' for essential configuration and 'Advanced' for fine-grained engine memory, threads, multi-PV, and cache tuning.",
-                        position="below",
-                        page_index=4,
-                    )
-                )
-            if eng and eng.isVisible():
-                steps.append(
-                    TourStep(
-                        target=eng,
-                        title="Stockfish Engine",
-                        text="Chess Engine: Configure your Stockfish executable path (or click Download to fetch it automatically), analysis depth, and thread allocations.",
-                        position="below",
-                        page_index=4,
-                    )
-                )
-            if app and app.isVisible():
-                steps.append(
-                    TourStep(
-                        target=app,
-                        title="Appearance",
-                        text="Appearance: Pick a theme card and preview its background, surface, and accent. Tint is available for Light and Dark, and accent presets sit below the gallery.",
-                        position="below",
-                        page_index=4,
-                    )
-                )
-            if board and board.isVisible():
-                steps.append(
-                    TourStep(
-                        target=board,
-                        title="Board & Pieces",
-                        text="Board & Pieces: Choose board and piece themes, import custom piece SVGs, and toggle coordinates, quality badges, arrows, and the evaluation bar.",
-                        position="below",
-                        page_index=4,
-                    )
-                )
-            if api and api.isVisible():
-                steps.append(
-                    TourStep(
-                        target=api,
-                        title="AI Coach LLM Integration",
-                        text="API Configuration: Manage LLM profiles (Groq, OpenAI, LM Studio, MiniMax) for AI Coach game reviews and configure Lichess personal access tokens.",
-                        position="above",
-                        page_index=4,
-                    )
-                )
-            if ply and ply.isVisible():
-                steps.append(
-                    TourStep(
-                        target=ply,
-                        title="Player Accounts",
-                        text="Player Accounts: Set your Chess.com and Lichess handles for automated performance stats and one-click game imports.",
-                        position="above",
-                        page_index=4,
-                    )
-                )
-            if bok and bok.isVisible():
-                steps.append(
-                    TourStep(
-                        target=bok,
-                        title="Opening Book",
-                        text="Opening Book: Configure an optional Polyglot (.bin) opening book for instant master-level opening repertoire moves.",
-                        position="above",
-                        page_index=4,
-                    )
-                )
-            if dat and dat.isVisible():
-                steps.append(
-                    TourStep(
-                        target=dat,
-                        title="Data & Storage",
-                        text="Storage: See exactly how much space your database, evaluations, explanations, and caches use, and open the data folder in one click.",
-                        position="above",
-                        page_index=4,
-                    )
-                )
-            if bak and bak.isVisible():
-                steps.append(
-                    TourStep(
-                        target=bak,
-                        title="Backup & Restore",
-                        text="Backup & Restore: Save a consistent snapshot of your whole library, or restore one later. A safety copy of the current database is always kept.",
-                        position="above",
-                        page_index=4,
-                    )
-                )
-            if lnk and lnk.isVisible():
-                steps.append(
-                    TourStep(
-                        target=lnk,
-                        title="Updates & Support",
-                        text="Links & Feedback: Check for updates, rate the app, submit feature ideas, or report bugs with diagnostic logs.",
-                        position="above",
-                        page_index=4,
-                    )
-                )
-            if save_btn and save_btn.isVisible():
-                steps.append(
-                    TourStep(
-                        target=save_btn,
-                        title="Save Settings",
-                        text="Click 'Save Settings' to apply and persist all your configuration changes.",
-                        position="left",
-                        page_index=4,
-                    )
-                )
-            if not steps:  # fallback
-                steps.append(
-                    TourStep(
-                        target=sv,
-                        title="Settings",
-                        text="Configure Stockfish engine path, analysis depth, AI provider, board theme, and piece style here.",
-                        position="below",
-                        page_index=4,
-                    )
-                )
-
-        return steps
+    def replay_tour(self, tour_id: str) -> bool:
+        """Replay a tour by ID, queueing when another tour is active."""
+        if not self._can_show_tour():
+            return False
+        self._cancel_pending_autostart()
+        manager = getattr(self, "tour_manager", None)
+        registry = getattr(self, "tour_registry", None)
+        if manager is None or registry is None:
+            return False
+        tour = registry.get(tour_id)
+        if tour is None:
+            return False
+        if manager.active and manager.paused and not self._tour_paused_by_overlay:
+            manager.stop_silently()
+        if tour.id == WHATS_NEW_TOUR_ID:
+            return manager.start_whats_new(force=True)
+        if (
+            not manager.active
+            and tour.id == METRICS_DRILLDOWN_TOUR_ID
+            and not self._has_metrics_drilldown()
+        ):
+            ToastManager.info(
+                self,
+                "Open a drill-down card on the Performance dashboard first, then press Ctrl+T.",
+            )
+            return False
+        return manager.start_tour(tour.id, force=True)

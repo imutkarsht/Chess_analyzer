@@ -1,9 +1,10 @@
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer, QtMsgType, qInstallMessageHandler
+from PyQt6.QtCore import QEventLoop, QObject, QTimer, QtMsgType, pyqtSignal, qInstallMessageHandler
 from PyQt6.QtWidgets import QApplication, QDialog
 
 from src.backend.analysis.engine import resolve_engine_path
@@ -14,8 +15,6 @@ from src.utils.path_utils import get_resource_path, get_user_data_dir
 # Persist matplotlib's font cache across frozen launches instead of letting
 # PyInstaller's runtime hook point it at a fresh temp directory every run.
 os.environ["MPLCONFIGDIR"] = os.path.join(get_user_data_dir(), "matplotlib")
-
-from src.gui.main_window import MainWindow
 
 
 def qt_message_handler(mode, context, message):
@@ -34,6 +33,47 @@ def qt_message_handler(mode, context, message):
         logger.critical(f"Qt: {message}")
     else:
         logger.debug(f"Qt: {message}")
+
+
+class _StartupRelay(QObject):
+    finished = pyqtSignal()
+
+
+def _run_startup_task(task) -> None:
+    """Run blocking startup work off the GUI thread while keeping Splash responsive."""
+    loop = QEventLoop()
+    relay = _StartupRelay()
+    relay.finished.connect(loop.quit)
+    errors: list[BaseException] = []
+
+    def _runner() -> None:
+        try:
+            task()
+        except BaseException as exc:  # noqa: BLE001 - re-raise on main thread
+            errors.append(exc)
+        finally:
+            relay.finished.emit()
+
+    threading.Thread(target=_runner, daemon=True).start()
+    loop.exec()
+    if errors:
+        raise errors[0]
+
+
+def _prepare_databases() -> None:
+    from src.backend.analysis.opening_db import OpeningDB
+    from src.backend.storage.game_history import GameHistoryManager
+
+    GameHistoryManager()
+    opening_db = OpeningDB(str(Path(get_user_data_dir()) / "openings.db"))
+    try:
+        opening_db.initialize(get_resource_path("assets/openings"))
+    finally:
+        opening_db.close()
+
+
+def _warm_font_cache() -> None:
+    import matplotlib.font_manager  # noqa: F401 - builds MPL fontlist cache
 
 
 def main():
@@ -98,24 +138,31 @@ def main():
         splash.update_progress(20, "Loading configuration...")
         app.processEvents()
 
-        splash.update_progress(45, "Initializing core engine...")
+        splash.update_progress(35, "Checking & migrating database...")
+        app.processEvents()
+        _run_startup_task(_prepare_databases)
+
+        splash.update_progress(55, "Initializing core engine...")
         app.processEvents()
 
-        splash.update_progress(70, "Loading user interface...")
-        app.processEvents()
-
-        # The first frozen launch rebuilds matplotlib's font cache; tell the user
-        # explicitly so the splash does not look frozen on a long blocking import.
+        # The first launch rebuilds matplotlib's font cache; warm it off the
+        # GUI thread after Splash is visible so the window never appears frozen.
         mpl_cache_dir = Path(os.environ["MPLCONFIGDIR"])
         has_font_cache = any(mpl_cache_dir.glob("fontlist-*.json"))
         splash_msg = (
             "Preparing charts & analytics..."
             if has_font_cache
-            else "Building font cache (one-time)..."
+            else "Building chart font cache (one-time)..."
         )
-        splash.update_progress(75, splash_msg)
+        splash.update_progress(70, splash_msg)
         app.processEvents()
+        if not has_font_cache:
+            _run_startup_task(_warm_font_cache)
         import src.gui.views.metrics_view  # noqa: F401 - warm matplotlib/card imports
+
+        splash.update_progress(85, "Loading user interface...")
+        app.processEvents()
+        from src.gui.main_window import MainWindow
 
         window = MainWindow()
 

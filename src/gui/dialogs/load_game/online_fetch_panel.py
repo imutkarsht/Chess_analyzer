@@ -159,6 +159,10 @@ _STATE_EMPTY = 3
 class OnlineFetchPanel(QWidget):
     batch_ready = pyqtSignal(object)
     navigate_to_settings = pyqtSignal()
+    fetch_validation_failed = pyqtSignal(str)
+    fetch_empty = pyqtSignal()
+    fetch_failed = pyqtSignal(str)
+    form_restored = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -496,6 +500,7 @@ class OnlineFetchPanel(QWidget):
 
     def _show_filters(self) -> None:
         self._show_state(_STATE_FORM)
+        self.form_restored.emit()
 
     def _show_state(self, index: int) -> None:
         self.state_stack.setCurrentIndex(index)
@@ -526,6 +531,7 @@ class OnlineFetchPanel(QWidget):
         if username_required and not username:
             ToastManager.warning(self, "Please enter a username.")
             self.username_input.setFocus()
+            self.fetch_validation_failed.emit("empty_username")
             return
 
         game_id = ""
@@ -641,6 +647,7 @@ class OnlineFetchPanel(QWidget):
 
         if not game_infos:
             self._show_state(_STATE_EMPTY)
+            self.fetch_empty.emit()
             return
 
         batch = GameBatch.from_game_infos(
@@ -658,6 +665,7 @@ class OnlineFetchPanel(QWidget):
         message = str(err_msg or "The request failed.")
         self._error_message.setText(message)
         self._show_state(_STATE_ERROR)
+        self.fetch_failed.emit(message)
 
     def _cancel_fetch(self, *, silent: bool = False, restore_form: bool = True) -> None:
         was_loading = self.state_stack.currentIndex() == _STATE_LOADING

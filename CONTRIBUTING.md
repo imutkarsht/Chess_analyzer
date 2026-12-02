@@ -195,6 +195,7 @@ The rules contributors must not break are in [AGENTS.md](AGENTS.md). In
 particular:
 
 - `src/backend/`, `src/utils/`, and `src/config/` are Qt-free.
+- Guided tours are data-driven; see [docs/architecture/tour.md](docs/architecture/tour.md) before adding or retiring tour steps.
 - Long-running work runs in `QThread` workers and is cleaned up on close.
 - Repositories persist; domain services compute.
 - Evaluation scores are White-perspective.

@@ -53,6 +53,7 @@ class MetricsWidget(QWidget):
     game_selected = pyqtSignal(object, int)  # Emits (GameAnalysis, move_index)
     drill_down_opened = pyqtSignal()
     drill_down_closed = pyqtSignal()
+    dashboard_ready = pyqtSignal()
 
     def __init__(self, config_manager, history_manager):
         super().__init__()
@@ -602,6 +603,7 @@ class MetricsWidget(QWidget):
         self.scroll_area.setWidget(dashboard)
         self.content_layout.addWidget(self.scroll_area)
         self._schedule_layout_refresh()
+        self.dashboard_ready.emit()
 
     def _build_chart_card(self, key: str, stats):
         """Create one sortable dashboard card, preserving its public attribute."""

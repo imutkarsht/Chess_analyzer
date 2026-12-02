@@ -33,5 +33,5 @@ def test_page_tours_are_short_and_steps_are_unique() -> None:
         assert 1 <= len(active) <= MAX_PAGE_STEPS
 
 
-def test_all_tours_are_pages_for_now() -> None:
-    assert {tour.kind for tour in TOURS} == {"page"}
+def test_all_tours_have_known_kinds() -> None:
+    assert {tour.kind for tour in TOURS} == {"page", "journey", "whats_new"}

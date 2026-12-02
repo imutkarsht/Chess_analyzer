@@ -74,6 +74,7 @@ Boundary guards live in `tests/architecture/test_boundaries.py`,
 | `src/workers` | Qt workers for analysis, imports, metrics, settings, and updates |
 | `src/gui/app` | Workflow controllers for analysis, batch analysis, and game loading |
 | `src/gui/main_window` | Window composition and navigation, theme, status, tour, update, and variation mixins |
+| `src/gui/tour` | Guided tour catalogue, target anchors, manager, and spotlight overlay |
 | `src/gui/views` | Pages and page-specific sub-widgets |
 | `src/gui/analysis` | Analysis tabs, move list, coach, variation mode, and live engine lines |
 | `src/gui/board` | Board, evaluation bar, board panel, piece themes, mini boards |
@@ -96,6 +97,7 @@ Boundary guards live in `tests/architecture/test_boundaries.py`,
 | Change tactics or AI coaching | [docs/architecture/tactics.md](docs/architecture/tactics.md) |
 | Change storage, history, or termination | [docs/architecture/storage.md](docs/architecture/storage.md) |
 | Change UI, components, or theming | [docs/architecture/gui.md](docs/architecture/gui.md) |
+| Add, version, or retire a guided tour | [docs/architecture/tour.md](docs/architecture/tour.md) |
 | Follow a code pattern or find a shared helper | [docs/conventions.md](docs/conventions.md) |
 | Add a page, setting, motif, or card | [docs/recipes.md](docs/recipes.md) |
 | Set up the app and make a first change | [docs/onboarding_doc.md](docs/onboarding_doc.md) |

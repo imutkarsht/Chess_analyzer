@@ -313,14 +313,6 @@ class GameLoadingController(QObject):
         self.host.analysis_controller._update_analyze_button(running=False)
         logger.info(f"Game loaded: {game.metadata.white} vs {game.metadata.black}")
         self.host.resource_manager.play_sound("notify")
-
-        # Auto-start tour if user has not seen the analysis workspace tour yet
-        if (
-            hasattr(self.host, "tour_manager")
-            and not self.host.tour_manager.has_seen_tour("analysis")
-            and self.host.stack.currentIndex() == 0
-        ):
-            QTimer.singleShot(400, lambda: self.host._auto_start_tour(0))
         self.game_loaded.emit(game)
 
     def enrich_game_metadata(self, game, source_data):

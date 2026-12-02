@@ -25,6 +25,7 @@ from src.gui.views.settings.shortcut_settings import ShortcutSettings
 from src.gui.views.settings.sound_settings import SoundSettings
 from src.gui.views.settings.storage_settings import StorageSettings
 from src.gui.views.settings.theme_accent_settings import ThemeAccentSettings
+from src.gui.views.settings.tour_settings import TourSettings
 from src.gui.views.settings.window_layout_settings import WindowLayoutSettings
 
 __all__ = [
@@ -51,5 +52,6 @@ __all__ = [
     'BackupSettings',
     'DangerSettings',
     'LinksSettings',
+    'TourSettings',
     'test_llm_sync',
 ]

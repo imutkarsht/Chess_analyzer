@@ -25,7 +25,6 @@ VISUAL_LOOP_FILES = {
     "src/gui/components/controls/button.py",
     "src/gui/components/feedback/toast.py",
     "src/gui/components/feedback/loading_widget.py",
-    "src/gui/components/layout/tour_overlay.py",
     "src/gui/components/lists/sortable_item_list.py",
     "src/gui/main_window/status_bar_mixin.py",
 }

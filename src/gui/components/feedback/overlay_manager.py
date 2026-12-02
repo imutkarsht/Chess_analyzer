@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer
+from PyQt6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QShortcut
 from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QScrollBar, QWidget
 
@@ -31,6 +31,8 @@ class _OverlayEntry:
 
 class OverlayManager(QObject):
     """One manager (and one host) per top-level window."""
+
+    stack_changed = pyqtSignal(bool)
 
     def __init__(self, window: QWidget) -> None:
         super().__init__(window)
@@ -120,6 +122,7 @@ class OverlayManager(QObject):
             lambda card=card: self._on_card_result(card, OverlayResult.REJECTED)
         )
 
+        self.stack_changed.emit(True)
         self._host.raise_()
         QTimer.singleShot(0, self._focus_top_card)
 
@@ -215,6 +218,9 @@ class OverlayManager(QObject):
             except Exception:
                 logger.error("Overlay result callback failed", exc_info=True)
 
+        if not self._shutting_down and not sip.isdeleted(self):
+            self.stack_changed.emit(self.is_open)
+
     def _restore_target_for(self, entry: _OverlayEntry) -> QWidget | None:
         candidate = entry.focus_before
         if candidate is not None and (
@@ -250,6 +256,8 @@ class OverlayManager(QObject):
         return self._window.focusWidget()
 
     def _focus_top_card(self) -> None:
+        if self._active_tour_overlay() is not None:
+            return
         card = self.top_card
         if card is None or not card.isVisible():
             return
@@ -347,6 +355,19 @@ class OverlayManager(QObject):
             event.accept()
             return True
 
+        tour_overlay = self._active_tour_overlay()
+        if tour_overlay is not None:
+            focus = self._focus_widget()
+            if event_type == QEvent.Type.KeyPress and (
+                event.key() == Qt.Key.Key_Escape
+                or self._inside_tour_bubble(tour_overlay, focus)
+            ):
+                return False
+            if event_type == QEvent.Type.FocusIn and self._inside_tour_bubble(
+                tour_overlay, focus
+            ):
+                return False
+
         if event_type == QEvent.Type.KeyPress:
             if QApplication.activePopupWidget() is not None:
                 return False
@@ -381,8 +402,26 @@ class OverlayManager(QObject):
         if card is None:
             return
         focus = self._focus_widget()
+        tour_overlay = self._active_tour_overlay()
+        if tour_overlay is not None and self._inside_tour_bubble(tour_overlay, focus):
+            return
         if focus is None or not self._inside_card(card, focus):
             self._focus_top_card()
+
+    def _active_tour_overlay(self) -> QWidget | None:
+        overlay = getattr(self._window, "tour_overlay", None)
+        if overlay is not None and not sip.isdeleted(overlay) and overlay.isVisible():
+            return overlay
+        return None
+
+    @staticmethod
+    def _inside_tour_bubble(overlay: QWidget, widget: QWidget | None) -> bool:
+        bubble = getattr(overlay, "bubble", None)
+        return (
+            bubble is not None
+            and widget is not None
+            and (widget is bubble or bubble.isAncestorOf(widget))
+        )
 
     # ------------------------------------------------------------------
     # Backdrop

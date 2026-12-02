@@ -7,10 +7,13 @@ from types import SimpleNamespace
 
 from src.config.tour.state import (
     TourState,
+    is_step_seen,
     migrate_state,
     parse_version,
     record_completed,
     record_dismissed,
+    record_page_steps_seen,
+    record_whats_new_seen,
     should_autostart,
     state_from_legacy,
     version_gt,
@@ -41,21 +44,15 @@ def test_auto_start_requires_a_newer_version() -> None:
 
     tour_v2 = _tour(version=2)
     assert should_autostart(tour_v2, state) is True
-
-    record_dismissed(tour_v2, state)
-    assert should_autostart(tour_v2, state) is False
-    assert should_autostart(_tour(version=3), state) is True
-
-
-def test_completion_and_dismissal_keep_the_highest_version() -> None:
-    state = TourState()
-    record_completed(_tour(version=2), state)
-    record_completed(_tour(version=1), state)
+    record_completed(tour_v2, state)
+    record_completed(tour, state)
     assert state.completed["page.history"] == 2
 
-    record_dismissed(_tour(version=2), state)
-    record_dismissed(_tour(version=3), state)
-    assert state.dismissed["page.history"] == 3
+    record_dismissed(tour_v2, state)
+    record_dismissed(tour, state)
+    assert state.dismissed["page.history"] == 2
+    assert should_autostart(tour_v2, state) is False
+    assert should_autostart(_tour(version=3), state) is True
 
 
 def test_unknown_ids_and_keys_are_preserved() -> None:
@@ -124,3 +121,41 @@ def test_version_maps_drop_invalid_keys_and_values() -> None:
     assert state.completed == {"ok": 2}
     assert state.dismissed == {"also-ok": 3}
     assert state_from_legacy(None).completed == {}
+
+
+def test_whats_new_baseline_and_legacy_upgrade_tracking() -> None:
+    legacy = state_from_legacy({"0": True})
+    assert legacy.last_seen_app_version == "2.6.0"
+
+    record_whats_new_seen(legacy, "2.7.0", ("whats_new.one",))
+    assert legacy.last_seen_app_version == "2.7.0"
+    assert legacy.seen_steps == {"whats_new.one": "2.7.0"}
+
+    restored, changed = migrate_state(legacy.to_dict())
+    assert changed is False
+    assert restored.last_seen_app_version == "2.7.0"
+    assert restored.seen_steps == {"whats_new.one": "2.7.0"}
+
+
+def test_partial_page_steps_complete_only_when_all_seen() -> None:
+    state = TourState()
+    tour = _tour("page.history", version=2)
+
+    record_page_steps_seen(
+        tour,
+        state,
+        ("page.history.filters", "page.history.games"),
+        ("page.history.filters", "page.history.games", "page.history.batch"),
+    )
+    assert is_step_seen("page.history.filters", 2, state) is True
+    assert is_step_seen("page.history.batch", 2, state) is False
+    assert tour.id not in state.completed
+
+    record_page_steps_seen(
+        tour,
+        state,
+        ("page.history.batch",),
+        ("page.history.filters", "page.history.games", "page.history.batch"),
+    )
+    assert is_step_seen("page.history.batch", 2, state) is True
+    assert state.completed == {"page.history": 2}

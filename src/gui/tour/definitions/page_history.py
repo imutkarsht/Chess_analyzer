@@ -11,7 +11,14 @@ from src.gui.tour import anchors
 
 
 def _ready(host: Any) -> bool:
-    return bool(getattr(getattr(host, "history_view", None), "games", []))
+    hv = getattr(host, "history_view", None)
+    if hv is None or not getattr(hv, "games", []):
+        return False
+    page_stack = getattr(hv, "page_stack", None)
+    history_page = getattr(hv, "history_page", None)
+    if page_stack is not None and history_page is not None:
+        return page_stack.currentWidget() is history_page
+    return True
 
 
 TOUR = Tour(
@@ -40,7 +47,7 @@ TOUR = Tour(
                 "to review it or resume a paused analysis."
             ),
             since=APP_VERSION,
-            target=anchors.history_games,
+            target=anchors.history_first_game,
         ),
         TourStep(
             id="page.history.import",
@@ -51,6 +58,13 @@ TOUR = Tour(
             ),
             since=APP_VERSION,
             target=anchors.history_import,
+        ),
+        TourStep(
+            id="page.history.batch",
+            title="Batch analyze",
+            body="Analyze multiple unanalyzed or paused games in one queue.",
+            since=APP_VERSION,
+            target=anchors.history_batch,
         ),
         TourStep(
             id="page.history.export",

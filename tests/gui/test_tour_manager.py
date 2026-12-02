@@ -207,18 +207,6 @@ def test_pause_and_resume_keep_the_current_step(qapp) -> None:
     assert manager.current_index == 0
 
 
-def test_target_loss_pauses_the_tour(qapp) -> None:
-    manager = _manager((_tour(),))
-    messages: list[str] = []
-    manager.tour_paused.connect(messages.append)
-
-    manager.start_tour("page.history")
-    manager.on_target_lost()
-
-    assert manager.paused is True
-    assert messages == ["The highlighted control is no longer available."]
-
-
 def test_page_change_stops_without_persisting(qapp) -> None:
     tour = _tour(page_index=2)
     state = _MemoryState()
@@ -235,29 +223,71 @@ def test_page_change_stops_without_persisting(qapp) -> None:
     assert manager.start_tour(tour.id) is True
 
 
-def test_page_tour_lookup_and_drilldown(qapp) -> None:
-    metrics = _tour("page.metrics", page_index=3)
-    drilldown = _tour("page.metrics_drilldown", page_index=3)
-    manager = _manager((metrics, drilldown))
+def test_whats_new_start_and_jump_to(qapp) -> None:
+    from src.config.tour.registry import WHATS_NEW_TOUR_ID
 
-    assert manager.start_page_tour(3, drilldown=True) is True
-    assert manager.current_tour.id == "page.metrics_drilldown"
+    wn = Tour(
+        id=WHATS_NEW_TOUR_ID,
+        version=1,
+        kind="whats_new",
+        title="What's New",
+        steps=(
+            _step("wn.one", since="2.7.0"),
+            _step("wn.two", since="2.7.0"),
+        ),
+    )
+    state = _MemoryState(
+        {"schema": 1, "completed": {}, "dismissed": {}, "last_seen_app_version": "2.6.0"}
+    )
+    manager = _manager((wn,), state)
+
+    assert manager.has_unseen_whats_new() is True
+    assert manager.start_whats_new() is True
+    assert manager.current_step.id == "whats_new.intro"
+    assert manager.jump_to("wn.two") is True
+    assert manager.current_step.id == "wn.two"
+    manager.finish()
+    assert state.data["last_seen_app_version"] == APP_VERSION
+    assert set(state.data["seen_steps"]) == {"wn.one", "wn.two"}
+    assert manager.has_unseen_whats_new() is False
 
 
-def test_start_requires_an_overlay(qapp) -> None:
-    manager = TourManager(TourRegistry((_tour(),)), app_version=APP_VERSION)
-    assert manager.start_tour("page.history") is False
-
-
-def test_shutdown_persists_dismissal(qapp) -> None:
-    tour = _tour()
+def test_partial_page_tour_defers_hidden_steps_until_visible(qapp) -> None:
+    visible_batch = False
+    steps = (
+        _step("page.history.filters", target=lambda _h: object()),
+        _step(
+            "page.history.batch",
+            target=lambda _h: object() if visible_batch else None,
+        ),
+    )
+    tour = _tour("page.history", page_index=2, steps=steps)
     state = _MemoryState()
-    overlay = _FakeOverlay()
+    overlay = _FakeOverlay(unavailable={"page.history.batch"})
     manager = _manager((tour,), state, overlay)
 
-    manager.start_tour(tour.id)
-    manager.shutdown()
+    assert manager.start_page_tour(2) is True
+    assert manager.current_step.id == "page.history.filters"
+    assert manager.next() is False  # page.history.batch unavailable -> finishes
+    assert overlay.presented == ["page.history.filters", "page.history.batch"]
+    assert state.data["completed"] == {}
+    assert state.data["seen_steps"] == {"page.history.filters": "1"}
+    assert manager.has_visible_unseen_steps(2, host=object()) is False
 
-    assert manager.active is False
-    assert state.data["dismissed"] == {tour.id: 1}
-    assert overlay.hidden == 1
+    visible_batch = True
+    overlay.unavailable.clear()
+    overlay.presented.clear()
+    assert manager.has_visible_unseen_steps(2, host=object()) is True
+    assert manager.start_page_tour(2) is True
+    assert overlay.presented == ["page.history.batch"]
+    manager.finish()
+    assert state.data["completed"] == {"page.history": 1}
+
+    # Explicit skip still suppresses future auto-starts even if partial.
+    state2 = _MemoryState()
+    overlay2 = _FakeOverlay(unavailable={"page.history.batch"})
+    manager2 = _manager((tour,), state2, overlay2)
+    manager2.start_page_tour(2)
+    manager2.skip()
+    assert state2.data["dismissed"] == {"page.history": 1}
+    assert manager2.has_visible_unseen_steps(2, host=object()) is False

@@ -46,7 +46,7 @@ class WelcomePanel(QFrame):
     board's Load Game button for attention.
     """
 
-    CARD_WIDTH = 420
+    CARD_WIDTH = 460
     CTA_HEIGHT = 42       # Apple minimum touch target
     TONAL_HEIGHT = 38
     UTIL_HEIGHT = 28
@@ -156,7 +156,8 @@ class WelcomePanel(QFrame):
 
         # ── Utility links (text-only, one row) ─────────────────────────────
         links = QHBoxLayout()
-        links.setSpacing(4)
+        links.setContentsMargins(0, 0, 0, 0)
+        links.setSpacing(6)
         links.addStretch(1)
 
         util_specs = [

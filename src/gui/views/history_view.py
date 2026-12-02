@@ -57,6 +57,7 @@ class HistoryView(QWidget):
     games_imported = pyqtSignal(int)
     history_cleared = pyqtSignal()
     open_imported_game = pyqtSignal(str, object)
+    history_loaded = pyqtSignal()
 
     def __init__(self, config_manager=None):
         super().__init__()
@@ -879,6 +880,7 @@ class HistoryView(QWidget):
             self._refresh_batch_availability()
             self._update_selection_bar_page()
             self._schedule_prefetch()
+            self.history_loaded.emit()
         except Exception as e:
             logger.error(f"Failed to load history: {e}")
 

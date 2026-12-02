@@ -42,3 +42,25 @@ def test_hover_and_click_round_directly_to_the_nearest_move(qapp):
     assert clicked == [1]
 
     graph.deleteLater()
+
+
+def test_splash_path_keeps_matplotlib_lazy():
+    """SplashScreen and EvaluationTab setup must not force eager GraphWidget import."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; "
+        "import src.gui.dialogs.splash_screen; "
+        "import src.gui.analysis.tabs.evaluation_tab; "
+        "assert 'matplotlib' not in sys.modules; "
+        "from src.gui.components import GraphWidget; "
+        "assert 'matplotlib' in sys.modules"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", code],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr
