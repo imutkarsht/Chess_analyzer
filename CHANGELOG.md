@@ -1,14 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Features
-
-- **Data-driven guided tours**: Replaced the hardcoded tour system with versioned, 3–5 step page tours (`src/config/tour/` and `src/gui/tour/`), an accessible spotlight overlay with focus trapping, keyboard navigation, scroll/resize tracking, reduced-motion support, and persisted completion/dismissal state.
-- **First-analysis interactive journey**: Added a skippable onboarding walkthrough (`journey.first_analysis`) for new users covering Load/Paste PGN, `LoadGamePanel` (with empty-username and no-games-found guidance), multi-game import vs direct open, non-blocking Stockfish analysis, engine lines/tabs/variations, Explore from here → Explorer, and conditional overviews of History, Stats, and Settings, with live Engine Lines enabled by default.
-- **What's New release tour**: Added version-aware `whats_new` tours (`last_seen_app_version` + `seen_steps`) shown once after upgrades to highlight new features and restore the user's starting page.
-- **Guided tour replay & conditional page tours**: Added **Settings → About & Links → Guided Tours** to replay any page tour, the First-Analysis guide, or What's New, kept `Ctrl+T` bound to the active page or Metrics drill-down tour, paused active tours automatically while in-window overlays are open, and deferred hidden conditional steps until their UI becomes visible on the page.
-
 ## v2.7.0 - 2026-11-29
 
 ### Highlights
@@ -31,12 +22,13 @@
 - **Central icon layer**: semantic icon keys, Font Awesome and Phosphor outline packs, icon style/variant settings, and high-DPI rasterization.
 - **App-wide tooltip system**: shared popup, placement/dismissal handling, semantic tooltip factories, item-view support, and an app-wide toggle.
 - **In-window overlay dialogs**: replace the lightweight native-window dialogs with animated overlay panels, focus handling, backdrop isolation, and native fallbacks where required.
+- **Guided tours & onboarding**: replace the hardcoded tour with versioned page tours, a skippable first-analysis walkthrough, a version-aware What's New release tour, and replay controls under Settings → About & Links (`Ctrl+T`).
 
 ### Improvements
 
 - **Central QSS architecture**: move widget chrome into `theme_template.qss`, introduce `ThemeBundle` palettes, remove cascade-style per-widget sheets, and make theme switches cheaper.
 - **Component consistency**: complete the shared component facade, centralize raw Qt controls, and standardise labels, badges, buttons, inputs, tabs, segmented controls, pagination, skeletons, and progress indicators.
-- **Performance**: single application stylesheet application, lazy rebuilds for hidden pages, coalesced analysis UI updates, lighter metric summaries, and reduced repeated style work.
+- **Performance**: single application stylesheet application, lazy rebuilds for hidden pages, coalesced analysis UI updates, cached HiDPI board/piece pixmaps, in-place move-list updates on analysis completion, a Qt overlay cursor for the evaluation graph, lighter metric summaries, and reduced repeated style work.
 - **Tooltips and accessible affordances**: route existing tooltips through the shared manager, add item-view and disabled-control tooltips, and improve high-DPI icon rendering.
 - **Documentation**: restructure architecture and contributor guides into focused topic documents with package-boundary and documentation guards.
 
@@ -64,6 +56,7 @@
 - Split the motion contract into `motion/motion.py` and `motion/motion_patterns.py`.
 - Add `Motion.stop_animation()` and `animate_value(on_finished=...)` to centralize animation cleanup.
 - Add changed-line hygiene checks, source/test guardrails, and CI integration.
+- Split `Board` into focused rendering, interaction, overlay, and transition modules.
 
 ### Chores
 

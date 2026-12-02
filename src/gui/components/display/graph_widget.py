@@ -2,10 +2,61 @@ import time
 
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QEvent, QPointF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from src.gui.styles import Styles
+
+
+class _GraphCursorOverlay(QWidget):
+    """Lightweight Qt overlay that paints the active-move cursor line without redrawing Agg."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._x_px: float | None = None
+        self._y_top: float = 0.0
+        self._y_bottom: float = 0.0
+        self._color: str = Styles.COLOR_GRAPH_PIN
+        self.hide()
+
+    def set_cursor(
+        self,
+        x_px: float | None,
+        y_top: float = 0.0,
+        y_bottom: float = 0.0,
+        color: str | None = None,
+    ) -> None:
+        if color is not None:
+            self._color = color
+        self._x_px = x_px
+        self._y_top = y_top
+        self._y_bottom = y_bottom
+        if x_px is None or y_bottom <= y_top:
+            self.hide()
+            return
+        self.show()
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        del event
+        if self._x_px is None or self._y_bottom <= self._y_top:
+            return
+        painter = QPainter(self)
+        try:
+            color = QColor(self._color)
+            color.setAlphaF(0.95)
+            pen = QPen(color, 2.0, Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.drawLine(
+                QPointF(self._x_px, self._y_top),
+                QPointF(self._x_px, self._y_bottom),
+            )
+        finally:
+            painter.end()
 
 
 class GraphWidget(QWidget):
@@ -24,15 +75,26 @@ class GraphWidget(QWidget):
         self.layout.addWidget(self.canvas)
         self.ax = self.figure.add_subplot(111)
         self._last_hover_draw = 0.0
+        self._cursor_move_index = -1
+        self._cursor_overlay = _GraphCursorOverlay(self.canvas)
+        self._cursor_overlay.setGeometry(self.canvas.rect())
+        self.canvas.installEventFilter(self)
 
         # Attach once; _render_plot() runs on every analysed move and must not
         # accumulate duplicate callbacks on the canvas.
         self.canvas.mpl_connect("motion_notify_event", self.on_hover)
         self.canvas.mpl_connect("button_press_event", self.on_click)
+        self.canvas.mpl_connect("draw_event", lambda _event: self._sync_cursor_overlay())
 
         self.setFixedHeight(int(self.figure.get_figheight() * self.figure.get_dpi()))
 
         self.clear()
+
+    def eventFilter(self, obj, event):  # noqa: N802 - Qt override
+        if obj is self.canvas and event.type() == QEvent.Type.Resize:
+            self._cursor_overlay.setGeometry(self.canvas.rect())
+            self._sync_cursor_overlay()
+        return super().eventFilter(obj, event)
 
     def _get_nice_limit(self, max_val):
         if max_val <= 0.5:
@@ -211,7 +273,15 @@ class GraphWidget(QWidget):
         self.ax.set_title("Evaluation", color=Styles.COLOR_TEXT_PRIMARY, fontsize=11, fontweight='600', pad=8)
 
         MOVE_PIN_COLOR = Styles.COLOR_GRAPH_PIN
-        self.current_move_line = self.ax.axvline(x=-1, color=MOVE_PIN_COLOR, linewidth=2.0, linestyle='--', alpha=0.95, zorder=5)
+        # Keep the line artist for API/test state while the Qt overlay renders it without Agg redraws.
+        self.current_move_line = self.ax.axvline(
+            x=-1,
+            color=MOVE_PIN_COLOR,
+            linewidth=2.0,
+            linestyle="--",
+            alpha=0.0,
+            zorder=5,
+        )
         self.current_move_line.set_visible(False)
 
         self.moves_data = move_nums
@@ -227,16 +297,45 @@ class GraphWidget(QWidget):
         if draw:
             self.canvas.draw_idle()
 
+    def _sync_cursor_overlay(self) -> None:
+        if (
+            self._cursor_move_index < 0
+            or not hasattr(self, "current_move_line")
+            or self.current_move_line is None
+        ):
+            self._cursor_overlay.set_cursor(None)
+            return
+
+        ax_bbox = self.ax.bbox
+        fig_h = self.figure.bbox.height
+        if ax_bbox.width <= 0 or ax_bbox.height <= 0 or fig_h <= 0:
+            self._cursor_overlay.set_cursor(None)
+            return
+
+        dpr = max(1.0, float(self.canvas.device_pixel_ratio))
+        x_disp, _ = self.ax.transData.transform((self._cursor_move_index + 1, 0.0))
+        if x_disp < ax_bbox.x0 - 1 or x_disp > ax_bbox.x1 + 1:
+            self._cursor_overlay.set_cursor(None)
+            return
+
+        self._cursor_overlay.set_cursor(
+            x_disp / dpr,
+            (fig_h - ax_bbox.y1) / dpr,
+            (fig_h - ax_bbox.y0) / dpr,
+            Styles.COLOR_GRAPH_PIN,
+        )
+
     def set_current_move(self, move_index, *, draw: bool = True):
         if not hasattr(self, 'current_move_line') or self.current_move_line is None:
             return
+        self._cursor_move_index = move_index
         if move_index < 0:
             self.current_move_line.set_visible(False)
         else:
             self.current_move_line.set_xdata([move_index + 1, move_index + 1])
             self.current_move_line.set_visible(True)
         if draw:
-            self.canvas.draw_idle()
+            self._sync_cursor_overlay()
 
     def _index_for_x(self, x: float) -> int | None:
         """Map an x coordinate to a data index; data is contiguous 0..N."""
@@ -320,6 +419,7 @@ class GraphWidget(QWidget):
                 line.set_color(Styles.COLOR_BORDER)
         if hasattr(self, 'current_move_line') and self.current_move_line is not None:
             self.current_move_line.set_color(Styles.COLOR_GRAPH_PIN)
+        self._sync_cursor_overlay()
         if hasattr(self, 'annot') and self.annot is not None:
             self.annot.get_bbox_patch().set_facecolor(Styles.COLOR_SURFACE_LIGHT)
             self.annot.get_bbox_patch().set_edgecolor(Styles.COLOR_BORDER)
@@ -330,6 +430,8 @@ class GraphWidget(QWidget):
 
     def clear(self):
         self.ax.clear()
+        self._cursor_move_index = -1
+        self._cursor_overlay.set_cursor(None)
         self.ax.set_facecolor(Styles.COLOR_SURFACE)
         self.figure.patch.set_facecolor(Styles.COLOR_SURFACE)
         self.ax.spines['top'].set_visible(False)

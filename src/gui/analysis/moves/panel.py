@@ -91,6 +91,30 @@ class MoveListPanel(QWidget):
         self.session.clear(emit=False)
         self.refresh()
 
+    def sync_analyzed_game(self, game_analysis) -> bool:
+        """Update existing move cells in place when ``game_analysis`` matches the loaded game."""
+        if not game_analysis or self.current_game is None:
+            return False
+        moves = getattr(game_analysis, "moves", None) or []
+        entries = getattr(self.move_list, "entries", None) or []
+        if len(moves) != len(entries):
+            return False
+        if any(move.san != entry.san for move, entry in zip(moves, entries, strict=True)):
+            return False
+        current_id = getattr(self.current_game, "game_id", None)
+        new_id = getattr(game_analysis, "game_id", None)
+        if current_id and new_id and current_id != new_id:
+            return False
+
+        self.current_game = game_analysis
+        self.is_chess960 = is_chess960_metadata(game_analysis.metadata)
+        self.starting_fen = (
+            getattr(game_analysis.metadata, "starting_fen", None)
+            or (moves[0].fen_before if moves else chess.STARTING_FEN)
+        )
+        self.update_move_cells(range(len(moves)))
+        return True
+
     def clear(self) -> None:
         """Drop the loaded game and its live-engine session."""
         self.current_game = None
