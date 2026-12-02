@@ -4,7 +4,6 @@ These pin the interaction branches, the ``load_fen`` tri-state contract and the
 ``BoardConfig`` switches so a future board change fails here instead of in the app.
 """
 
-import importlib
 import types
 
 import chess
@@ -13,7 +12,7 @@ from PyQt6.QtCore import QPoint, QPointF, Qt
 from PyQt6.QtGui import QWheelEvent
 from PyQt6.QtWidgets import QDialog
 
-import src.gui.board.board as board_module
+import src.gui.board.interaction as board_interaction_module
 from src.backend.storage.models import GameAnalysis, GameMetadata, MoveAnalysis
 from src.gui.board import Board, BoardConfig
 from src.utils.config import ConfigManager
@@ -143,11 +142,14 @@ def test_drag_release_on_legal_square_pushes_move(board):
     board.handle_move(start[0] + 40, start[1] - 40)
 
     assert board.is_dragging is True
+    assert board._drag_hidden_sq == chess.E2
+    assert board.board.piece_at(chess.E2) is not None
 
     board.handle_release(*_square_center(board, chess.E4))
 
     assert board.board.peek().uci() == "e2e4"
     assert board.is_dragging is False
+    assert board._drag_hidden_sq is None
 
 
 def test_drag_release_outside_destination_snaps_back(board):
@@ -157,11 +159,10 @@ def test_drag_release_outside_destination_snaps_back(board):
     board.handle_release(*_square_center(board, chess.H5))
 
     assert board.board.fen() == chess.STARTING_FEN
+    assert board._drag_hidden_sq is None
 
 
 def test_promotion_picks_piece_via_dialog(board, monkeypatch):
-    module = importlib.import_module(type(board).__module__)
-
     class _AcceptingDialog:
         selected_piece = chess.QUEEN
 
@@ -171,7 +172,7 @@ def test_promotion_picks_piece_via_dialog(board, monkeypatch):
         def exec(self):
             return QDialog.DialogCode.Accepted
 
-    monkeypatch.setattr(module, "PromotionDialog", _AcceptingDialog)
+    monkeypatch.setattr(board_interaction_module, "PromotionDialog", _AcceptingDialog)
     board.load_fen(PROMOTION_FEN)
 
     board.attempt_move(chess.A7, chess.A8)
@@ -292,59 +293,54 @@ def test_click_to_move_can_be_disabled_by_config(qapp):
 def test_coordinates_and_last_move_highlight_are_toggleable(qapp):
     plain = _make(lambda: Board(BoardConfig(show_coordinates=False, show_last_move=False)))
     plain.attempt_move(chess.E2, chess.E4)
-
-    plain_svg = plain._generate_custom_board_svg({"light": "#fff", "dark": "#000"}, "")
-    assert b"<text" not in plain_svg
-    assert b'opacity="0.35"' not in plain_svg
+    plain.repaint()
 
     decorated = _make(lambda: Board(BoardConfig(show_coordinates=True, show_last_move=True)))
     decorated.attempt_move(chess.E2, chess.E4)
-    decorated_svg = decorated._generate_custom_board_svg({"light": "#fff", "dark": "#000"}, "")
-    assert b"<text" in decorated_svg
-    assert b'opacity="0.35"' in decorated_svg
+    decorated.repaint()
+
+    assert plain._show_coordinates is False
+    assert plain._resolved_last_move() is None
+    assert decorated._show_coordinates is True
+    assert decorated._resolved_last_move() == chess.Move.from_uci("e2e4")
+    assert decorated.svg_widget.grab().toImage() != plain.svg_widget.grab().toImage()
 
 
-def test_refresh_settings_hides_coordinates(qapp, board_prefs):
+@pytest.mark.parametrize(
+    ("config_key", "attr_name", "prepare"),
+    [
+        ("board_show_coordinates", "_show_coordinates", None),
+        (
+            "board_show_last_move",
+            "_show_last_move",
+            lambda b: b.attempt_move(chess.E2, chess.E4),
+        ),
+        (
+            "board_show_best_move_arrow",
+            "_show_best_move_arrow",
+            lambda b: b.set_best_move("e2e4"),
+        ),
+    ],
+)
+def test_refresh_settings_toggles_display_flags_and_canvas(
+    qapp, board_prefs, config_key, attr_name, prepare
+):
     board = _make()
+    if prepare is not None:
+        prepare(board)
+
+    board_prefs.config[config_key] = False
     board.refresh_settings()
+    board.repaint()
+    hidden_img = board.svg_widget.grab().toImage()
+    assert getattr(board, attr_name) is False
 
-    board_prefs.config["board_show_coordinates"] = False
+    board_prefs.config[config_key] = True
     board.refresh_settings()
-    hidden_svg = board._generate_custom_board_svg({"light": "#fff", "dark": "#000"}, "")
-    assert b"<text" not in hidden_svg
-
-    board_prefs.config["board_show_coordinates"] = True
-    board.refresh_settings()
-    shown_svg = board._generate_custom_board_svg({"light": "#fff", "dark": "#000"}, "")
-    assert b"<text" in shown_svg
-
-
-def test_refresh_settings_hides_last_move_highlight(qapp, board_prefs):
-    board = _make()
-    board.attempt_move(chess.E2, chess.E4)
-
-    def svg() -> bytes:
-        return board._generate_custom_board_svg({"light": "#fff", "dark": "#000"}, "")
-
-    assert b'opacity="0.35"' in svg()
-
-    board_prefs.config["board_show_last_move"] = False
-    board.refresh_settings()
-    assert b'opacity="0.35"' not in svg()
-
-
-def test_refresh_settings_hides_best_move_arrow(qapp, board_prefs):
-    board = _make()
-    board.set_best_move("e2e4")
-
-    def svg() -> bytes:
-        return board._generate_custom_board_svg({"light": "#fff", "dark": "#000"}, "")
-
-    assert b'stroke-width="14"' in svg()
-
-    board_prefs.config["board_show_best_move_arrow"] = False
-    board.refresh_settings()
-    assert b'stroke-width="14"' not in svg()
+    board.repaint()
+    shown_img = board.svg_widget.grab().toImage()
+    assert getattr(board, attr_name) is True
+    assert shown_img != hidden_img
 
 
 def test_eval_bar_respects_setting_and_host_visibility(qapp, board_prefs):
@@ -457,7 +453,9 @@ def test_high_resolution_angle_events_accumulate_to_one_step(qapp):
 
 def test_pixel_deltas_accumulate_to_one_step(qapp, monkeypatch):
     board, emitted = _wheel_board()
-    monkeypatch.setattr(board_module, "time", types.SimpleNamespace(monotonic=lambda: 0.0))
+    monkeypatch.setattr(
+        board_interaction_module, "time", types.SimpleNamespace(monotonic=lambda: 0.0)
+    )
 
     board.eventFilter(board.svg_widget, _wheel_event(pixel_y=20))
     board.eventFilter(board.svg_widget, _wheel_event(pixel_y=20))
@@ -470,7 +468,9 @@ def test_pixel_gesture_cooldown_blocks_extra_steps(qapp, monkeypatch):
     board, emitted = _wheel_board()
     clock = {"now": 0.0}
     monkeypatch.setattr(
-        board_module, "time", types.SimpleNamespace(monotonic=lambda: clock["now"])
+        board_interaction_module,
+        "time",
+        types.SimpleNamespace(monotonic=lambda: clock["now"]),
     )
 
     board.eventFilter(board.svg_widget, _wheel_event(pixel_y=50))

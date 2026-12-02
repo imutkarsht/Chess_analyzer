@@ -83,19 +83,19 @@ def test_analysis_position_renders_arrow_and_keeps_game_replay(qapp):
     move = MoveAnalysis(1, 1, "e4", "e2e4", chess.STARTING_FEN)
     game = GameAnalysis("id", GameMetadata(), [move], "pgn")
     widget = Board()
+    widget.resize(390, 390)
+    widget.show()
     widget.load_game(game)
+    qapp.processEvents()
 
     widget.load_analysis_position(chess.STARTING_FEN)
     widget.set_best_move("e2e4")
     widget.set_dimmed(True)
+    widget.repaint()
 
     assert widget.interactive is True
     assert widget.game_moves == game.moves
-
-    colors = {"light": "#FFFFFF", "dark": "#000000"}
-    svg = widget._generate_custom_board_svg(colors, "")
-    assert b"<polygon" in svg  # best-move arrow head
-    assert b'opacity="0.10"' in svg  # exploring dim
+    annotated_img = widget.svg_widget.grab().toImage()
 
     widget.board.push_uci("e2e4")
     assert widget.undo_move() is True
@@ -105,5 +105,32 @@ def test_analysis_position_renders_arrow_and_keeps_game_replay(qapp):
     widget.set_best_move(None)
     widget.set_dimmed(False)
     widget.set_position(0)
+    widget.repaint()
     assert widget.board.peek().uci() == "e2e4"
-    assert b"<polygon" not in widget._generate_custom_board_svg(colors, "")
+    assert widget.svg_widget.grab().toImage() != annotated_img
+
+
+def test_board_reuses_background_pixmap_across_moves(qapp):
+    """Move stepping must reuse the cached background pixmap across positions."""
+    m1 = MoveAnalysis(1, 1, "e4", "e2e4", chess.STARTING_FEN)
+    fen2 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+    m2 = MoveAnalysis(1, 2, "e5", "e7e5", fen2)
+    game = GameAnalysis("id", GameMetadata(), [m1, m2], "pgn")
+
+    board = Board()
+    board.resize(390, 390)
+    board.show()
+    board.load_game(game)
+    board.repaint()
+    qapp.processEvents()
+
+    bg_before = board.svg_widget._bg_pixmap
+    assert not bg_before.isNull()
+
+    board.set_position(0)
+    board.repaint()
+    board.set_position(1)
+    board.repaint()
+
+    assert board.svg_widget._bg_pixmap is bg_before
+    assert not board.svg_widget.grab().toImage().isNull()

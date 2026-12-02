@@ -394,7 +394,9 @@ class AnalysisController(QObject):
         self.host._update_captured_and_clocks(move_index)
         self.host.move_changed.emit(move_index)
 
-    def _flush_analysis_updates(self, *, force: bool = False) -> None:
+    def _flush_analysis_updates(
+        self, *, force: bool = False, update_graph: bool = True
+    ) -> None:
         """Apply all queued analysis data in one UI pass."""
         if getattr(self.host, "_sidebar_animating", False) and not force:
             return
@@ -436,9 +438,11 @@ class AnalysisController(QObject):
             if self._analysis_follow and self._latest_analyzed_index >= 0:
                 self._show_followed_position(self._latest_analyzed_index)
 
-            if hasattr(self.host, "analysis_panel") and getattr(
-                self.host.analysis_panel, "graph_widget", None
-            ) is not None:
+            if (
+                update_graph
+                and hasattr(self.host, "analysis_panel")
+                and getattr(self.host.analysis_panel, "graph_widget", None) is not None
+            ):
                 current_index = (
                     self._latest_analyzed_index
                     if self._analysis_follow
@@ -498,7 +502,8 @@ class AnalysisController(QObject):
         selected_index = self.host.board_widget.current_move_index
         was_following = getattr(self, "_analysis_follow", False)
         self._analysis_follow = False
-        self._flush_analysis_updates(force=True)
+        # The completion path immediately plots the full game; skip partial graph redraw here.
+        self._flush_analysis_updates(force=True, update_graph=False)
         self._sync_follow_toggle(visible=False, checked=False)
 
         target = self._latest_analyzed_index if was_following else selected_index
@@ -507,10 +512,15 @@ class AnalysisController(QObject):
         return max(-1, min(target, len(game.moves) - 1))
 
     def _restore_analysis_view(self, game, target_index: int) -> None:
-        """Rebuild both analysis panes, then restore the chosen board position."""
-        if hasattr(self.host, "move_list_panel") and hasattr(self.host.move_list_panel, "session"):
-            self.host.move_list_panel.session.resume()
-        self.host.move_list_panel.set_game(game)
+        """Refresh both analysis panes in place, then restore the chosen board position."""
+        panel = getattr(self.host, "move_list_panel", None)
+        if panel is not None:
+            if not hasattr(panel, "sync_analyzed_game") or not panel.sync_analyzed_game(game):
+                panel.set_game(game)
+            elif hasattr(panel, "session"):
+                panel.session.clear(emit=False)
+            if hasattr(panel, "session"):
+                panel.session.resume()
         self.host.analysis_panel.set_game(game)
         self.host.on_move_selected(target_index, silent=True, manual=False)
 

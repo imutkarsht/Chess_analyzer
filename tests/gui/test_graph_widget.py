@@ -64,3 +64,28 @@ def test_splash_path_keeps_matplotlib_lazy():
         text=True,
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_set_current_move_updates_overlay_without_canvas_redraw(qapp, monkeypatch):
+    graph = GraphWidget()
+    graph.resize(500, 220)
+    graph.show()
+    graph.plot_game(SimpleNamespace(moves=_moves()))
+    graph.canvas.draw()
+    qapp.processEvents()
+
+    draws = []
+    monkeypatch.setattr(graph.canvas, "draw_idle", lambda: draws.append("draw_idle"))
+    monkeypatch.setattr(graph.canvas, "draw", lambda: draws.append("draw"))
+
+    graph.set_current_move(2)
+    assert draws == []
+    assert graph.current_move_line.get_visible() is True
+    assert graph._cursor_overlay.isVisible() is True
+
+    graph.set_current_move(-1)
+    assert draws == []
+    assert graph.current_move_line.get_visible() is False
+    assert graph._cursor_overlay.isVisible() is False
+
+    graph.deleteLater()
