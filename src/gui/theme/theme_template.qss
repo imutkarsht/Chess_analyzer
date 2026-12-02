@@ -2148,8 +2148,8 @@ QFrame#ShortcutRow:hover {{
     border-color: {ACCENT};
 }}
 QFrame#TourBubble {{
-    background-color: {SURFACE};
-    border: 2px solid {ACCENT};
+    background-color: {SURFACE_CARD};
+    border: 1px solid {BORDER};
     border-radius: 14px;
 }}
 QFrame#TourBubble QLabel {{

@@ -14,7 +14,6 @@ from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import (
-    QAbstractScrollArea,
     QApplication,
     QFrame,
     QGraphicsOpacityEffect,
@@ -37,10 +36,10 @@ from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets
 from src.gui.utils.debounce import Debouncer
 
-BUBBLE_WIDTH = 360
-BUBBLE_CONTENT_WIDTH = 320
-BODY_TEXT_WIDTH = 300
-GAP = 16
+BUBBLE_WIDTH = 408
+BUBBLE_CONTENT_WIDTH = 364
+BODY_TEXT_WIDTH = 352
+GAP = 14
 EDGE_MARGIN = 12
 SPOTLIGHT_PADDING = 6
 MAX_BODY_HEIGHT = 220
@@ -49,6 +48,56 @@ MIN_BODY_HEIGHT = 48
 
 def _is_alive(widget: Any) -> bool:
     return isinstance(widget, QWidget) and not sip.isdeleted(widget)
+
+
+class _TourCaret(QWidget):
+    """Seamless directional pointer overlapping the bubble's 1px border."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._points: list[QPointF] = []
+        self.hide()
+
+    def set_triangle(self, points: list[QPointF]) -> None:
+        if len(points) != 3:
+            self._points = []
+            self.hide()
+            return
+        xs = [p.x() for p in points]
+        ys = [p.y() for p in points]
+        left = int(min(xs)) - 2
+        top = int(min(ys)) - 2
+        right = int(max(xs)) + 3
+        bottom = int(max(ys)) + 3
+        self.setGeometry(left, top, max(4, right - left), max(4, bottom - top))
+        self._points = [QPointF(p.x() - left, p.y() - top) for p in points]
+        self.show()
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if len(self._points) != 3:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        fill = QPainterPath()
+        fill.moveTo(self._points[0])
+        fill.lineTo(self._points[1])
+        fill.lineTo(self._points[2])
+        fill.closeSubpath()
+        painter.fillPath(fill, QColor(Styles.COLOR_SURFACE_CARD))
+
+        edge = QPainterPath()
+        edge.moveTo(self._points[0])
+        edge.lineTo(self._points[2])
+        edge.lineTo(self._points[1])
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(Styles.COLOR_BORDER), 1.25))
+        painter.drawPath(edge)
 
 
 class TourBubble(QFrame):
@@ -68,18 +117,27 @@ class TourBubble(QFrame):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
-        top.setSpacing(8)
+        top.setSpacing(6)
         self.chapter_label = Label(
-            "", role=TextRole.MICRO, tone=TextTone.MUTED, weight=600
+            "", role=TextRole.MICRO, tone=TextTone.ACCENT, weight=700
         )
         self.chapter_label.setAccessibleName("Tour progress")
         top.addWidget(self.chapter_label)
         top.addStretch(1)
+        self.skip_btn = Button(
+            "Skip",
+            ButtonVariant.GHOST,
+            ButtonSize.SM,
+            tooltip="Skip tour (Esc)",
+            on_click=self._on_skip,
+        )
+        self.skip_btn.setAccessibleName("Skip tour")
+        top.addWidget(self.skip_btn)
         self.close_btn = Button(
             "",
             ButtonVariant.GHOST,
@@ -136,27 +194,32 @@ class TourBubble(QFrame):
         layout.addWidget(self.body_scroll)
 
         nav = QHBoxLayout()
-        nav.setContentsMargins(0, 4, 0, 0)
+        nav.setContentsMargins(0, 6, 0, 0)
         nav.setSpacing(8)
         self.back_btn = Button(
             "Back",
             ButtonVariant.FILLED,
+            ButtonSize.SM,
             icon="arrow-left",
             on_click=self._on_back,
         )
         self.back_btn.setAccessibleName("Previous tour step")
         nav.addWidget(self.back_btn)
-        self.skip_btn = Button(
-            "Skip tour",
-            ButtonVariant.GHOST,
-            on_click=self._on_skip,
-        )
-        self.skip_btn.setAccessibleName("Skip tour")
-        nav.addWidget(self.skip_btn)
         nav.addStretch(1)
+        self.cta_btn = Button(
+            "",
+            ButtonVariant.PRIMARY,
+            ButtonSize.SM,
+            icon="arrow-right",
+            icon_position="right",
+            on_click=self._on_cta,
+        )
+        self.cta_btn.hide()
+        nav.addWidget(self.cta_btn)
         self.next_btn = Button(
             "Next",
             ButtonVariant.PRIMARY,
+            ButtonSize.SM,
             icon="arrow-right",
             icon_position="right",
             on_click=self._on_next,
@@ -177,6 +240,9 @@ class TourBubble(QFrame):
     def _on_next(self) -> None:
         self._overlay.manager.next()
 
+    def _on_cta(self) -> None:
+        self._overlay.trigger_step_action()
+
 
 class TourOverlay(QWidget):
     """Scrim, spotlight cutout, bubble placement, tracking, and focus trap."""
@@ -191,12 +257,18 @@ class TourOverlay(QWidget):
 
         self.bubble = TourBubble(parent, self)
         self.bubble.hide()
+        self._caret = _TourCaret(parent)
 
         self._tour: Tour | None = None
         self._step: TourStep | None = None
         self._index = 0
         self._total = 0
         self._target: QWidget | None = None
+        self._interactive = False
+        self._override_step_id: str | None = None
+        self._override_title: str | None = None
+        self._override_body: str | None = None
+        self._override_allow_next = False
         self._spotlight = QRect()
         self._hole = QRect()
         self._caret_side: str | None = None
@@ -214,6 +286,19 @@ class TourOverlay(QWidget):
         self, step: TourStep, tour: Tour, index: int, total: int
     ) -> bool:
         """Show one step. Returns False when its target is unavailable."""
+        if step.id != self._override_step_id:
+            self._override_step_id = None
+            self._override_title = None
+            self._override_body = None
+            self._override_allow_next = False
+
+        host = self.parentWidget()
+        if step.prepare is not None:
+            try:
+                step.prepare(host)
+            except Exception:
+                return False
+
         target = self._resolve_target(step)
         if step.target is not None and target is None:
             return False
@@ -227,7 +312,8 @@ class TourOverlay(QWidget):
         self._index = index
         self._total = total
         self._target = target
-        self.setGeometry(self.parentWidget().rect())
+        self._interactive = bool(step.interactive)
+        self.setGeometry(host.rect())
 
         if target is not None:
             self._ensure_visible(target)
@@ -242,12 +328,41 @@ class TourOverlay(QWidget):
         self.raise_()
         self.bubble.show()
         self.bubble.raise_()
+        if self._caret_points:
+            self._caret.set_triangle(self._caret_points)
+        else:
+            self._caret.hide()
         if first_show:
             self._fade_in()
         self._announce()
-        self.bubble.setFocus(Qt.FocusReason.PopupFocusReason)
+        current_focus = QApplication.focusWidget()
+        if not (
+            self._interactive
+            and self._target is not None
+            and self._inside_target(current_focus)
+        ):
+            self.bubble.setFocus(Qt.FocusReason.PopupFocusReason)
         self.update()
         return True
+
+    def set_step_override(
+        self,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+        allow_next: bool = False,
+    ) -> None:
+        """Override copy on the current step (e.g., validation/empty states)."""
+        if self._step is None:
+            return
+        self._override_step_id = self._step.id
+        self._override_title = title
+        self._override_body = body
+        self._override_allow_next = allow_next
+
+    def trigger_step_action(self) -> None:
+        if self._step is not None and self._step.action is not None:
+            self._step.action(self.parentWidget())
 
     def hide_tour(self) -> None:
         """Hide the scrim and bubble without touching tour state."""
@@ -257,12 +372,18 @@ class TourOverlay(QWidget):
         Motion.stop(self.bubble._opacity, b"opacity")
         self.bubble._opacity.setOpacity(1.0)
         self.bubble.hide()
+        self._caret.hide()
         self.hide()
         self.clearMask()
         self._spotlight = QRect()
         self._hole = QRect()
         self._caret_points = []
         self._target = None
+        self._interactive = False
+        self._override_step_id = None
+        self._override_title = None
+        self._override_body = None
+        self._override_allow_next = False
         self._restore_focus()
 
     def dismiss(self) -> None:
@@ -275,10 +396,12 @@ class TourOverlay(QWidget):
         for button in (
             self.bubble.back_btn,
             self.bubble.skip_btn,
+            self.bubble.cta_btn,
             self.bubble.next_btn,
             self.bubble.close_btn,
         ):
             button.refresh_styles()
+        self._caret.update()
         self.update()
 
     def reposition_now(self) -> None:
@@ -292,13 +415,46 @@ class TourOverlay(QWidget):
     def _apply_content(
         self, tour: Tour, step: TourStep, index: int, total: int
     ) -> None:
-        chapter = tour.title or "Guided tour"
-        self.bubble.chapter_label.setText(
-            f"{chapter}  ·  Step {index + 1} of {total}"
+        chapter = (tour.title or "Guided tour").upper()
+        if tour.kind == "journey":
+            self.bubble.chapter_label.setText(chapter)
+        else:
+            self.bubble.chapter_label.setText(
+                f"{chapter}  ·  STEP {index + 1} OF {total}"
+            )
+        override_active = self._override_step_id == step.id
+        title = (
+            self._override_title
+            if override_active and self._override_title is not None
+            else step.title
         )
-        self.bubble.title_label.setText(step.title)
-        self.bubble.body_label.setText(step.body)
+        body = (
+            self._override_body
+            if override_active and self._override_body is not None
+            else step.body
+        )
+        self.bubble.title_label.setText(title)
+        self.bubble.body_label.setText(body)
+
+        has_cta = bool(step.action_label and step.action is not None)
+        allow_next = (not step.require_action) or (
+            override_active and self._override_allow_next
+        )
+        if has_cta:
+            variant = (
+                ButtonVariant.PRIMARY
+                if step.require_action and not allow_next
+                else ButtonVariant.TONAL
+            )
+            self.bubble.cta_btn.set_variant(variant)
+            self.bubble.cta_btn.setText(step.action_label or "")
+            self.bubble.cta_btn.setAccessibleName(step.action_label or "")
+            self.bubble.cta_btn.show()
+        else:
+            self.bubble.cta_btn.hide()
+
         self.bubble.back_btn.setEnabled(index > 0)
+        self.bubble.next_btn.setVisible(allow_next)
         last = index >= total - 1
         self.bubble.next_btn.setText("Finish" if last else "Next")
         self.bubble.next_btn.setAccessibleName(
@@ -341,6 +497,7 @@ class TourOverlay(QWidget):
             self._hole = QRect()
             self._caret_side = None
             self._caret_points = []
+            self._caret.hide()
             self.clearMask()
             width = self.bubble.width()
             height = self.bubble.height()
@@ -360,9 +517,41 @@ class TourOverlay(QWidget):
         ).intersected(rect)
 
         side = self._choose_side(target_rect)
-        self._place_bubble(target_rect, side)
-        self._compute_caret(target_rect, side)
+        if not self._fits_any_side(target_rect):
+            self._place_centered_fallback()
+            self._caret_side = None
+            self._caret_points = []
+            self._caret.hide()
+        else:
+            self._place_bubble(target_rect, side)
+            self._compute_caret(target_rect, side)
         self._apply_mask()
+        if self.isVisible():
+            if self._caret_points:
+                self._caret.set_triangle(self._caret_points)
+            else:
+                self._caret.hide()
+
+    def _fits_any_side(self, target_rect: QRect) -> bool:
+        available = self._available(target_rect)
+        width = self.bubble.width()
+        height = self.bubble.height()
+        required = {
+            "above": height,
+            "below": height,
+            "left": width,
+            "right": width,
+        }
+        return any(available[s] >= required[s] for s in required)
+
+    def _place_centered_fallback(self) -> None:
+        rect = self.rect()
+        width = self.bubble.width()
+        height = self.bubble.height()
+        self.bubble.move(
+            max(EDGE_MARGIN, (rect.width() - width) // 2),
+            max(EDGE_MARGIN, (rect.height() - height) // 2),
+        )
 
     def _available(self, target_rect: QRect) -> dict[str, int]:
         rect = self.rect()
@@ -417,11 +606,19 @@ class TourOverlay(QWidget):
 
     def _compute_caret(self, target_rect: QRect, side: str) -> None:
         bubble = self.bubble.geometry()
+        if bubble.intersects(target_rect):
+            self._caret_side = None
+            self._caret_points = []
+            return
         x = target_rect.center().x()
         y = target_rect.center().y()
         if side == "above":
+            if bubble.bottom() >= target_rect.top() - 4:
+                self._caret_side = None
+                self._caret_points = []
+                return
             x = max(bubble.left() + 20, min(x, bubble.right() - 20))
-            base = QPointF(x, bubble.bottom() - 1)
+            base = QPointF(x, bubble.bottom())
             tip = QPointF(x, target_rect.top() - 4)
             self._caret_points = [
                 QPointF(x - 8, base.y()),
@@ -430,6 +627,10 @@ class TourOverlay(QWidget):
             ]
             self._caret_side = "down"
         elif side == "below":
+            if bubble.top() <= target_rect.bottom() + 4:
+                self._caret_side = None
+                self._caret_points = []
+                return
             x = max(bubble.left() + 20, min(x, bubble.right() - 20))
             base = QPointF(x, bubble.top() + 1)
             tip = QPointF(x, target_rect.bottom() + 4)
@@ -440,8 +641,12 @@ class TourOverlay(QWidget):
             ]
             self._caret_side = "up"
         elif side == "left":
+            if bubble.right() >= target_rect.left() - 4:
+                self._caret_side = None
+                self._caret_points = []
+                return
             y = max(bubble.top() + 20, min(y, bubble.bottom() - 20))
-            base = QPointF(bubble.right() - 1, y)
+            base = QPointF(bubble.right(), y)
             tip = QPointF(target_rect.left() - 4, y)
             self._caret_points = [
                 QPointF(base.x(), y - 8),
@@ -450,6 +655,10 @@ class TourOverlay(QWidget):
             ]
             self._caret_side = "right"
         else:
+            if bubble.left() <= target_rect.right() + 4:
+                self._caret_side = None
+                self._caret_points = []
+                return
             y = max(bubble.top() + 20, min(y, bubble.bottom() - 20))
             base = QPointF(bubble.left() + 1, y)
             tip = QPointF(target_rect.right() + 4, y)
@@ -485,7 +694,7 @@ class TourOverlay(QWidget):
     def _ensure_visible(target: QWidget) -> None:
         parent = target.parentWidget()
         while parent is not None:
-            if isinstance(parent, QAbstractScrollArea):
+            if isinstance(parent, QScrollArea):
                 parent.ensureWidgetVisible(target, 24, 24)
                 return
             parent = parent.parentWidget()
@@ -570,6 +779,18 @@ class TourOverlay(QWidget):
             widget is self.bubble or self.bubble.isAncestorOf(widget)
         )
 
+    def _inside_target(self, widget: QWidget | None) -> bool:
+        return (
+            widget is not None
+            and _is_alive(self._target)
+            and (widget is self._target or self._target.isAncestorOf(widget))
+        )
+
+    def _allows_focus(self, widget: QWidget | None) -> bool:
+        return self._inside_bubble(widget) or (
+            self._interactive and self._inside_target(widget)
+        )
+
     def _focusables(self) -> list[QWidget]:
         return [
             button
@@ -638,9 +859,14 @@ class TourOverlay(QWidget):
 
         if event_type == QEvent.Type.KeyPress:
             focus = QApplication.focusWidget()
+            key = event.key()
+            if self._interactive and self._inside_target(focus):
+                if key == Qt.Key.Key_Escape and QApplication.activePopupWidget() is None:
+                    self.dismiss()
+                    return True
+                return False
             if focus is None or not self._inside_bubble(focus):
                 return False
-            key = event.key()
             if key == Qt.Key.Key_Escape:
                 self.dismiss()
                 return True
@@ -654,7 +880,8 @@ class TourOverlay(QWidget):
                 self.manager.back()
                 return True
             if key == Qt.Key.Key_Right:
-                self.manager.next()
+                if self.bubble.next_btn.isVisible():
+                    self.manager.next()
                 return True
             return False
 
@@ -664,7 +891,7 @@ class TourOverlay(QWidget):
             focus = QApplication.focusWidget()
             if focus is None or focus.window() is not self.window():
                 return False
-            if not self._inside_bubble(focus):
+            if not self._allows_focus(focus):
                 QTimer.singleShot(0, self._focus_bubble)
             return False
         return False
@@ -678,7 +905,8 @@ class TourOverlay(QWidget):
             self.manager.back()
             return
         if key == Qt.Key.Key_Right:
-            self.manager.next()
+            if self.bubble.next_btn.isVisible():
+                self.manager.next()
             return
         super().keyPressEvent(event)
 
@@ -714,28 +942,18 @@ class TourOverlay(QWidget):
 
             accent = QColor(Styles.COLOR_ACCENT)
             glow = QColor(accent)
-            glow.setAlpha(80)
+            glow.setAlpha(45)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(glow, 7))
+            painter.setPen(QPen(glow, 6))
             painter.drawRoundedRect(
                 QRectF(self._spotlight).adjusted(-2, -2, 2, 2), 14, 14
             )
-            painter.setPen(QPen(accent, 2))
+            painter.setPen(QPen(accent, 1.5))
             painter.drawRoundedRect(
                 QRectF(self._spotlight).adjusted(-2, -2, 2, 2), 14, 14
             )
         else:
             painter.fillPath(full, scrim)
-
-        if self._caret_points and self.bubble.isVisible():
-            caret = QPainterPath()
-            caret.moveTo(self._caret_points[0])
-            caret.lineTo(self._caret_points[1])
-            caret.lineTo(self._caret_points[2])
-            caret.closeSubpath()
-            painter.setBrush(QColor(Styles.COLOR_SURFACE))
-            painter.setPen(QPen(QColor(Styles.COLOR_ACCENT), 2))
-            painter.drawPath(caret)
 
     def _fade_in(self) -> None:
         Motion.fade(

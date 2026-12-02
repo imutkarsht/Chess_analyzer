@@ -485,6 +485,7 @@ class MainWindow(
         self.history_view.open_imported_game.connect(
             self.game_loading_controller._on_imported_game_requested
         )
+        self.history_view.history_loaded.connect(self._on_history_loaded_for_tour)
         self.stack.addWidget(self.history_view)
 
         # --- Page 3: Metrics View (created on first visit; keeps Matplotlib
@@ -529,6 +530,7 @@ class MainWindow(
         )
         view.drill_down_opened.connect(self._on_drill_down_opened)
         view.drill_down_closed.connect(self._on_drill_down_closed)
+        view.dashboard_ready.connect(self._on_metrics_dashboard_ready)
         if hasattr(self, "settings_view") and self.settings_view is not None:
             self.settings_view.appearance_prefs_changed.connect(view.reload_dashboard)
 

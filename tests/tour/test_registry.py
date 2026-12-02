@@ -161,6 +161,25 @@ def test_deprecated_tour_has_no_active_steps() -> None:
     assert any("no active steps" in error for error in errors)
 
 
+def test_start_requires_whats_new_filtering_and_cap() -> None:
+    from src.config.tour.registry import WHATS_NEW_TOUR_ID
+
+    steps = tuple(_step(f"wn.{i}", since="2.7.0") for i in range(7))
+    old_step = _step("wn.old", since="2.6.0")
+    wn_tour = _tour(
+        WHATS_NEW_TOUR_ID,
+        kind="whats_new",
+        page_index=None,
+        steps=(old_step, *steps),
+    )
+    registry = TourRegistry((wn_tour,))
+
+    assert registry.whats_new_steps("2.7.0", "2.7.0") == ()
+    selected = registry.whats_new_steps("2.6.0", "2.7.0", seen_steps={"wn.0": "2.7.0"})
+    assert [s.id for s in selected] == ["wn.1", "wn.2", "wn.3", "wn.4", "wn.5"]
+    assert len(registry.whats_new_steps("2.6.0", "2.7.0", include_seen=True)) == 5
+
+
 def test_validate_reports_malformed_tour_and_step_metadata() -> None:
     empty_id = _step("")
     bad_step = _step(

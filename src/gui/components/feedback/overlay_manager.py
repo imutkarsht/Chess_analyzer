@@ -256,6 +256,8 @@ class OverlayManager(QObject):
         return self._window.focusWidget()
 
     def _focus_top_card(self) -> None:
+        if self._active_tour_overlay() is not None:
+            return
         card = self.top_card
         if card is None or not card.isVisible():
             return
@@ -353,6 +355,19 @@ class OverlayManager(QObject):
             event.accept()
             return True
 
+        tour_overlay = self._active_tour_overlay()
+        if tour_overlay is not None:
+            focus = self._focus_widget()
+            if event_type == QEvent.Type.KeyPress and (
+                event.key() == Qt.Key.Key_Escape
+                or self._inside_tour_bubble(tour_overlay, focus)
+            ):
+                return False
+            if event_type == QEvent.Type.FocusIn and self._inside_tour_bubble(
+                tour_overlay, focus
+            ):
+                return False
+
         if event_type == QEvent.Type.KeyPress:
             if QApplication.activePopupWidget() is not None:
                 return False
@@ -387,8 +402,26 @@ class OverlayManager(QObject):
         if card is None:
             return
         focus = self._focus_widget()
+        tour_overlay = self._active_tour_overlay()
+        if tour_overlay is not None and self._inside_tour_bubble(tour_overlay, focus):
+            return
         if focus is None or not self._inside_card(card, focus):
             self._focus_top_card()
+
+    def _active_tour_overlay(self) -> QWidget | None:
+        overlay = getattr(self._window, "tour_overlay", None)
+        if overlay is not None and not sip.isdeleted(overlay) and overlay.isVisible():
+            return overlay
+        return None
+
+    @staticmethod
+    def _inside_tour_bubble(overlay: QWidget, widget: QWidget | None) -> bool:
+        bubble = getattr(overlay, "bubble", None)
+        return (
+            bubble is not None
+            and widget is not None
+            and (widget is bubble or bubble.isAncestorOf(widget))
+        )
 
     # ------------------------------------------------------------------
     # Backdrop

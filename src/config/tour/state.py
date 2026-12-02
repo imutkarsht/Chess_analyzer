@@ -9,6 +9,7 @@ and rewrites without losing data. Behaviour only consults known IDs.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -16,7 +17,10 @@ from src.config.tour.defaults import TOUR_STATE_SCHEMA
 
 _VERSION_PART = re.compile(r"\d+")
 _VERSION_FORMAT = re.compile(r"^\d+(?:\.\d+)*$")
-_KNOWN_KEYS = frozenset({"schema", "completed", "dismissed"})
+_KNOWN_KEYS = frozenset(
+    {"schema", "completed", "dismissed", "last_seen_app_version", "seen_steps"}
+)
+_LEGACY_BASELINE_VERSION = "2.6.0"
 
 # Old pre-registry tour keys. The value is the new stable tour ID.
 LEGACY_TOUR_IDS: dict[str, str] = {
@@ -49,6 +53,8 @@ class TourState:
     schema: int = TOUR_STATE_SCHEMA
     completed: dict[str, int] = field(default_factory=dict)
     dismissed: dict[str, int] = field(default_factory=dict)
+    last_seen_app_version: str | None = None
+    seen_steps: dict[str, str] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -57,6 +63,10 @@ class TourState:
         payload["schema"] = int(self.schema)
         payload["completed"] = dict(self.completed)
         payload["dismissed"] = dict(self.dismissed)
+        if self.last_seen_app_version:
+            payload["last_seen_app_version"] = self.last_seen_app_version
+        if self.seen_steps:
+            payload["seen_steps"] = dict(self.seen_steps)
         return payload
 
 
@@ -104,6 +114,16 @@ def _coerce_version_map(value: Any) -> dict[str, int]:
     return versions
 
 
+def _coerce_seen_steps(value: Any) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    steps: dict[str, str] = {}
+    for key, raw in value.items():
+        if isinstance(key, str) and key and isinstance(raw, str) and is_valid_version(raw):
+            steps[key] = raw
+    return steps
+
+
 def migrate_state(raw: Any) -> tuple[TourState, bool]:
     """Normalise saved state and report whether the saved shape changed."""
     if not isinstance(raw, dict):
@@ -115,12 +135,21 @@ def migrate_state(raw: Any) -> tuple[TourState, bool]:
 
     completed = _coerce_version_map(raw.get("completed"))
     dismissed = _coerce_version_map(raw.get("dismissed"))
+    raw_last_seen = raw.get("last_seen_app_version")
+    last_seen = (
+        raw_last_seen
+        if isinstance(raw_last_seen, str) and is_valid_version(raw_last_seen)
+        else None
+    )
+    seen_steps = _coerce_seen_steps(raw.get("seen_steps"))
     extra = {key: value for key, value in raw.items() if key not in _KNOWN_KEYS}
 
     state = TourState(
         schema=schema,
         completed=completed,
         dismissed=dismissed,
+        last_seen_app_version=last_seen,
+        seen_steps=seen_steps,
         extra=extra,
     )
     return state, state.to_dict() != raw
@@ -138,6 +167,8 @@ def state_from_legacy(legacy: Any) -> TourState:
         tour_id = LEGACY_TOUR_IDS.get(str(key))
         if tour_id:
             state.completed[tour_id] = max(state.completed.get(tour_id, 0), 1)
+    if state.completed:
+        state.last_seen_app_version = _LEGACY_BASELINE_VERSION
     return state
 
 
@@ -157,3 +188,46 @@ def record_completed(tour: TourLike, state: TourState) -> None:
 def record_dismissed(tour: TourLike, state: TourState) -> None:
     """Persist a skipped or closed tour at its current version."""
     state.dismissed[tour.id] = max(state.dismissed.get(tour.id, 0), tour.version)
+
+
+def record_whats_new_seen(
+    state: TourState, app_version: str, step_ids: Iterable[str] = ()
+) -> None:
+    """Advance the seen app-version baseline and mark displayed What's New steps."""
+    if is_valid_version(app_version) and (
+        not state.last_seen_app_version
+        or version_gt(app_version, state.last_seen_app_version)
+    ):
+        state.last_seen_app_version = app_version
+    for step_id in step_ids:
+        if step_id:
+            state.seen_steps[step_id] = app_version
+
+
+def is_step_seen(step_id: str, tour_version: int, state: TourState) -> bool:
+    """True when ``step_id`` has been shown at ``tour_version`` or newer."""
+    raw = state.seen_steps.get(step_id)
+    if not raw:
+        return False
+    try:
+        return int(raw) >= tour_version
+    except ValueError:
+        return False
+
+
+def record_page_steps_seen(
+    tour: TourLike,
+    state: TourState,
+    shown_step_ids: Iterable[str],
+    all_step_ids: Iterable[str],
+) -> bool:
+    """Persist shown page steps and mark the tour complete only when all are seen."""
+    for step_id in shown_step_ids:
+        if step_id and not is_step_seen(step_id, tour.version, state):
+            state.seen_steps[step_id] = str(tour.version)
+
+    required = tuple(all_step_ids)
+    if required and all(is_step_seen(sid, tour.version, state) for sid in required):
+        record_completed(tour, state)
+        return True
+    return False

@@ -13,7 +13,10 @@ from src.constants import PAGE_NAMES
 TOUR_KINDS = frozenset({"page", "journey", "whats_new"})
 PLACEMENTS = frozenset({"above", "below", "left", "right"})
 MAX_PAGE_STEPS = 5
+MAX_WHATS_NEW_STEPS = 5
 METRICS_DRILLDOWN_TOUR_ID = "page.metrics_drilldown"
+FIRST_ANALYSIS_JOURNEY_ID = "journey.first_analysis"
+WHATS_NEW_TOUR_ID = "whats_new.release"
 
 
 class TourDefinitionError(ValueError):
@@ -36,6 +39,11 @@ class TourStep:
     target: Callable[[Any], Any] | None = None
     placement: str | None = None
     deprecated: str | None = None
+    prepare: Callable[[Any], None] | None = None
+    interactive: bool = False
+    action_label: str | None = None
+    action: Callable[[Any], None] | None = None
+    require_action: bool = False
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,38 @@ class TourRegistry:
             for step in tour.steps
             if not is_retired(step.deprecated, app_version)
         )
+
+    def whats_new_steps(
+        self,
+        last_seen_app_version: str | None,
+        app_version: str,
+        seen_steps: dict[str, str] | None = None,
+        *,
+        include_seen: bool = False,
+        limit: int = MAX_WHATS_NEW_STEPS,
+    ) -> tuple[TourStep, ...]:
+        """Select unseen What's New steps added since ``last_seen_app_version``."""
+        if not include_seen and (
+            not is_valid_version(last_seen_app_version)
+            or not version_gt(app_version, last_seen_app_version)
+        ):
+            return ()
+
+        seen = seen_steps or {}
+        selected: list[TourStep] = []
+        for tour in self.tours("whats_new"):
+            for step in self.active_steps(tour, app_version):
+                if version_gt(step.since, app_version):
+                    continue
+                if not include_seen:
+                    if not version_gt(step.since, last_seen_app_version):
+                        continue
+                    if step.id in seen:
+                        continue
+                selected.append(step)
+                if len(selected) >= limit:
+                    return tuple(selected)
+        return tuple(selected)
 
     def all_step_ids(self) -> tuple[str, ...]:
         return tuple(step.id for tour in self._tours.values() for step in tour.steps)
@@ -179,5 +219,9 @@ class TourRegistry:
                     )
                 if step.target is not None and not callable(step.target):
                     errors.append(f"{step.id}: target is not callable")
+                if step.prepare is not None and not callable(step.prepare):
+                    errors.append(f"{step.id}: prepare is not callable")
+                if step.action is not None and not callable(step.action):
+                    errors.append(f"{step.id}: action is not callable")
 
         return errors

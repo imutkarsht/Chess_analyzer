@@ -6,6 +6,7 @@ from __future__ import annotations
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGroupBox, QHBoxLayout, QVBoxLayout
 
+from src.config.tour.registry import FIRST_ANALYSIS_JOURNEY_ID, WHATS_NEW_TOUR_ID
 from src.gui.components import Button, ButtonVariant, Label, TextRole, TextTone
 from src.gui.tour.definitions import build_registry
 from src.gui.views.settings.components import make_select
@@ -40,8 +41,15 @@ class TourSettings(QGroupBox):
 
         self.tour_combo = make_select(300)
         self.tour_combo.setAccessibleName("Select page tour")
-        for tour in build_registry(strict=False).tours("page"):
+        registry = build_registry(strict=False)
+        journey = registry.get(FIRST_ANALYSIS_JOURNEY_ID)
+        if journey is not None:
+            self.tour_combo.addItem(journey.title or journey.id, journey.id)
+        for tour in registry.tours("page"):
             self.tour_combo.addItem(tour.title or tour.id, tour.id)
+        whats_new = registry.get(WHATS_NEW_TOUR_ID)
+        if whats_new is not None:
+            self.tour_combo.addItem(whats_new.title or whats_new.id, whats_new.id)
         controls.addWidget(self.tour_combo)
 
         self.replay_btn = Button(

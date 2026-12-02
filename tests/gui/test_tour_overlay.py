@@ -153,6 +153,18 @@ def test_bubble_flips_and_clamps_near_window_edges(host, qtbot) -> None:
     assert host.rect().contains(overlay.bubble.geometry())
 
 
+def test_full_window_target_hides_caret_instead_of_inverting(host, qtbot) -> None:
+    overlay, _manager = _overlay(host, qtbot)
+    target = QWidget(host)
+    target.setGeometry(20, 120, host.width() - 40, host.height() - 140)
+    target.show()
+
+    assert _show(overlay, target) is True
+    assert overlay._caret_side is None
+    assert overlay._caret_points == []
+    assert overlay._caret.isVisible() is False
+
+
 def test_reposition_tracks_target_move_and_window_resize(host, qtbot) -> None:
     overlay, _manager = _overlay(host, qtbot)
     target = QWidget(host)

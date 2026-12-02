@@ -535,6 +535,21 @@ class SettingsView(QWidget):
         if isinstance(page_index, int):
             self.pages.setCurrentIndex(page_index)
 
+    def select_category(self, category: str, card: QWidget | None = None) -> bool:
+        """Select a Settings category by name and ensure ``card`` is visible."""
+        if self.search_input.text().strip():
+            self.search_input.clear()
+        for row in range(self.category_list.count()):
+            item = self.category_list.item(row)
+            if item is not None and item.text() == category:
+                self.category_list.setCurrentRow(row)
+                self._on_category_row_changed(row)
+                self._sync_page_height()
+                if card is not None and hasattr(self, "scroll_area"):
+                    self.scroll_area.ensureWidgetVisible(card, 16, 16)
+                return True
+        return False
+
     def _sync_page_height(self, _index: int = -1) -> None:
         """Re-measure the panel so the scroll range matches the visible page."""
         if not hasattr(self, "settings_panel"):
