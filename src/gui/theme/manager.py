@@ -1,8 +1,10 @@
+import weakref
 from dataclasses import dataclass
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent, QObject, pyqtSignal
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QGraphicsDropShadowEffect
+from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
 from src.constants import DEFAULT_ACCENT, DEFAULT_BOARD_THEME
 from src.gui.theme.bundle import ThemeBundle
@@ -37,6 +39,21 @@ ELEVATIONS = {
 }
 
 
+class _TopLevelThemeFilter(QObject):
+    """Lazily stamps the compiled theme stylesheet onto new popups/dialogs."""
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if (
+            event.type() == QEvent.Type.Show
+            and isinstance(obj, QWidget)
+            and obj.isWindow()
+            and not obj.property("_skip_global_qss")
+            and not ThemeManager.is_scoped_host(obj)
+        ):
+            ThemeManager.sync_widget_stylesheet(obj)
+        return False
+
+
 class ThemeManager(QObject):
     theme_changed = pyqtSignal(str)
     accent_changed = pyqtSignal(str)
@@ -51,6 +68,10 @@ class ThemeManager(QObject):
     _tint_enabled: bool = False
     _style_revision: int = 0
     _os_watcher: OSThemeWatcher | None = None
+    _compiled_qss: str = ""
+    _compiled_cache_key: tuple | None = None
+    _scoped_hosts: list[weakref.ref[QWidget]] = []
+    _top_level_filter: _TopLevelThemeFilter | None = None
 
     # id -> ThemeBundle; built-ins are registered in theme/__init__.py.
     _bundles: dict[str, "ThemeBundle"] = {}
@@ -268,13 +289,70 @@ class ThemeManager(QObject):
             cls.set_mode(mode)
 
     @classmethod
-    def apply_app_stylesheet(cls):
-        """Compiles and applies the central QSS theme template globally to QApplication.
+    def _live_scoped_hosts(cls) -> list[QWidget]:
+        live: list[QWidget] = []
+        kept: list[weakref.ref[QWidget]] = []
+        for ref in cls._scoped_hosts:
+            host = ref()
+            if host is not None and not sip.isdeleted(host):
+                live.append(host)
+                kept.append(ref)
+        cls._scoped_hosts = kept
+        return live
 
-        The template and generated typography rules are loaded independently so
-        a packaging mistake that loses the template can never wipe out all font
-        styling again.
-        """
+    @classmethod
+    def has_scoped_hosts(cls) -> bool:
+        return bool(cls._live_scoped_hosts())
+
+    @classmethod
+    def is_scoped_host(cls, widget: QWidget) -> bool:
+        return any(host is widget for host in cls._live_scoped_hosts())
+
+    @classmethod
+    def register_scoped_host(cls, host: QWidget) -> None:
+        """Opt a multi-page window into per-shell + active-page QSS updates."""
+        from PyQt6.QtWidgets import QApplication
+
+        if cls.is_scoped_host(host):
+            return
+        ref = weakref.ref(host)
+        cls._scoped_hosts.append(ref)
+        host.destroyed.connect(lambda *_args, r=ref: cls._drop_host_ref(r))
+
+        app = QApplication.instance()
+        if app is not None:
+            if cls._top_level_filter is None:
+                cls._top_level_filter = _TopLevelThemeFilter(app)
+                app.installEventFilter(cls._top_level_filter)
+            if app.styleSheet():
+                app.setStyleSheet("")
+
+    @classmethod
+    def _drop_host_ref(cls, ref: weakref.ref[QWidget]) -> None:
+        cls._scoped_hosts = [item for item in cls._scoped_hosts if item is not ref]
+
+    @classmethod
+    def unregister_scoped_host(cls, host: QWidget) -> None:
+        cls._scoped_hosts = [
+            ref
+            for ref in cls._scoped_hosts
+            if (item := ref()) is not None and item is not host and not sip.isdeleted(item)
+        ]
+
+    @classmethod
+    def sync_widget_stylesheet(cls, widget: QWidget | None, *, force: bool = False) -> None:
+        """Apply the compiled stylesheet to ``widget`` only when its revision is stale."""
+        if widget is None or sip.isdeleted(widget):
+            return
+        rev = cls._style_revision
+        if not force and getattr(widget, "_theme_qss_revision", -1) == rev:
+            return
+        widget.setStyleSheet(cls.compiled_stylesheet())
+        widget._theme_qss_revision = rev
+
+    @classmethod
+    def compiled_stylesheet(cls) -> str:
+        """Compile and cache the application QSS string for the current palette."""
         import os
 
         from PyQt6.QtWidgets import QApplication
@@ -282,6 +360,19 @@ class ThemeManager(QObject):
         from src.gui.styles import Styles
         from src.utils.logger import logger
         from src.utils.path_utils import get_resource_path
+
+        app = QApplication.instance()
+        ui_family = app.font().family() if app is not None else ""
+        ui_font = f'"{ui_family}"' if ui_family else "Helvetica, Arial, sans-serif"
+        p = cls._palette
+        cache_key = (
+            cls._style_revision,
+            ui_font,
+            p,
+            cls._active_bundle_id,
+        )
+        if cls._compiled_cache_key == cache_key and cls._compiled_qss:
+            return cls._compiled_qss
 
         qss_path = os.path.join(os.path.dirname(__file__), "theme_template.qss")
         if not os.path.exists(qss_path):
@@ -292,7 +383,6 @@ class ThemeManager(QObject):
             with open(qss_path, encoding="utf-8") as f:
                 template = f.read()
 
-            p = cls._palette
             tick_path = tick_icon_path()
             danger_fill = Styles.COLOR_DANGER_FILL
             danger_text = Styles.COLOR_DANGER_TEXT
@@ -332,6 +422,7 @@ class ThemeManager(QObject):
                 ON_ACCENT=p.on_accent,
                 ON_DANGER=on_danger,
                 MONO_FONT=Styles.MONO_FONT_FAMILY,
+                UI_FONT=ui_font,
                 SURFACE_LIGHT_55=_rgba(p.surface_light, 0.55),
                 TICK_PATH=tick_path,
             )
@@ -341,12 +432,32 @@ class ThemeManager(QObject):
         # Typography is always applied, even if the template is missing, so
         # labels keep their roles, sizes, and semantic tones.
         typography_qss = Styles.get_typography_qss()
+        bundle = cls._active_bundle()
+        extra = bundle.extra_qss if bundle and bundle.extra_qss else ""
+        compiled = template_qss + "\n" + typography_qss + "\n" + extra
+        cls._compiled_qss = compiled
+        cls._compiled_cache_key = cache_key
+        return compiled
 
+    @classmethod
+    def apply_app_stylesheet(cls):
+        """Apply the compiled stylesheet globally or only to live popups when scoped."""
+        from PyQt6.QtWidgets import QApplication
+
+        qss = cls.compiled_stylesheet()
         app = QApplication.instance()
-        if app:
-            bundle = cls._active_bundle()
-            extra = bundle.extra_qss if bundle and bundle.extra_qss else ""
-            app.setStyleSheet(template_qss + "\n" + typography_qss + "\n" + extra)
+        if not app:
+            return
+        if cls.has_scoped_hosts():
+            for top in app.topLevelWidgets():
+                if (
+                    top.isVisible()
+                    and not top.property("_skip_global_qss")
+                    and not cls.is_scoped_host(top)
+                ):
+                    cls.sync_widget_stylesheet(top)
+            return
+        app.setStyleSheet(qss)
 
     @classmethod
     def set_mode(cls, mode: str, force: bool = True):

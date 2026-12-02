@@ -86,7 +86,11 @@ class ThemeMixin:
                 self.metrics_view.refresh(force=True)
         # Refresh history view
         if hasattr(self, "history_view"):
-            self.history_view.load_history()
+            from src.constants import PAGE_HISTORY
+
+            self.history_view.mark_dirty()
+            if self.stack.currentIndex() == PAGE_HISTORY:
+                self.history_view.refresh_if_needed()
         # Recolour the current game result from the new saved player's POV
         if hasattr(self, "board_game_header"):
             self.board_game_header.refresh_styles()
@@ -161,12 +165,12 @@ class ThemeMixin:
             pass
 
     def refresh_theme(self):
-        """Re-apply the central QSS theme and repaint non-QSS widgets.
+        """Re-apply scoped QSS theme and repaint non-QSS widgets.
 
-        ``ThemeManager.set_mode`` / ``set_accent`` already apply the global
-        stylesheet before emitting their signals, so this method must not
-        apply it a second time — one parse of the central sheet is the single
-        largest cost of a theme switch.
+        ``ThemeManager.set_mode`` / ``set_accent`` already compile the QSS
+        stylesheet before emitting their signals. Applying stylesheets to only
+        the window shell and the visible stacked page avoids repolishing
+        thousands of hidden widgets on off-screen tabs.
         """
         self._apply_palette()
 
@@ -174,26 +178,62 @@ class ThemeMixin:
         if hasattr(self, "btn_analyze"):
             self.btn_analyze.set_danger(self.analysis_controller._full_analysis_running)
 
+        if ThemeManager.is_scoped_host(self):
+            self._apply_scoped_stylesheets()
+        else:
+            # Force full style re-evaluation when not using scoped sheets.
+            self.style().unpolish(self)
+            self.style().polish(self)
+
         self._refresh_canvas_widgets()
         self._refresh_data_widgets()
-
-        # Force full style re-evaluation for all children (cheap; ~1ms)
-        self.style().unpolish(self)
-        self.style().polish(self)
         self.update()
 
+    def _shell_theme_targets(self) -> list:
+        targets = []
+        for name in ("sidebar", "tour_overlay", "loading_overlay"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                targets.append(widget)
+        tour_overlay = getattr(self, "tour_overlay", None)
+        if tour_overlay is not None:
+            bubble = getattr(tour_overlay, "bubble", None)
+            if bubble is not None:
+                targets.append(bubble)
+        if hasattr(self, "statusBar"):
+            sb = self.statusBar()
+            if sb is not None:
+                targets.append(sb)
+        return targets
+
+    def _apply_scoped_stylesheets(self) -> None:
+        for widget in self._shell_theme_targets():
+            ThemeManager.sync_widget_stylesheet(widget)
+        if hasattr(self, "stack"):
+            current = self.stack.currentWidget()
+            if current is not None:
+                ThemeManager.sync_widget_stylesheet(current)
+
+    def _sync_boot_stylesheets(self) -> None:
+        """Apply the initial stylesheet across shell overlays and every tab.
+
+        Live theme switches update only the active tab lazily, but initial boot
+        must style overlays built after ``refresh_theme()`` (such as
+        ``TourOverlay`` and ``LoadingOverlay``) and give off-screen views (such
+        as ``HistoryView`` rows) their real QSS-aware size hints.
+        """
+        if not ThemeManager.is_scoped_host(self):
+            return
+        for widget in self._shell_theme_targets():
+            ThemeManager.sync_widget_stylesheet(widget)
+        if hasattr(self, "stack"):
+            for idx in range(self.stack.count()):
+                ThemeManager.sync_widget_stylesheet(self.stack.widget(idx))
+        if hasattr(self, "history_view"):
+            self.history_view.game_list.sync_item_size_hints()
+
     def _refresh_canvas_widgets(self) -> None:
-        """Widgets that paint outside the style engine."""
-        # Chess boards (QPainter + SVG)
-        if hasattr(self, "board_widget"):
-            self.board_widget.refresh_settings()
-        if hasattr(self, "explorer_view") and hasattr(self.explorer_view, "board_widget"):
-            self.explorer_view.board_widget.refresh_settings()
-
-        # Variation graph (custom QPainter nodes and accent pills)
-        if hasattr(self, "variation_graph"):
-            self.variation_graph.refresh_styles()
-
+        """Widgets outside the style engine that belong to the window shell."""
         # Tour overlay accent glow
         if hasattr(self, "tour_overlay"):
             self.tour_overlay.refresh_accent()
@@ -209,14 +249,22 @@ class ThemeMixin:
         them — rebuilding every chart and game card synchronously during the
         theme switch is what made it feel like a multi-second freeze.
         """
-        from src.constants import PAGE_ANALYSIS, PAGE_EXPLORER, PAGE_HISTORY, PAGE_METRICS
+        from src.constants import (
+            PAGE_ANALYSIS,
+            PAGE_EXPLORER,
+            PAGE_HISTORY,
+            PAGE_METRICS,
+            PAGE_SETTINGS,
+        )
 
         current = self.stack.currentIndex() if hasattr(self, "stack") else -1
         dirty = self._dirty_theme_pages()
 
-        # Settings is cheap (mostly global QSS) and usually the visible page.
         if hasattr(self, "settings_view"):
-            self.settings_view.refresh_styles()
+            if current == PAGE_SETTINGS:
+                self.settings_view.refresh_styles()
+            else:
+                dirty.add(PAGE_SETTINGS)
 
         if current == PAGE_ANALYSIS:
             self._refresh_analysis_page()
@@ -225,6 +273,8 @@ class ThemeMixin:
 
         if hasattr(self, "explorer_view"):
             if current == PAGE_EXPLORER:
+                if hasattr(self.explorer_view, "board_widget"):
+                    self.explorer_view.board_widget.refresh_settings()
                 self.explorer_view.refresh_styles()
             else:
                 dirty.add(PAGE_EXPLORER)
@@ -235,8 +285,7 @@ class ThemeMixin:
                 # a visible list must be rebuilt on every accent/theme change.
                 self.history_view.refresh_styles()
             else:
-                # Navigation to History always calls load_history(), which
-                # rebuilds the cards with the live palette.
+                # Navigation flushes stale theme styles when History is shown.
                 dirty.add(PAGE_HISTORY)
 
         if self.metrics_view is not None:
@@ -247,7 +296,11 @@ class ThemeMixin:
                 self.metrics_view.mark_dirty()
 
     def _refresh_analysis_page(self) -> None:
-        """Data-driven widgets that live on the Analyze page."""
+        """Data-driven and canvas widgets that live on the Analyze page."""
+        if hasattr(self, "board_widget"):
+            self.board_widget.refresh_settings()
+        if hasattr(self, "variation_graph"):
+            self.variation_graph.refresh_styles()
         if hasattr(self, "analysis_panel"):
             self.analysis_panel.refresh_styles()
         if hasattr(self, "move_list_panel"):
@@ -269,7 +322,18 @@ class ThemeMixin:
 
     def _flush_theme_refresh(self, page_index: int) -> None:
         """Refresh a page that was hidden during the last theme switch."""
-        from src.constants import PAGE_ANALYSIS, PAGE_EXPLORER
+        from src.constants import (
+            PAGE_ANALYSIS,
+            PAGE_EXPLORER,
+            PAGE_HISTORY,
+            PAGE_METRICS,
+            PAGE_SETTINGS,
+        )
+
+        if hasattr(self, "stack") and ThemeManager.is_scoped_host(self):
+            page = self.stack.widget(page_index)
+            if page is not None:
+                ThemeManager.sync_widget_stylesheet(page)
 
         dirty = self._dirty_theme_pages()
         if page_index not in dirty:
@@ -278,7 +342,19 @@ class ThemeMixin:
         if page_index == PAGE_ANALYSIS:
             self._refresh_analysis_page()
         elif page_index == PAGE_EXPLORER and hasattr(self, "explorer_view"):
+            if hasattr(self.explorer_view, "board_widget"):
+                self.explorer_view.board_widget.refresh_settings()
             self.explorer_view.refresh_styles()
+        elif page_index == PAGE_HISTORY and hasattr(self, "history_view"):
+            if self.history_view.needs_refresh:
+                self.history_view.refresh_styles(include_rows=False)
+            else:
+                self.history_view.refresh_styles()
+                self.history_view.game_list.sync_item_size_hints()
+        elif page_index == PAGE_METRICS and self.metrics_view is not None:
+            self.metrics_view.refresh_styles()
+        elif page_index == PAGE_SETTINGS and hasattr(self, "settings_view"):
+            self.settings_view.refresh_styles()
 
     def _apply_cta_drop_highlight(self, active: bool) -> None:
         """Toggle the hero CTA drop-target outline via a QSS property.

@@ -147,6 +147,10 @@ class MainWindow(
         self._theme_manager.theme_changed.connect(self._on_theme_changed)
         self._theme_manager.accent_changed.connect(self._on_accent_changed)
 
+        # Opt into shell + active-page scoped stylesheets before building the
+        # stacked views so live theme switches skip hidden tabs.
+        ThemeManager.register_scoped_host(self)
+
         # UI Setup
         self.setup_ui()
         self.setAcceptDrops(True)
@@ -194,6 +198,7 @@ class MainWindow(
         # Overlay
         self.loading_overlay = LoadingOverlay(self)
         self.loading_overlay.resize(self.size())
+        self._sync_boot_stylesheets()
 
         # Check for updates (in background)
         self.check_for_updates()
@@ -439,6 +444,7 @@ class MainWindow(
         except Exception as e:
             logger.debug(f"Failed to checkpoint game history on exit: {e}")
 
+        ThemeManager.unregister_scoped_host(self)
         super().closeEvent(event)
 
     def setup_ui(self):
@@ -539,6 +545,8 @@ class MainWindow(
         self.metrics_placeholder = None
         self.stack.insertWidget(3, view)
         self.metrics_view = view
+        if ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(view)
 
     def setup_analysis_page(self, parent_widget):
         main_layout = QVBoxLayout(parent_widget)
