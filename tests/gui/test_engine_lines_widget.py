@@ -71,3 +71,31 @@ def test_clearing_restores_the_empty_message(qtbot):
     assert empty.text() == "Analysing position…"
     assert empty.isHidden() is False
     assert widget.lines == []
+
+
+def test_panel_refreshes_styles_when_hidden_then_shown(qtbot, monkeypatch):
+    from src.gui.theme import ThemeManager
+
+    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
+    previous = ThemeManager.theme_mode()
+    widget = _widget(qtbot)
+    widget.set_lines([_line()])
+    widget.hide()
+
+    calls = []
+    orig_refresh = widget.refresh_styles
+    monkeypatch.setattr(widget, "refresh_styles", lambda: (calls.append(True), orig_refresh()))
+
+    try:
+        target_mode = "parchment" if previous != "parchment" else "dark"
+        ThemeManager.set_theme_mode(target_mode)
+        assert widget._theme_dirty is True
+        assert calls == []
+
+        widget.show()
+        assert widget._theme_dirty is False
+        assert calls == [True]
+        assert widget._scroll.viewport().autoFillBackground() is False
+        assert ThemeManager.palette().surface in widget.styleSheet()
+    finally:
+        ThemeManager.set_theme_mode(previous)

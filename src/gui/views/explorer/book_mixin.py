@@ -271,7 +271,10 @@ class ExplorerBookMixin:
 
     def _draw_local_book_fallback(self) -> None:
         """Show the local book after the online request failed or returned nothing."""
-        node_id = self.opening_db.get_node_by_fen(
+        opening_db = getattr(self, "opening_db", None)
+        if opening_db is None or getattr(opening_db, "_conn", None) is None:
+            return
+        node_id = opening_db.get_node_by_fen(
             position_key(self.board_widget.board.fen())
         )
         self._draw_local_book(node_id)
