@@ -50,6 +50,7 @@ from src.gui.views.settings import (
     SoundSettings,
     StorageSettings,
     ThemeAccentSettings,
+    TourSettings,
     WindowLayoutSettings,
 )
 from src.utils.config import ConfigManager
@@ -194,6 +195,7 @@ class SettingsView(QWidget):
         self.backup_settings = BackupSettings(self)
         self.danger_settings = DangerSettings(self)
         self.links_settings = LinksSettings(self)
+        self.tour_settings = TourSettings(self)
         self.shortcut_settings = ShortcutSettings(self.config_manager, self)
 
         # Category pages. Existing cards are reused until the generic binder
@@ -224,7 +226,7 @@ class SettingsView(QWidget):
                 self.danger_settings,
             ],
             "Keyboard": [self.shortcut_settings],
-            "About & Links": [self.links_settings],
+            "About & Links": [self.links_settings, self.tour_settings],
         }
         for _category, cards in self._settings_pages.items():
             page = QWidget()
@@ -466,7 +468,7 @@ class SettingsView(QWidget):
                 "maintenance vacuum retention ttl"
             ),
             "Keyboard": "shortcuts keys bindings preset",
-            "About & Links": "website feedback bug update version links about",
+            "About & Links": "website feedback bug update version links about tour tours guided replay",
         }
         for page_index, category in enumerate(page_names):
             index[page_index] += " " + page_extras.get(category, "")
@@ -662,6 +664,7 @@ class SettingsView(QWidget):
         self.backup_settings.set_advanced_visible(is_advanced)
         self.danger_settings.set_advanced_visible(is_advanced)
         self.links_settings.set_advanced_visible(is_advanced)
+        self.tour_settings.set_advanced_visible(is_advanced)
         self.shortcut_settings.set_advanced_visible(is_advanced)
         self._sync_section_dividers()
         self._search_index = self._build_search_index()
@@ -797,6 +800,7 @@ class SettingsView(QWidget):
             getattr(self, 'backup_settings', None),
             getattr(self, 'danger_settings', None),
             getattr(self, 'links_settings', None),
+            getattr(self, 'tour_settings', None),
             getattr(self, 'shortcut_settings', None),
         )
         for card in cards:

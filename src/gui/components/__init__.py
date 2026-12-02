@@ -79,8 +79,6 @@ from src.gui.components.feedback.tooltip import (
 from src.gui.components.layout.masonry_layout import MasonryLayout
 from src.gui.components.layout.sidebar import Sidebar
 from src.gui.components.layout.stats_layout import StatsLayout
-from src.gui.components.layout.tour_manager import TourManager, TourStep
-from src.gui.components.layout.tour_overlay import TourOverlay
 from src.gui.components.layout.transition_stack import FadedStackedWidget
 from src.gui.components.layout.welcome_panel import WelcomePanel
 from src.gui.components.lists.legend_list import LegendList
@@ -212,8 +210,5 @@ __all__ = [
     'format_shortcut',
     'format_state',
     'tooltip_for',
-    'TourManager',
-    'TourOverlay',
-    'TourStep',
     'WelcomePanel',
 ]

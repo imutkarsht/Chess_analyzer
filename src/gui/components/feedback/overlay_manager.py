@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer
+from PyQt6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QShortcut
 from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QScrollBar, QWidget
 
@@ -31,6 +31,8 @@ class _OverlayEntry:
 
 class OverlayManager(QObject):
     """One manager (and one host) per top-level window."""
+
+    stack_changed = pyqtSignal(bool)
 
     def __init__(self, window: QWidget) -> None:
         super().__init__(window)
@@ -120,6 +122,7 @@ class OverlayManager(QObject):
             lambda card=card: self._on_card_result(card, OverlayResult.REJECTED)
         )
 
+        self.stack_changed.emit(True)
         self._host.raise_()
         QTimer.singleShot(0, self._focus_top_card)
 
@@ -214,6 +217,9 @@ class OverlayManager(QObject):
                 entry.on_result(result)
             except Exception:
                 logger.error("Overlay result callback failed", exc_info=True)
+
+        if not self._shutting_down and not sip.isdeleted(self):
+            self.stack_changed.emit(self.is_open)
 
     def _restore_target_for(self, entry: _OverlayEntry) -> QWidget | None:
         candidate = entry.focus_before

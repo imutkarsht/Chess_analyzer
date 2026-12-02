@@ -35,9 +35,9 @@ def shared_window(qapp, tmp_path_factory):
     """One MainWindow for the module, with config/history/cache in a temp dir.
 
     load_game() saves every game to history, so without the path patches the
-    test game would land in the developer's real analysis_cache.db. Tours are
-    reported as seen so their overlays never cover the window. The network
-    update check is stubbed in conftest.
+    test game would land in the developer's real analysis_cache.db. Tour
+    auto-start is disabled in tests/gui/conftest.py, and the network update
+    check is stubbed in tests/conftest.py.
     """
     data_dir = str(tmp_path_factory.mktemp("shortcuts_data"))
     with pytest.MonkeyPatch.context() as mp:
@@ -48,9 +48,6 @@ def shared_window(qapp, tmp_path_factory):
         ):
             mp.setattr(f"{module}.get_user_data_dir", lambda: data_dir)
         mp.setattr(ConfigManager, "_shared_config", None)
-        mp.setattr(
-            "src.gui.components.layout.tour_manager.TourManager.has_seen_tour", lambda self, key: True
-        )
         # Saved before boot so startup restoration of the preset can be checked.
         ConfigManager().set("shortcut_preset", "vim")
 

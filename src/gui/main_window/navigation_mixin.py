@@ -1,3 +1,4 @@
+from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QAbstractButton,
@@ -19,7 +20,42 @@ from src.gui.utils.shortcut_manager import ShortcutManager
 
 
 class NavigationMixin:
-    """Board move navigation, shortcuts, clipboard paste, and keyboard routing."""
+    """Page switching, board move navigation, shortcuts, clipboard paste, and keyboard routing."""
+
+    def switch_page(self, index: int, *, user_initiated: bool = False) -> None:
+        QTimer.singleShot(
+            0,
+            lambda idx=index, user=user_initiated: self._do_switch_page(
+                idx, user_initiated=user
+            ),
+        )
+
+    def _do_switch_page(self, index: int, *, user_initiated: bool = False) -> None:
+        if sip.isdeleted(self):
+            return
+        if index == 3:
+            self._ensure_metrics_view()
+        self.stack.setCurrentIndex(index)
+        # Rebuild a page that was hidden during the last theme switch before
+        # its navigation hooks run (analysis has no load hook of its own).
+        if hasattr(self, "_flush_theme_refresh"):
+            self._flush_theme_refresh(index)
+        if index == 2 and hasattr(self, "history_view"):
+            analyzing_id = (
+                self.current_game.game_id
+                if self.analysis_controller.is_running and self.current_game
+                else None
+            )
+            self.history_view.set_analyzing_game_id(analyzing_id)
+            self.history_view.load_history()
+        if (
+            index == 3
+            and self.metrics_view is not None
+            and self.metrics_view.needs_refresh
+        ):
+            self.metrics_view.refresh()
+        if hasattr(self, "_on_tour_page_changed"):
+            self._on_tour_page_changed(index, user_initiated=user_initiated)
 
     def on_history_changed(self, *_):
         if self.metrics_view is not None:

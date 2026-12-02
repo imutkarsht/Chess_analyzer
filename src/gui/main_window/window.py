@@ -18,6 +18,7 @@ from src.backend.analysis.chess_utils import position_key
 from src.backend.analysis.engine import EngineManager, resolve_engine_path
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.historic_games import get_random_historic_position
+from src.constants import APP_VERSION
 from src.gui.analysis import CapturedPiecesWidget, MoveControls
 from src.gui.analysis.variation import VariationGraph, VariationMode
 from src.gui.app.analysis_controller import AnalysisController
@@ -38,8 +39,6 @@ from src.gui.components import (
     TextTone,
     ToastManager,
     TooltipManager,
-    TourManager,
-    TourOverlay,
     WelcomePanel,
     confirm_dialog,
 )
@@ -52,6 +51,9 @@ from src.gui.main_window.variation_mixin import VariationMixin
 from src.gui.resources import ResourceManager
 from src.gui.styles import Styles
 from src.gui.theme import Motion, ThemeManager
+from src.gui.tour.definitions import build_registry
+from src.gui.tour.manager import TourManager
+from src.gui.tour.overlay import TourOverlay
 from src.gui.utils.assets import app_logo_path
 from src.gui.views import HistoryView, SettingsView
 from src.gui.views.analysis_view import AnalysisPanel, MoveListPanel
@@ -118,7 +120,14 @@ class MainWindow(
         )
         self.history_manager = GameHistoryManager()
         self.resource_manager = ResourceManager()
-        self.tour_manager = TourManager(config_manager=self.config_manager)
+        self.tour_registry = build_registry(strict=False)
+        self.tour_manager = TourManager(
+            self.tour_registry,
+            parent=self,
+            state_reader=lambda: self.config_manager.tours,
+            state_writer=self.config_manager.set_tours,
+            app_version=APP_VERSION,
+        )
 
         # Restore the last known window geometry, if any.
         self._restore_window_state()
@@ -145,13 +154,11 @@ class MainWindow(
         # Apply Theme
         self.refresh_theme()
 
-        # Tour overlay — marks the page seen when the tour finishes/closes
-        self.tour_overlay = TourOverlay(
-            self,
-            self.tour_manager,
-            on_finished=self._on_tour_finished,
-        )
+        # Tour overlay — bound to TourManager and OverlayManager stack
+        self.tour_overlay = TourOverlay(self, self.tour_manager)
         self.tour_overlay.hide()
+        self.tour_manager.set_overlay(self.tour_overlay)
+        self._init_tour_hooks()
 
         # Style the status bar itself
         # (chrome owned by the global QSS template via QStatusBar)
@@ -321,7 +328,12 @@ class MainWindow(
             if batch_running:
                 self.batch_controller._stop_batch_for_exit()
 
-        # Stop any open in-window overlays and their panel workers
+        # Stop any open tours (persisting active dismissals) and in-window overlays
+        try:
+            self._shutdown_tour()
+        except Exception as e:
+            logger.error(f"Failed to stop tour manager: {e}")
+
         overlay_manager = getattr(self, "_overlay_manager", None)
         if overlay_manager is not None:
             try:
@@ -438,7 +450,9 @@ class MainWindow(
 
         # Sidebar
         self.sidebar = Sidebar(self.config_manager)
-        self.sidebar.page_changed.connect(self.switch_page)
+        self.sidebar.page_changed.connect(
+            lambda index: self.switch_page(index, user_initiated=True)
+        )
         self.sidebar.animation_changed.connect(
             self.analysis_controller._on_sidebar_animation_changed
         )
@@ -492,16 +506,13 @@ class MainWindow(
         self.settings_view.analysis_prefs_changed.connect(
             self.analysis_controller.sync_analysis_prefs
         )
+        self.settings_view.tour_settings.replay_requested.connect(self.replay_tour)
         self.stack.addWidget(self.settings_view)
 
         self.sidebar.set_active(0)
         self.stack.setCurrentIndex(0)
 
         self._setup_shortcuts()
-
-        # Auto-start tour for the landing page (Analysis) on initial launch
-        if hasattr(self, "tour_manager") and not self.tour_manager.has_seen_tour("landing"):
-            QTimer.singleShot(600, lambda: self._auto_start_tour(0))
 
     def _ensure_metrics_view(self) -> None:
         """Create the dashboard (and import Matplotlib) on first use."""
@@ -846,6 +857,8 @@ class MainWindow(
                 self.splitter.setSizes([0, left_w, 0, right_w])
             # Load a random historic position onto the landing board
             QTimer.singleShot(0, self._load_random_historic_position)
+        if hasattr(self, "_on_window_shown_for_tour"):
+            self._on_window_shown_for_tour()
 
     # ── Historic landing board helpers ────────────────────────────────────
 
