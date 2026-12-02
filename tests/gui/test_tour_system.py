@@ -65,6 +65,7 @@ def test_guided_tours_settings_card_lists_pages_and_emits_replay(qapp, qtbot) ->
     card = TourSettings()
     qtbot.addWidget(card)
 
+    assert card.selected_tour_id() == WHATS_NEW_TOUR_ID
     tour_ids = [card.tour_combo.itemData(i) for i in range(card.tour_combo.count())]
     assert "page.analyze" in tour_ids
     assert "page.explore" in tour_ids

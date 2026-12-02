@@ -518,10 +518,8 @@ class TourOverlay(QWidget):
 
         side = self._choose_side(target_rect)
         if not self._fits_any_side(target_rect):
-            self._place_centered_fallback()
-            self._caret_side = None
-            self._caret_points = []
-            self._caret.hide()
+            self._place_large_target_fallback()
+            self._clear_caret()
         else:
             self._place_bubble(target_rect, side)
             self._compute_caret(target_rect, side)
@@ -544,13 +542,14 @@ class TourOverlay(QWidget):
         }
         return any(available[s] >= required[s] for s in required)
 
-    def _place_centered_fallback(self) -> None:
+    def _place_large_target_fallback(self) -> None:
         rect = self.rect()
         width = self.bubble.width()
         height = self.bubble.height()
+        margin = EDGE_MARGIN * 2
         self.bubble.move(
-            max(EDGE_MARGIN, (rect.width() - width) // 2),
-            max(EDGE_MARGIN, (rect.height() - height) // 2),
+            max(EDGE_MARGIN, rect.width() - width - margin),
+            max(EDGE_MARGIN, rect.height() - height - margin),
         )
 
     def _available(self, target_rect: QRect) -> dict[str, int]:

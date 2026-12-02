@@ -105,10 +105,12 @@ class ExplorerView(
 
     def showEvent(self, event):
         super().showEvent(event)
-        # Resume only when the user has engine lines enabled; cached lines
-        # stay visible otherwise.
+        # Resume (or start on first visit at the initial board position) only
+        # when the user has engine lines enabled.
         if self.chk_engine.isChecked() and not self._analysis_locked:
             self.session.resume()
+            if self.session.current_fen is None:
+                self._refresh_engine(self.board.fen())
 
     def set_analysis_locked(self, locked: bool) -> None:
         """Pause and block live engine work while a batch owns the engine."""
