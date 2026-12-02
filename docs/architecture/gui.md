@@ -14,6 +14,8 @@ actions; workflows live in controllers, and background work lives in
   loading.
 - `src/gui/main_window/` contains focused mixins for navigation, variations,
   theming, the status bar, the tour, and updates.
+- `src/gui/tour/` owns the data-driven guided-tour definitions, target
+  providers, `TourManager`, and `TourOverlay` (see [tour.md](tour.md)).
 - `src/gui/views/` contains pages and their page-specific sub-widgets.
 - `src/gui/analysis/` contains the analysis workspace: tabs, move list, coach,
   variations, and captured pieces.

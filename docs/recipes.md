@@ -11,8 +11,8 @@ Step-by-step changes for common tasks. For patterns, see
 1. Create the view in `src/gui/views/`; put sub-widgets in a matching
    subpackage.
 2. Add a navigation entry in `src/gui/components/layout/sidebar.py`.
-3. Add the page to `MainWindow.setup_ui()` and `switch_page()`.
-4. Add a tour key if the page is part of the tour.
+3. Add the page to `MainWindow.setup_ui()` and `NavigationMixin.switch_page()`.
+4. Add a page tour definition under `src/gui/tour/definitions/` if the page has a guided tour; see [tour.md](architecture/tour.md).
 5. Add a `pytest-qt` test in `tests/gui/`.
 
 ## Add a setting
@@ -111,4 +111,5 @@ Step-by-step changes for common tasks. For patterns, see
 | Theme and accent application | `src/gui/theme/manager.py`, `src/gui/main_window/theme_mixin.py` |
 | Database schema and migrations | `src/backend/storage/schema_constants.py`, `src/backend/storage/migrations.py` |
 | Backup and restore | `src/backend/storage/backup.py`, `src/gui/views/settings/backup_settings.py` |
+| Guided tours | `src/config/tour/`, `src/gui/tour/`, [tour.md](architecture/tour.md) |
 | Shortcuts | `src/gui/utils/shortcut_manager.py` |

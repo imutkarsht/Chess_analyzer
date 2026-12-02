@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **Data-driven guided tours**: Replaced the hardcoded tour system with versioned, 3–5 step page tours (`src/config/tour/` and `src/gui/tour/`), an accessible spotlight overlay with focus trapping, keyboard navigation, scroll/resize tracking, reduced-motion support, and persisted completion/dismissal state.
+- **Guided tour replay & controls**: Added **Settings → About & Links → Guided Tours** to replay any page tour, kept `Ctrl+T` bound to the active page or Metrics drill-down tour, paused active tours automatically while in-window overlays are open, and prevented tours from auto-starting during the setup wizard or programmatic page switches.
+
 ## v2.7.0 - 2026-11-29
 
 ### Highlights
