@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from PyQt6 import sip
+
 from src.config.tour.registry import Tour, TourStep
 from src.constants import APP_VERSION, PAGE_METRICS
 from src.gui.tour import anchors
@@ -12,14 +14,14 @@ from src.gui.tour import anchors
 
 def _ready(host: Any) -> bool:
     mv = getattr(host, "metrics_view", None)
-    if mv is None or not getattr(mv, "usernames", []):
+    if mv is None or sip.isdeleted(mv) or not getattr(mv, "usernames", []):
         return False
     stacked = getattr(mv, "stacked_widget", None)
-    if stacked is not None and stacked.currentIndex() != 0:
+    if stacked is not None and (sip.isdeleted(stacked) or stacked.currentIndex() != 0):
         return False
-    return any(
-        getattr(mv, attr, None) is not None and getattr(mv, attr).isVisible()
-        for attr in ("stats_container", "charts_container")
+    return (
+        anchors.metrics_stats(host) is not None
+        or anchors.metrics_charts(host) is not None
     )
 
 

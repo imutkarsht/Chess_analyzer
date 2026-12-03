@@ -104,6 +104,18 @@ class MetricsWidget(QWidget):
         if hasattr(self, "_layout_timer"):
             self._layout_timer.start()
 
+    def _clear_content(self) -> None:
+        self._layout_timer.stop()
+        clear_layout(self.content_layout)
+        self.dashboard_layout = None
+        self.stats_layout = None
+        self.stats_container = None
+        self.charts_layout = None
+        self.charts_container = None
+        self.scroll_area = None
+        self._chart_cards = {}
+        self.card_order = []
+
     def _relayout_dashboard(self) -> None:
         """Recompute the custom stats/masonry layouts for the current width."""
         dashboard_layout = getattr(self, "dashboard_layout", None)
@@ -272,7 +284,7 @@ class MetricsWidget(QWidget):
 
         if self.current_stats:
             saved_insights = self.current_insights
-            clear_layout(self.content_layout)
+            self._clear_content()
             self.show_dashboard(self.current_stats)
             if saved_insights and hasattr(self, "ai_coach_card") and self.ai_coach_card:
                 self.ai_coach_card.set_insights(saved_insights)
@@ -288,7 +300,7 @@ class MetricsWidget(QWidget):
             self.stacked_widget.setCurrentIndex(0)
             self.filter_bar.setVisible(True)
 
-        clear_layout(self.content_layout)
+        self._clear_content()
 
         chesscom = self.config_manager.chesscom_username
         lichess = self.config_manager.lichess_username
@@ -321,7 +333,7 @@ class MetricsWidget(QWidget):
         # Show a dashboard-shaped skeleton while the worker queries/calculates.
         # This is inserted before starting the worker so the UI thread is free
         # and the breathing animation actually paints.
-        clear_layout(self.content_layout)
+        self._clear_content()
         self._skeleton = PulsingSkeleton(
             title="Crunching your stats…",
             subtitle="Filtering your game history...",
@@ -424,7 +436,7 @@ class MetricsWidget(QWidget):
             self.filter_bar.setVisible(True)
 
         self._stop_loading_skeleton()
-        clear_layout(self.content_layout)
+        self._clear_content()
         if total == 0:
             self._show_message_view(
                 "No Matching Games",
@@ -452,8 +464,6 @@ class MetricsWidget(QWidget):
         )
 
     def _show_message_view(self, title_text, msg_text, btn_text, btn_callback):
-        self._chart_cards = {}
-        self.card_order = []
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -485,8 +495,7 @@ class MetricsWidget(QWidget):
     def show_dashboard(self, stats):
         # Never leave a previous dashboard (or message view) behind: direct
         # callers and async refreshes must not stack dashboards.
-        self._layout_timer.stop()
-        clear_layout(self.content_layout)
+        self._clear_content()
         self.current_stats = stats
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
@@ -684,7 +693,11 @@ class MetricsWidget(QWidget):
         )
         if order == self.card_order:
             return
-        if not self._chart_cards or not hasattr(self, "charts_layout"):
+        if (
+            not self._chart_cards
+            or getattr(self, "charts_layout", None) is None
+            or getattr(self, "charts_container", None) is None
+        ):
             return
 
         while self.charts_layout.count():

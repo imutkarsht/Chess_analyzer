@@ -775,3 +775,30 @@ def test_static_chart_cards_render_pixmap_widgets(qapp, qtbot):
     qtbot.addWidget(quality)
     quality.set_stats({"detailed_quality_counts": {"Best": 10, "Blunder": 1}})
     assert quality.findChildren(FigureCanvasQTAgg) == []
+
+
+def test_metrics_tour_ready_handles_deleted_dashboard_containers(qapp, qtbot):
+    """Metrics tour readiness never crashes on a torn-down or deleted container."""
+    from types import SimpleNamespace
+
+    from PyQt6 import sip
+    from PyQt6.QtWidgets import QWidget
+
+    from src.gui.tour.definitions.page_metrics import _ready
+
+    mv = QWidget()
+    qtbot.addWidget(mv)
+    mv.usernames = ["Hero"]
+    mv.stacked_widget = None
+    mv.stats_container = QWidget()
+    mv.charts_container = QWidget()
+    qtbot.addWidget(mv.stats_container)
+    qtbot.addWidget(mv.charts_container)
+
+    mv.stats_container.setParent(None)
+    mv.charts_container.setParent(None)
+    sip.delete(mv.stats_container)
+    sip.delete(mv.charts_container)
+
+    host = SimpleNamespace(metrics_view=mv)
+    assert _ready(host) is False
