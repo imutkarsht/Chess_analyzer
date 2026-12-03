@@ -20,7 +20,11 @@ from src.backend.analysis.tactics.constants import (
 )
 from src.backend.analysis.tactics.facts import TacticFact
 from src.backend.analysis.tactics.motifs.context import stays_on_line
-from src.backend.analysis.tactics.piece_safety import is_piece_doomed, is_piece_lost
+from src.backend.analysis.tactics.piece_safety import (
+    TacticsBoardCache,
+    is_piece_doomed,
+    is_piece_lost,
+)
 
 _MATE_MOTIFS = {
     TacticalTheme.BACK_RANK_MATE.value,
@@ -48,6 +52,7 @@ def confirm_facts(
     engine_pv: list[str] | None = None,
     classification: str | None = None,
     board_before: chess.Board | None = None,
+    board_cache: TacticsBoardCache | None = None,
 ) -> list[TacticFact]:
     """
     Return ``facts`` with confidence upgraded where evidence allows.
@@ -61,7 +66,13 @@ def confirm_facts(
 
     validated: list[TacticFact] = []
     for fact in facts:
-        if _is_objective(fact, board_after, classification, board_before):
+        if _is_objective(
+            fact,
+            board_after,
+            classification,
+            board_before,
+            board_cache=board_cache,
+        ):
             validated.append(
                 fact.with_confidence(Confidence.CONFIRMED.value, fact.evidence)
             )
@@ -112,6 +123,7 @@ def _is_objective(
     board_after: chess.Board,
     classification: str | None,
     board_before: chess.Board | None,
+    board_cache: TacticsBoardCache | None = None,
 ) -> bool:
     """True when the motif is proven by the rules alone."""
     if fact.motif in _MATE_MOTIFS:
@@ -120,6 +132,8 @@ def _is_objective(
     if fact.motif in _OBJECTIVE_CHECK_MOTIFS:
         return board_after.is_check()
 
+    doomed_fn = board_cache.is_doomed if board_cache is not None else is_piece_doomed
+
     if fact.motif in _OBJECTIVE_LOSS_MOTIFS:
         square = _target_square(fact)
         if square is None:
@@ -127,7 +141,7 @@ def _is_objective(
 
         target = board_after.piece_at(square)
         if target is not None:
-            return is_piece_doomed(board_after, square, target.color)
+            return doomed_fn(board_after, square, target.color)
 
         # The move itself may have captured the hanging piece.
         if board_before is not None:
@@ -137,7 +151,7 @@ def _is_objective(
         return False
 
     if fact.motif == TacticalTheme.FORK.value:
-        return _fork_target_is_lost(fact, board_after)
+        return _fork_target_is_lost(fact, board_after, board_cache=board_cache)
 
     if fact.motif in {TacticalTheme.PIN.value, TacticalTheme.SKEWER.value}:
         # A pin or skewer is only actionable when the continuation actually
@@ -154,7 +168,11 @@ def _is_objective(
     return False
 
 
-def _fork_target_is_lost(fact: TacticFact, board_after: chess.Board) -> bool:
+def _fork_target_is_lost(
+    fact: TacticFact,
+    board_after: chess.Board,
+    board_cache: TacticsBoardCache | None = None,
+) -> bool:
     square = _target_square(fact)
     if square is None:
         return False
@@ -164,7 +182,8 @@ def _fork_target_is_lost(fact: TacticFact, board_after: chess.Board) -> bool:
         return False
     if target.piece_type == chess.KING:
         return board_after.is_check()
-    return is_piece_doomed(board_after, square, target.color)
+    doomed_fn = board_cache.is_doomed if board_cache is not None else is_piece_doomed
+    return doomed_fn(board_after, square, target.color)
 
 
 def _skewer_sequence_demonstrated(
@@ -194,7 +213,7 @@ def _skewer_sequence_demonstrated(
         return False
 
     work = board_after.copy(stack=False)
-    if reply not in work.legal_moves:
+    if not work.is_legal(reply):
         return False
     if reply.from_square != front_sq:
         return False
@@ -202,7 +221,7 @@ def _skewer_sequence_demonstrated(
         return False
 
     work.push(reply)
-    if capture not in work.legal_moves or capture.to_square != rear_sq:
+    if not work.is_legal(capture) or capture.to_square != rear_sq:
         return False
     capturer = work.piece_at(capture.from_square)
     return capturer is not None and capturer.piece_type in (
@@ -232,7 +251,7 @@ def _demonstrated_capture_squares(
             move = chess.Move.from_uci(uci)
         except ValueError:
             break
-        if move not in work.legal_moves:
+        if not work.is_legal(move):
             break
         if work.is_capture(move):
             squares.add(chess.square_name(captured_square(work, move)))
@@ -251,7 +270,7 @@ def _pv_ends_in_mate(board_after: chess.Board, engine_pv: list[str] | None) -> b
             move = chess.Move.from_uci(uci)
         except ValueError:
             return False
-        if move not in work.legal_moves:
+        if not work.is_legal(move):
             return False
         work.push(move)
 

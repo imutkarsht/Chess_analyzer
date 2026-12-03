@@ -562,3 +562,55 @@ def test_vacuous_pawn_pin_is_not_reported():
     facts = detect_candidates(before, after, move, chess.BLACK, classification="Best")
 
     assert not any(fact.motif == "pin" for fact in facts)
+
+
+def test_enrich_summary_with_tactics_matches_standalone_analysis():
+    """Shared board/position cache across White+Black matches standalone analysis."""
+    from src.backend.analysis.tactics.enrichment import enrich_summary_with_tactics
+
+    moves_data = [
+        {
+            "ply": 1,
+            "move_number": 1,
+            "san": "e4",
+            "uci": "e2e4",
+            "fen_before": chess.STARTING_FEN,
+            "win_chance_before": 0.52,
+            "win_chance_after": 0.53,
+            "classification": "Best",
+        },
+        {
+            "ply": 2,
+            "move_number": 1,
+            "san": "e5",
+            "uci": "e7e5",
+            "fen_before": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "win_chance_before": 0.53,
+            "win_chance_after": 0.52,
+            "classification": "Best",
+        },
+        {
+            "ply": 3,
+            "move_number": 2,
+            "san": "Qh5",
+            "uci": "d1h5",
+            "fen_before": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2",
+            "win_chance_before": 0.52,
+            "win_chance_after": 0.35,
+            "classification": "Blunder",
+        },
+        {
+            "ply": 4,
+            "move_number": 2,
+            "san": "Nc6",
+            "uci": "b8c6",
+            "fen_before": "rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 2 2",
+            "win_chance_before": 0.35,
+            "win_chance_after": 0.55,
+            "classification": "Miss",
+        },
+    ]
+
+    _, shared_w, shared_b = enrich_summary_with_tactics({}, moves_data, "1-0", "Blitz")
+    assert shared_w == analyze_game_tactics(moves_data, "white", "1-0", "Blitz")
+    assert shared_b == analyze_game_tactics(moves_data, "black", "1-0", "Blitz")

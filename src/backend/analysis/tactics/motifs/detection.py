@@ -24,6 +24,7 @@ from src.backend.analysis.tactics.motifs.losses import (
 )
 from src.backend.analysis.tactics.motifs.mates import mate_facts
 from src.backend.analysis.tactics.motifs.special import promotion_fact, sacrifice_fact
+from src.backend.analysis.tactics.piece_safety import TacticsBoardCache
 
 
 def detect_candidates(
@@ -32,6 +33,7 @@ def detect_candidates(
     move: chess.Move,
     color: chess.Color,
     classification: str | None = None,
+    board_cache: TacticsBoardCache | None = None,
 ) -> list[TacticFact]:
     """
     Detect probable tactical facts for a move.
@@ -53,6 +55,7 @@ def detect_candidates(
         enemy_king_sq=board_after.king(not color),
         sliders=sliders(board_after, color),
         classification=classification,
+        board_cache=board_cache,
     )
 
     facts: list[TacticFact] = []

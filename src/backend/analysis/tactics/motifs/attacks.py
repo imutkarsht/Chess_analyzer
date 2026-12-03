@@ -118,7 +118,12 @@ def discovered_facts(ctx: MotifCtx) -> list[TacticFact]:
             # A discovered attack is only forcing when the uncovered target is
             # the king or a piece that cannot escape. A merely valuable target
             # is often a secondary alignment that the forced line ignores.
-            if target.piece_type != chess.KING and not is_piece_doomed(
+            doomed_fn = (
+                ctx.board_cache.is_doomed
+                if ctx.board_cache is not None
+                else is_piece_doomed
+            )
+            if target.piece_type != chess.KING and not doomed_fn(
                 ctx.after, target_sq, ctx.enemy_color
             ):
                 continue

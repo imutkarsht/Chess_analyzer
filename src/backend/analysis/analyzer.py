@@ -233,6 +233,12 @@ class Analyzer:
             start_index = 0
         else:
             start_index = game_analysis.first_unanalyzed_index
+            if start_index < total_moves and isinstance(game_analysis.summary, dict):
+                # Invalidate cached tactics so partial/resumed saves recompute them.
+                for side in ("white", "black"):
+                    side_dict = game_analysis.summary.get(side)
+                    if isinstance(side_dict, dict):
+                        side_dict.pop("tactics", None)
             for idx in range(start_index, total_moves):
                 m = game_analysis.moves[idx]
                 m.eval_before_cp = None

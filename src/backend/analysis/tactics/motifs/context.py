@@ -20,6 +20,7 @@ from src.backend.analysis.tactics.constants import (
     TacticRole,
 )
 from src.backend.analysis.tactics.facts import TacticFact
+from src.backend.analysis.tactics.piece_safety import TacticsBoardCache
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class MotifCtx:
     enemy_king_sq: chess.Square | None
     sliders: chess.SquareSet
     classification: str | None = None
+    board_cache: TacticsBoardCache | None = None
 
     @property
     def side(self) -> str:

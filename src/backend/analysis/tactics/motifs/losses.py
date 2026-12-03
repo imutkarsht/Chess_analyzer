@@ -22,8 +22,10 @@ from src.backend.analysis.tactics.see import static_exchange_evaluation
 
 def hanging_facts(ctx: MotifCtx) -> list[TacticFact]:
     """Hanging pieces captured by the move, plus enemy pieces it newly dooms."""
+    lost_fn = ctx.board_cache.lost_pieces if ctx.board_cache is not None else get_lost_pieces
+    doomed_fn = ctx.board_cache.is_doomed if ctx.board_cache is not None else is_piece_doomed
     before_lost = {
-        item["square"] for item in get_lost_pieces(ctx.before, ctx.enemy_color)
+        item["square"] for item in lost_fn(ctx.before, ctx.enemy_color)
     }
     facts: list[TacticFact] = []
 
@@ -48,7 +50,7 @@ def hanging_facts(ctx: MotifCtx) -> list[TacticFact]:
                 )
             )
 
-    for item in get_lost_pieces(
+    for item in lost_fn(
         ctx.after,
         ctx.enemy_color,
         last_move=ctx.move,
@@ -58,7 +60,7 @@ def hanging_facts(ctx: MotifCtx) -> list[TacticFact]:
             continue
 
         square = item["square_index"]
-        if not is_piece_doomed(ctx.after, square, ctx.enemy_color):
+        if not doomed_fn(ctx.after, square, ctx.enemy_color):
             continue
 
         facts.append(
@@ -96,7 +98,12 @@ def removal_of_defender_fact(ctx: MotifCtx) -> TacticFact | None:
             continue  # the target must be worth more than the defender
         if captured_sq not in ctx.before.attackers(ctx.enemy_color, square):
             continue
-        if not is_piece_doomed(ctx.after, square, ctx.enemy_color):
+        doomed_fn = (
+            ctx.board_cache.is_doomed
+            if ctx.board_cache is not None
+            else is_piece_doomed
+        )
+        if not doomed_fn(ctx.after, square, ctx.enemy_color):
             continue
 
         return make_fact(
@@ -127,9 +134,22 @@ def trapped_piece_fact(ctx: MotifCtx) -> TacticFact | None:
         # merely loses material is a different motif (hanging/doomed). Lichess
         # also tags bad-escape pieces, but that broad rule confirms poorly on
         # game data, so keep this strict high-confidence definition.
-        if any(move.from_square == target_sq for move in ctx.after.legal_moves):
+        if (
+            next(
+                ctx.after.generate_legal_moves(
+                    from_mask=chess.BB_SQUARES[target_sq]
+                ),
+                None,
+            )
+            is not None
+        ):
             continue
-        if not is_piece_doomed(ctx.after, target_sq, ctx.enemy_color):
+        doomed_fn = (
+            ctx.board_cache.is_doomed
+            if ctx.board_cache is not None
+            else is_piece_doomed
+        )
+        if not doomed_fn(ctx.after, target_sq, ctx.enemy_color):
             continue
 
         return make_fact(

@@ -810,3 +810,61 @@ def test_explorer_cache_ttl_is_configurable_and_can_never_expire(temp_db):
     _age(fen, 60 * 60 * 24 * 365)
     assert never.get_explorer_cache(fen) == payload
     assert never.prune_explorer_cache() == 0
+
+
+def test_save_games_bulk_skips_recomputing_current_tactics(temp_db, monkeypatch):
+    """Re-saving a game whose summary already has current TACTICS_VERSION avoids recomputing tactics."""
+    from src.backend.storage import games_repo
+    from src.backend.storage.models import MoveAnalysis
+
+    manager = GameHistoryManager(temp_db)
+    moves = [
+        MoveAnalysis(
+            move_number=1,
+            ply=1,
+            san="e4",
+            uci="e2e4",
+            fen_before="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            eval_before_cp=20,
+            eval_after_cp=25,
+            classification="Best",
+        ),
+        MoveAnalysis(
+            move_number=1,
+            ply=2,
+            san="e5",
+            uci="e7e5",
+            fen_before="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            eval_before_cp=25,
+            eval_after_cp=20,
+            classification="Best",
+        ),
+    ]
+    game = GameAnalysis(
+        game_id="cached_tactics",
+        metadata=GameMetadata(white="Alice", black="Bob", result="1-0"),
+        moves=moves,
+        summary={"white": {"accuracy": 92.0}, "black": {"accuracy": 90.0}},
+        pgn_content="1. e4 e5 1-0",
+    )
+    manager.save_game(game, game.pgn_content, force_overwrite=True)
+
+    reloaded = manager.get_game_analysis("cached_tactics")
+    assert reloaded is not None
+
+    calls: list[str] = []
+    orig_enrich = games_repo.enrich_summary_with_tactics
+
+    def _spy_enrich(*args, **kwargs):
+        calls.append("called")
+        return orig_enrich(*args, **kwargs)
+
+    monkeypatch.setattr(games_repo, "enrich_summary_with_tactics", _spy_enrich)
+
+    manager.save_games_bulk([reloaded], force_overwrite=True)
+    assert calls == []
+
+    # Stale tactics version invalidates cache and triggers recomputation.
+    reloaded.summary["white"]["tactics"]["tactics_version"] = 0
+    manager.save_games_bulk([reloaded], force_overwrite=True)
+    assert calls == ["called"]

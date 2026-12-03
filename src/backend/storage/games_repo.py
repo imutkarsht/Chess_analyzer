@@ -11,7 +11,10 @@ from collections import Counter
 from collections.abc import Iterator
 from typing import Any
 
-from src.backend.analysis.tactics.enrichment import enrich_summary_with_tactics
+from src.backend.analysis.tactics.enrichment import (
+    enrich_summary_with_tactics,
+    has_current_tactics,
+)
 from src.backend.storage.db_connection import get_db_connection
 from src.backend.storage.game_identity import game_identity_key
 from src.backend.storage.game_query import GameQuery, build_filters, build_order_by
@@ -198,7 +201,7 @@ class GamesRepo:
                 game_analysis.metadata.move_count
                 or move_count_from_pgn(pgn_content)
             )
-        )
+        ) or 0
 
         speed_category = game_analysis.metadata.speed_category or "Blitz"
         summary_dict = (
@@ -208,12 +211,16 @@ class GamesRepo:
         summary_dict["analyzed_moves"] = game_analysis.analyzed_moves_count
         summary_dict["total_moves"] = move_count or 0
 
-        summary_dict, tactics_white, tactics_black = enrich_summary_with_tactics(
-            summary_dict,
-            moves_data,
-            game_analysis.metadata.result,
-            speed_category=speed_category,
-        )
+        if has_current_tactics(summary_dict):
+            tactics_white = summary_dict["white"]["tactics"]
+            tactics_black = summary_dict["black"]["tactics"]
+        else:
+            summary_dict, tactics_white, tactics_black = enrich_summary_with_tactics(
+                summary_dict,
+                moves_data,
+                game_analysis.metadata.result,
+                speed_category=speed_category,
+            )
         summary_json = json.dumps(summary_dict)
 
         white_hanging = tactics_white.get("hanging_metrics", {})
@@ -345,14 +352,7 @@ class GamesRepo:
             except Exception:
                 summary_dict = {}
 
-        has_tactics = (
-            isinstance(summary_dict.get("white"), dict)
-            and "tactics" in summary_dict["white"]
-            and isinstance(summary_dict.get("black"), dict)
-            and "tactics" in summary_dict["black"]
-        )
-
-        if not has_tactics and moves_json:
+        if not has_current_tactics(summary_dict) and moves_json:
             try:
                 moves_data = json.loads(moves_json)
                 if moves_data:
@@ -379,7 +379,7 @@ class GamesRepo:
                         parsed_moves[-1].get("uci"),
                     )
         if move_count is None:
-            move_count = move_count_from_pgn(pgn)
+            move_count = move_count_from_pgn(pgn) or 0
 
         phase_accs: dict[str, dict[str, float | None]] = {
             "white": {"opening": None, "middlegame": None, "endgame": None},

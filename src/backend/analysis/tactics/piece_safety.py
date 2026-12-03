@@ -58,21 +58,22 @@ def piece_loss_evidence(
     # so it has to be handled before the ordinary capture scan.
     en_passant = _en_passant_capture_on(board, square, enemy_color)
     if en_passant is not None:
+        defender_count = len(legal_defenders(board, color, square))
         return {
             "lost": True,
             "best_gain_cp": 100,
             "punishing_move": en_passant,
             "punishing_uci": en_passant.uci(),
-            "is_undefended": len(legal_defenders(board, color, square)) == 0,
+            "is_undefended": defender_count == 0,
             "attacker_count": 1,
-            "defender_count": len(legal_defenders(board, color, square)),
+            "defender_count": defender_count,
         }
 
     captures = legal_captures_on_square(board, square, enemy_color)
     if not captures:
         return empty
 
-    see_gain = static_exchange_evaluation(board, square, enemy_color)
+    see_gain = static_exchange_evaluation(board, square, enemy_color, captures=captures)
     punishing_move = captures[0]
     defender_count = len(legal_defenders(board, color, square))
 
@@ -107,22 +108,29 @@ def can_save_piece(board: chess.Board, square: chess.Square, color: chess.Color)
     if piece is None or piece.color != color:
         return False
 
-    work = board
+    work = board.copy(stack=False)
     if work.turn != color:
-        work = board.copy(stack=False)
         work.turn = color
 
-    for move in work.legal_moves:
-        next_board = work.copy(stack=False)
-        next_board.push(move)
+    sq_mask = chess.BB_SQUARES[square]
+    # Probe moves of the threatened piece first since fleeing to a safe square
+    # immediately avoids scanning every unrelated legal move.
+    candidate_moves = list(work.generate_legal_moves(from_mask=sq_mask))
+    candidate_moves.extend(work.generate_legal_moves(from_mask=chess.BB_ALL ^ sq_mask))
 
-        if move.from_square == square:
-            if next_board.piece_at(move.to_square) and not is_piece_lost(
-                next_board, move.to_square, color
-            ):
+    for move in candidate_moves:
+        moved_target = move.to_square if move.from_square == square else square
+        work.push(move)
+        try:
+            if move.from_square == square:
+                if work.piece_at(moved_target) and not is_piece_lost(
+                    work, moved_target, color
+                ):
+                    return True
+            elif not is_piece_lost(work, square, color):
                 return True
-        elif not is_piece_lost(next_board, square, color):
-            return True
+        finally:
+            work.pop()
 
     return False
 
@@ -187,7 +195,11 @@ def get_lost_pieces(
 
         punishing_move = evidence["punishing_move"]
         punishing_san = None
+        attacked_by_lesser = False
         if punishing_move is not None:
+            attacked_by_lesser = piece_value(
+                board, punishing_move.from_square
+            ) < PIECE_VALUES.get(piece.piece_type, 0)
             try:
                 punishing_san = board.san(punishing_move)
             except Exception:  # noqa: BLE001 - malformed positions must not crash
@@ -200,7 +212,7 @@ def get_lost_pieces(
                 "piece_name": PIECE_NAMES.get(piece.piece_type, "piece"),
                 "piece_type": piece.piece_type,
                 "is_undefended": evidence["is_undefended"],
-                "attacked_by_lesser": _attacked_by_lesser(board, square, color),
+                "attacked_by_lesser": attacked_by_lesser,
                 "attacker_count": evidence["attacker_count"],
                 "defender_count": evidence["defender_count"],
                 "enemy_see_gain": evidence["best_gain_cp"],
@@ -212,37 +224,92 @@ def get_lost_pieces(
     return lost
 
 
+class TacticsBoardCache:
+    """Per-game cache sharing lost-piece and doomed-piece queries across a ply and sides."""
+
+    def __init__(self) -> None:
+        self._lost_cache: dict[tuple[tuple[int, ...], chess.Color], list[dict[str, Any]]] = {}
+        self._doomed_cache: dict[tuple[tuple[int, ...], chess.Square, chess.Color], bool] = {}
+
+    @staticmethod
+    def _board_key(board: chess.Board) -> tuple[int, ...]:
+        return (
+            board.occupied_co[chess.WHITE],
+            board.occupied_co[chess.BLACK],
+            board.pawns,
+            board.knights,
+            board.bishops,
+            board.rooks,
+            board.queens,
+            board.kings,
+            int(board.turn),
+            board.ep_square if board.ep_square is not None else -1,
+            board.castling_rights,
+        )
+
+    def lost_pieces(
+        self,
+        board: chess.Board,
+        color: chess.Color,
+        last_move: chess.Move | None = None,
+        board_before: chess.Board | None = None,
+    ) -> list[dict[str, Any]]:
+        key = (self._board_key(board), color)
+        base = self._lost_cache.get(key)
+        if base is None:
+            base = get_lost_pieces(board, color)
+            self._lost_cache[key] = base
+        if last_move is None or board_before is None:
+            return base
+        return [
+            item
+            for item in base
+            if not _is_routine_recapture(
+                board, item["square_index"], last_move, board_before
+            )
+        ]
+
+    def is_doomed(
+        self,
+        board: chess.Board,
+        square: chess.Square,
+        color: chess.Color,
+    ) -> bool:
+        key = (self._board_key(board), square, color)
+        cached = self._doomed_cache.get(key)
+        if cached is not None:
+            return cached
+        result = is_piece_doomed(board, square, color)
+        self._doomed_cache[key] = result
+        return result
+
+
 def _en_passant_capture_on(
     board: chess.Board,
     square: chess.Square,
     attacking_color: chess.Color,
 ) -> chess.Move | None:
     """A legal en passant capture that removes the pawn on ``square``."""
+    ep_square = board.ep_square
+    if ep_square is None:
+        return None
+    ep_rank = 5 if attacking_color == chess.WHITE else 2
+    cap_rank = 4 if attacking_color == chess.WHITE else 3
+    if (
+        chess.square_rank(ep_square) != ep_rank
+        or chess.square(chess.square_file(ep_square), cap_rank) != square
+    ):
+        return None
+
     work = board
     if work.turn != attacking_color:
         work = board.copy(stack=False)
         work.turn = attacking_color
 
-    for move in work.legal_moves:
-        if not work.is_en_passant(move):
-            continue
-        captured_square = chess.square(
-            chess.square_file(move.to_square),
-            chess.square_rank(move.from_square),
-        )
-        if captured_square == square:
+    pawns = work.pawns & work.occupied_co[attacking_color]
+    for move in work.generate_legal_moves(
+        from_mask=pawns, to_mask=chess.BB_SQUARES[ep_square]
+    ):
+        if work.is_en_passant(move):
             return move
     return None
-
-
-def _attacked_by_lesser(board: chess.Board, square: chess.Square, color: chess.Color) -> bool:
-    """True when a legal attacker of strictly lesser value exists."""
-    piece = board.piece_at(square)
-    if piece is None or piece.color != color:
-        return False
-
-    value = piece_value(board, square)
-    for move in legal_captures_on_square(board, square, not color):
-        if piece_value(board, move.from_square) < value:
-            return True
-    return False

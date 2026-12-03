@@ -28,9 +28,13 @@ from src.backend.analysis.tactics.constants import (
     TROUBLE_SECONDS,
     TacticRole,
 )
-from src.backend.analysis.tactics.contexts import MoveCtx, build_contexts
+from src.backend.analysis.tactics.contexts import (
+    MoveCtx,
+    ParsedPosition,
+    build_contexts,
+)
 from src.backend.analysis.tactics.motifs import detect_candidates
-from src.backend.analysis.tactics.piece_safety import get_lost_pieces
+from src.backend.analysis.tactics.piece_safety import TacticsBoardCache
 from src.backend.analysis.tactics.recorders import (
     phase_accuracy,
     record_accuracy,
@@ -54,6 +58,9 @@ def analyze_game_tactics(
     user_color: str,
     result: str = "*",
     speed_category: str = "Blitz",
+    *,
+    _parsed_positions: list[ParsedPosition | None] | None = None,
+    _board_cache: TacticsBoardCache | None = None,
 ) -> dict[str, Any]:
     """
     Comprehensive tactical, phase and advantage analysis for one game.
@@ -66,7 +73,10 @@ def analyze_game_tactics(
     enemy_color = not target_color
 
     trouble_threshold = _trouble_threshold(speed_category)
-    contexts = build_contexts(moves_data, is_user_white)
+    contexts = build_contexts(
+        moves_data, is_user_white, parsed_positions=_parsed_positions
+    )
+    board_cache = _board_cache if _board_cache is not None else TacticsBoardCache()
     state = TacticsState()
 
     for index, ctx in enumerate(contexts):
@@ -87,14 +97,14 @@ def analyze_game_tactics(
         next_ctx = contexts[index + 1] if index + 1 < len(contexts) else None
         prev_ctx = contexts[index - 1] if index > 0 else None
 
-        _record_losses(ctx, next_ctx, state, target_color)
-        _record_executed_facts(ctx, next_ctx, state)
-        _record_allowed_facts(ctx, next_ctx, state)
-        record_missed_tactics(ctx, state)
+        _record_losses(ctx, next_ctx, state, target_color, board_cache)
+        _record_executed_facts(ctx, next_ctx, state, board_cache)
+        _record_allowed_facts(ctx, next_ctx, state, board_cache)
+        record_missed_tactics(ctx, state, board_cache=board_cache)
         record_opp_hanging(
             ctx,
             state,
-            get_lost_pieces(ctx.board_before, enemy_color),
+            board_cache.lost_pieces(ctx.board_before, enemy_color),
             prev_ctx,
         )
 
@@ -126,14 +136,20 @@ def _record_losses(
     next_ctx: MoveCtx | None,
     state: TacticsState,
     target_color: chess.Color,
+    board_cache: TacticsBoardCache,
 ) -> None:
-    record_losses(ctx, state, resolve_losses(ctx, next_ctx, target_color))
+    record_losses(
+        ctx,
+        state,
+        resolve_losses(ctx, next_ctx, target_color, board_cache=board_cache),
+    )
 
 
 def _record_executed_facts(
     ctx: MoveCtx,
     next_ctx: MoveCtx | None,
     state: TacticsState,
+    board_cache: TacticsBoardCache,
 ) -> None:
     board_after = ctx.board_after
     move_obj = ctx.move_obj
@@ -147,12 +163,14 @@ def _record_executed_facts(
             move_obj,
             ctx.board_before.turn,
             ctx.classification,
+            board_cache=board_cache,
         ),
         board_after,
         reply_move=next_ctx.move_obj if next_ctx is not None else None,
         engine_pv=list(next_ctx.engine_pv) if next_ctx is not None else None,
         classification=ctx.classification,
         board_before=ctx.board_before,
+        board_cache=board_cache,
     )
     record_facts(ctx, state, facts, TacticRole.EXECUTED)
 
@@ -161,6 +179,7 @@ def _record_allowed_facts(
     ctx: MoveCtx,
     next_ctx: MoveCtx | None,
     state: TacticsState,
+    board_cache: TacticsBoardCache,
 ) -> None:
     if (
         next_ctx is None
@@ -177,11 +196,13 @@ def _record_allowed_facts(
             next_ctx.move_obj,
             next_ctx.board_before.turn,
             next_ctx.classification,
+            board_cache=board_cache,
         ),
         next_ctx.board_after,
         engine_pv=list(next_ctx.engine_pv),
         classification=next_ctx.classification,
         board_before=next_ctx.board_before,
+        board_cache=board_cache,
     )
     record_facts(next_ctx, state, facts, TacticRole.ALLOWED)
 

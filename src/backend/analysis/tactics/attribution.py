@@ -33,6 +33,7 @@ from src.backend.analysis.tactics.constants import (
 )
 from src.backend.analysis.tactics.contexts import MoveCtx
 from src.backend.analysis.tactics.piece_safety import (
+    TacticsBoardCache,
     get_lost_pieces,
     is_piece_doomed,
     is_piece_lost,
@@ -83,6 +84,7 @@ def resolve_losses(
     user_ctx: MoveCtx,
     next_ctx: MoveCtx | None,
     target_color: chess.Color,
+    board_cache: TacticsBoardCache | None = None,
 ) -> list[LossRecord]:
     """Resolve immediate and punished losses for one user move."""
     if user_ctx.move_obj is None or user_ctx.board_after is None:
@@ -90,12 +92,13 @@ def resolve_losses(
     if is_sound_move(user_ctx):
         return []
 
+    lost_fn = board_cache.lost_pieces if board_cache is not None else get_lost_pieces
     hanging_before = {
-        item["square"] for item in get_lost_pieces(user_ctx.board_before, target_color)
+        item["square"] for item in lost_fn(user_ctx.board_before, target_color)
     }
     newly_hung = {
         item["square"]: item
-        for item in get_lost_pieces(
+        for item in lost_fn(
             user_ctx.board_after,
             target_color,
             last_move=user_ctx.move_obj,
@@ -105,7 +108,7 @@ def resolve_losses(
     }
 
     punished, punishing_san, punishing_uci, line = _resolve_punishment(
-        user_ctx, next_ctx, target_color, hanging_before
+        user_ctx, next_ctx, target_color, hanging_before, board_cache=board_cache
     )
 
     records: list[LossRecord] = []
@@ -146,6 +149,7 @@ def _resolve_punishment(
     next_ctx: MoveCtx | None,
     target_color: chess.Color,
     hanging_before: set[str],
+    board_cache: TacticsBoardCache | None = None,
 ) -> tuple[dict[str, _PunishedPiece], str | None, str | None, tuple[str, ...]]:
     """Pieces the opponent actually captured or left doomed after the reply."""
     punished: dict[str, _PunishedPiece] = {}
@@ -157,7 +161,9 @@ def _resolve_punishment(
     line = (punishing_san,) if punishing_san else ()
 
     _record_capture_punishment(user_ctx, next_ctx, target_color, punished)
-    _record_quiet_punishments(next_ctx, target_color, hanging_before, punished)
+    _record_quiet_punishments(
+        next_ctx, target_color, hanging_before, punished, board_cache=board_cache
+    )
 
     return punished, punishing_san, punishing_uci, line
 
@@ -192,17 +198,19 @@ def _record_quiet_punishments(
     target_color: chess.Color,
     hanging_before: set[str],
     punished: dict[str, _PunishedPiece],
+    board_cache: TacticsBoardCache | None = None,
 ) -> None:
     if next_ctx.board_after is None:
         return
 
+    doomed_fn = board_cache.is_doomed if board_cache is not None else is_piece_doomed
     for square, piece in next_ctx.board_after.piece_map().items():
         if piece.color != target_color or piece.piece_type == chess.KING:
             continue
         square_name = chess.square_name(square)
         if square_name in hanging_before or square_name in punished:
             continue
-        if not is_piece_doomed(next_ctx.board_after, square, target_color):
+        if not doomed_fn(next_ctx.board_after, square, target_color):
             continue
         punished[square_name] = _PunishedPiece(
             piece_name=PIECE_NAMES.get(piece.piece_type, "piece"),

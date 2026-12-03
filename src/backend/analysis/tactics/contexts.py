@@ -56,13 +56,51 @@ class MoveCtx:
     engine_pv: tuple[str, ...] = ()
 
 
+ParsedPosition = tuple[
+    chess.Board, chess.Move | None, chess.Board | None, str, str
+]
+
+
+def parse_positions(
+    moves_data: list[dict[str, Any]],
+) -> list[ParsedPosition | None]:
+    """Parse boards and moves once per ply so both sides reuse them."""
+    parsed: list[ParsedPosition | None] = []
+    for index, move_dict in enumerate(moves_data):
+        ply = move_dict.get("ply", index)
+        san = move_dict.get("san", "")
+        uci = move_dict.get("uci", "")
+        fen_before = move_dict.get("fen_before", "")
+        fen_after = move_dict.get("fen_after", "")
+        is_book = bool(move_dict.get("is_book_move", move_dict.get("is_book", False)))
+
+        try:
+            board_before = chess.Board(fen_before) if fen_before else chess.Board()
+        except Exception:  # noqa: BLE001 - malformed PGN must never crash analysis
+            parsed.append(None)
+            continue
+
+        move_obj, board_after = _parse_move(board_before, uci, san, fen_after)
+        if board_after is not None:
+            fen_after = board_after.fen()
+        phase = classify_game_phase(board_before, ply, is_book_move=is_book)
+        parsed.append((board_before, move_obj, board_after, fen_after, phase))
+    return parsed
+
+
 def build_contexts(
     moves_data: list[dict[str, Any]],
     is_user_white: bool,
+    parsed_positions: list[ParsedPosition | None] | None = None,
 ) -> list[MoveCtx | None]:
     """Parse every ply once into an immutable context."""
     return [
-        _build_context(move_dict, index, is_user_white)
+        _build_context(
+            move_dict,
+            index,
+            is_user_white,
+            parsed_positions[index] if parsed_positions is not None else None,
+        )
         for index, move_dict in enumerate(moves_data)
     ]
 
@@ -71,6 +109,7 @@ def _build_context(
     move_dict: dict[str, Any],
     index: int,
     is_user_white: bool,
+    parsed: ParsedPosition | None = None,
 ) -> MoveCtx | None:
     ply = move_dict.get("ply", index)
     move_number = move_dict.get("move_number", (ply + 1) // 2)
@@ -88,15 +127,20 @@ def _build_context(
         _win_probability(move_dict.get("win_chance_after")), is_user_white
     )
 
-    try:
-        board_before = chess.Board(fen_before) if fen_before else chess.Board()
-    except Exception:  # noqa: BLE001 - malformed PGN must never crash analysis
-        return None
+    if parsed is not None:
+        board_before, move_obj, board_after, fen_after, phase = parsed
+    else:
+        try:
+            board_before = chess.Board(fen_before) if fen_before else chess.Board()
+        except Exception:  # noqa: BLE001 - malformed PGN must never crash analysis
+            return None
+
+        move_obj, board_after = _parse_move(board_before, uci, san, fen_after)
+        if board_after is not None:
+            fen_after = board_after.fen()
+        phase = classify_game_phase(board_before, ply, is_book_move=is_book)
 
     is_white_turn = board_before.turn == chess.WHITE if fen_before else (ply % 2 == 0)
-    move_obj, board_after = _parse_move(board_before, uci, san, fen_after)
-    if board_after is not None:
-        fen_after = board_after.fen()
 
     eval_user_cp = to_user_cp(move_dict.get("eval_before_cp"), is_user_white)
     eval_after_user = to_user_cp(move_dict.get("eval_after_cp"), is_user_white)
@@ -135,7 +179,7 @@ def _build_context(
         board_before=board_before,
         board_after=board_after,
         move_obj=move_obj,
-        phase=classify_game_phase(board_before, ply, is_book_move=is_book),
+        phase=phase,
         time_spent=move_dict.get("time_spent"),
         time_left=move_dict.get("time_left"),
         opening_name=move_dict.get("opening_name", ""),
@@ -164,7 +208,7 @@ def _parse_move(
     except (ValueError, chess.IllegalMoveError):
         return None, None
 
-    if move_obj not in board_before.legal_moves:
+    if not board_before.is_legal(move_obj):
         return None, None
 
     if fen_after:
@@ -208,4 +252,4 @@ def _engine_pv(move_dict: dict[str, Any]) -> tuple[str, ...]:
     return tuple(move_dict.get("pv") or ())
 
 
-__all__ = ["MoveCtx", "build_contexts"]
+__all__ = ["MoveCtx", "ParsedPosition", "build_contexts", "parse_positions"]

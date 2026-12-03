@@ -5,7 +5,38 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.backend.analysis.tactics.constants import TACTICS_VERSION
+from src.backend.analysis.tactics.contexts import parse_positions
 from src.backend.analysis.tactics.game import analyze_game_tactics
+from src.backend.analysis.tactics.piece_safety import TacticsBoardCache
+
+_REQUIRED_TACTICS_KEYS = (
+    "phase_accuracies",
+    "hanging_metrics",
+    "hung_pieces_details",
+)
+
+
+def has_current_tactics(summary_dict: dict[str, Any] | None) -> bool:
+    """Return True when ``summary_dict`` holds current ``TACTICS_VERSION`` data for both sides."""
+    if not isinstance(summary_dict, dict):
+        return False
+    for side in ("white", "black"):
+        side_dict = summary_dict.get(side)
+        if not isinstance(side_dict, dict):
+            return False
+        tactics = side_dict.get("tactics")
+        if not isinstance(tactics, dict):
+            return False
+        try:
+            version = int(tactics.get("tactics_version", 0))
+        except (TypeError, ValueError):
+            return False
+        if version < TACTICS_VERSION:
+            return False
+        if any(key not in tactics for key in _REQUIRED_TACTICS_KEYS):
+            return False
+    return True
 
 
 def enrich_summary_with_tactics(
@@ -15,11 +46,23 @@ def enrich_summary_with_tactics(
     speed_category: str = "Blitz",
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Compute both sides' tactics and attach them to ``summary_dict``."""
+    parsed_positions = parse_positions(moves_data)
+    board_cache = TacticsBoardCache()
     tactics_white = analyze_game_tactics(
-        moves_data, "white", result, speed_category=speed_category
+        moves_data,
+        "white",
+        result,
+        speed_category=speed_category,
+        _parsed_positions=parsed_positions,
+        _board_cache=board_cache,
     )
     tactics_black = analyze_game_tactics(
-        moves_data, "black", result, speed_category=speed_category
+        moves_data,
+        "black",
+        result,
+        speed_category=speed_category,
+        _parsed_positions=parsed_positions,
+        _board_cache=board_cache,
     )
 
     if "white" not in summary_dict or not isinstance(summary_dict["white"], dict):

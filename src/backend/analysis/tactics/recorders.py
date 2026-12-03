@@ -38,7 +38,7 @@ from src.backend.analysis.tactics.constants import (
 )
 from src.backend.analysis.tactics.contexts import MoveCtx
 from src.backend.analysis.tactics.facts import TacticFact, fact_to_dict
-from src.backend.analysis.tactics.piece_safety import get_lost_pieces
+from src.backend.analysis.tactics.piece_safety import TacticsBoardCache, get_lost_pieces
 from src.backend.analysis.tactics.state import TacticsState
 
 
@@ -286,7 +286,11 @@ def is_previous_capture(ctx: MoveCtx, prev_ctx: MoveCtx | None) -> bool:
     )
 
 
-def record_missed_tactics(ctx: MoveCtx, state: TacticsState) -> None:
+def record_missed_tactics(
+    ctx: MoveCtx,
+    state: TacticsState,
+    board_cache: TacticsBoardCache | None = None,
+) -> None:
     """High-confidence missed tactics: hanging captures and mate in one."""
     if ctx.move_obj is None:
         return
@@ -301,7 +305,8 @@ def record_missed_tactics(ctx: MoveCtx, state: TacticsState) -> None:
     ):
         return
 
-    enemy_hanging = get_lost_pieces(ctx.board_before, not ctx.board_before.turn)
+    lost_fn = board_cache.lost_pieces if board_cache is not None else get_lost_pieces
+    enemy_hanging = lost_fn(ctx.board_before, not ctx.board_before.turn)
     captured_sq = (
         chess.square_name(captured_square(ctx.board_before, ctx.move_obj))
         if ctx.board_before.is_capture(ctx.move_obj)
@@ -342,13 +347,16 @@ def record_missed_tactics(ctx: MoveCtx, state: TacticsState) -> None:
 
 def find_mate_in_one(board: chess.Board) -> chess.Move | None:
     """Return a legal mate-in-one move, or None. Only probes checking moves."""
-    for move in board.legal_moves:
-        if not board.gives_check(move):
+    work = board.copy(stack=False)
+    for move in work.legal_moves:
+        if not work.gives_check(move):
             continue
-        work = board.copy(stack=False)
         work.push(move)
-        if work.is_checkmate():
-            return move
+        try:
+            if work.is_checkmate():
+                return move
+        finally:
+            work.pop()
     return None
 
 

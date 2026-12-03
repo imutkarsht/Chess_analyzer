@@ -26,16 +26,23 @@ def legal_captures_on_square(
 ) -> list[chess.Move]:
     """Legal captures on ``square`` by ``attacking_color``, cheapest attacker first.
 
-    ``board`` may have either side to move; a cheap copy is used when the turn
-    does not already match ``attacking_color``.
+    Uses ``board.attackers_mask()`` bitboard lookups to filter candidate attackers
+    before generating legal moves, avoiding full-board move generation per square.
     """
+    attackers = board.attackers_mask(attacking_color, square)
+    if not attackers:
+        return []
+
     work = board
     if work.turn != attacking_color:
         work = board.copy(stack=False)
         work.turn = attacking_color
 
     return sorted(
-        (move for move in work.legal_moves if move.to_square == square),
+        work.generate_legal_moves(
+            from_mask=attackers,
+            to_mask=chess.BB_SQUARES[square],
+        ),
         key=lambda move: piece_value(work, move.from_square),
     )
 
@@ -44,12 +51,17 @@ def _see(
     board: chess.Board,
     square: chess.Square,
     attacking_color: chess.Color,
+    initial_captures: list[chess.Move] | None = None,
 ) -> int:
     """Recursive swap-off on a board where ``attacking_color`` is to move."""
     if board.piece_at(square) is None:
         return 0
 
-    captures = legal_captures_on_square(board, square, attacking_color)
+    captures = (
+        initial_captures
+        if initial_captures is not None
+        else legal_captures_on_square(board, square, attacking_color)
+    )
     if not captures:
         return 0
 
@@ -81,6 +93,7 @@ def static_exchange_evaluation(
     board: chess.Board,
     square: chess.Square,
     attacking_color: chess.Color,
+    captures: list[chess.Move] | None = None,
 ) -> int:
     """
     Net material gain in centipawns for ``attacking_color`` if the exchange on
@@ -92,7 +105,7 @@ def static_exchange_evaluation(
     if work.turn != attacking_color:
         work = board.copy(stack=False)
         work.turn = attacking_color
-    return _see(work, square, attacking_color)
+    return _see(work, square, attacking_color, initial_captures=captures)
 
 
 def is_safely_placed(
@@ -105,7 +118,10 @@ def is_safely_placed(
     if piece is None or piece.color != color or piece.piece_type == chess.KING:
         return True
 
-    if not legal_captures_on_square(board_after, square, not color):
+    captures = legal_captures_on_square(board_after, square, not color)
+    if not captures:
         return True
 
-    return static_exchange_evaluation(board_after, square, not color) <= 0
+    return static_exchange_evaluation(
+        board_after, square, not color, captures=captures
+    ) <= 0
