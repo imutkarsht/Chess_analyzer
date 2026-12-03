@@ -78,6 +78,8 @@ class GameRecord:
         cls,
         game: dict[str, Any],
         user_color: str,
+        *,
+        summary: dict[str, Any] | None = None,
     ) -> GameRecord:
         """Parse raw game dictionary into a structured GameRecord."""
         res = (game.get("result") or "*").strip()
@@ -129,9 +131,16 @@ class GameRecord:
         blunders_count = 0
         tactics_data = None
 
-        if game.get("summary_json"):
+        if summary is None and game.get("summary_json"):
             try:
-                summary = json.loads(game["summary_json"])
+                loaded = json.loads(game["summary_json"])
+                if isinstance(loaded, dict):
+                    summary = loaded
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+                logger.debug("Failed parsing summary_json for game %s: %s", game.get("id"), exc)
+
+        if isinstance(summary, dict):
+            try:
                 s_data = summary.get(user_color, {})
                 acc = float(s_data.get("accuracy", 0.0))
                 if acc > 0:
@@ -140,8 +149,8 @@ class GameRecord:
                     quality_counts[qk] = s_data.get(qk, 0)
                 blunders_count = s_data.get("Blunder", 0)
                 tactics_data = s_data.get("tactics")
-            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-                logger.debug("Failed parsing summary_json for game %s: %s", game.get("id"), exc)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                logger.debug("Failed reading summary_json for game %s: %s", game.get("id"), exc)
 
         # Tactical analysis: recompute if missing or older format
         if game.get("moves_json") and (

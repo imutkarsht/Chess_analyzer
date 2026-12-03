@@ -111,21 +111,41 @@ def get_user_color(
     return resolve_user_side(game.get("white"), game.get("black"), usernames)
 
 
-def is_analyzed_game(game: dict[str, Any]) -> bool:
+def parse_summary_json(raw_summary: Any) -> dict[str, Any] | None:
+    """Decode ``summary_json`` into a dict once, returning None if absent/invalid."""
+    if not raw_summary:
+        return None
+    if isinstance(raw_summary, dict):
+        return raw_summary
+    try:
+        parsed = json.loads(raw_summary)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def is_analyzed_game(
+    game: dict[str, Any],
+    parsed_summary: dict[str, Any] | None = None,
+) -> bool:
     """Return False for rows explicitly stored as not started.
 
-    Missing/legacy summaries are treated as analyzed so older data keeps
-    contributing; rows created by the import workspace carry an explicit
-    ``analysis_status == "not_started"`` marker.
+    Uses the ``analysis_status`` SQLite column when present so filtering does not
+    decode ``summary_json`` before ``GameRecord.from_dict``. Missing/legacy
+    summaries keep contributing.
     """
-    raw_summary = game.get("summary_json")
-    if not raw_summary:
+    column_status = str(game.get("analysis_status") or "").strip().lower()
+    if column_status in ("not_started", "unanalyzed"):
+        return False
+    if column_status in ("completed", "paused"):
         return True
-    try:
-        summary = json.loads(raw_summary)
-    except (json.JSONDecodeError, TypeError, ValueError):
-        return True
-    if not isinstance(summary, dict):
+
+    summary = (
+        parsed_summary
+        if parsed_summary is not None
+        else parse_summary_json(game.get("summary_json"))
+    )
+    if summary is None:
         return True
 
     status = str(summary.get("analysis_status") or "").strip().lower()
@@ -222,6 +242,8 @@ def filter_games(
     source_filter: str = "All Sources",
     date_filter: str = "All Time",
     should_cancel: Callable[[], bool] | None = None,
+    *,
+    parsed_summaries: dict[int, dict[str, Any]] | None = None,
 ) -> list[tuple[dict[str, Any], str]]:
     """Filter raw games by user-specified criteria, returning tuples of (game, user_color)."""
     usernames_lower = {u.lower() for u in usernames}
@@ -231,7 +253,11 @@ def filter_games(
     for index, g in enumerate(games):
         if should_cancel is not None and index % 256 == 0 and should_cancel():
             return []
-        if not is_analyzed_game(g):
+        column_status = str(g.get("analysis_status") or "").strip().lower()
+        parsed_summary: dict[str, Any] | None = None
+        if column_status not in ("not_started", "unanalyzed", "completed", "paused"):
+            parsed_summary = parse_summary_json(g.get("summary_json"))
+        if not is_analyzed_game(g, parsed_summary=parsed_summary):
             continue
         user_color = get_user_color(g, usernames_lower)
         if user_color is None:
@@ -245,6 +271,8 @@ def filter_games(
             date_filter=date_filter,
             now=now,
         ):
+            if parsed_summaries is not None and parsed_summary is not None:
+                parsed_summaries[id(g)] = parsed_summary
             matched.append((g, user_color))
 
     return matched

@@ -74,7 +74,7 @@ def _ensure_tables_and_columns(cursor: sqlite3.Cursor) -> None:
         ("black_great_count", "INTEGER DEFAULT 0"),
         ("termination_mode", "TEXT"),
         ("ai_summary", "TEXT"),
-        ("move_count", "INTEGER"),
+        ("move_count", "INTEGER NOT NULL DEFAULT 0"),
         ("last_fen", "TEXT"),
         ("analysis_status", "TEXT"),
     ]
@@ -144,6 +144,7 @@ def _backfill_list_metadata(cursor: sqlite3.Cursor) -> None:
             updates,
         )
         logger.info("Migrating DB: backfilled list metadata for %d games", len(updates))
+    cursor.execute("UPDATE games SET move_count = 0 WHERE move_count IS NULL")
 
 
 def _fen_after_last_move(move: dict) -> str | None:
@@ -408,6 +409,21 @@ def _create_performance_indexes(cursor: sqlite3.Cursor) -> None:
         (
             "idx_games_move_count",
             "CREATE INDEX IF NOT EXISTS idx_games_move_count ON games(move_count)",
+        ),
+        (
+            "idx_games_move_count_order",
+            "CREATE INDEX IF NOT EXISTS idx_games_move_count_order "
+            "ON games(move_count DESC, timestamp DESC, id DESC)",
+        ),
+        (
+            "idx_games_move_count_asc",
+            "CREATE INDEX IF NOT EXISTS idx_games_move_count_asc "
+            "ON games(move_count ASC, timestamp DESC, id DESC)",
+        ),
+        (
+            "idx_games_status_move_count",
+            "CREATE INDEX IF NOT EXISTS idx_games_status_move_count "
+            "ON games(analysis_status, move_count DESC, timestamp DESC, id DESC)",
         ),
         (
             "idx_games_analysis_status",

@@ -28,6 +28,7 @@ def calculate_stats(
     that result and never publish it to the UI.
     """
     accumulator = StatsAccumulator()
+    parsed_summaries: dict[int, dict[str, Any]] = {}
     filtered_games = filter_games(
         games,
         usernames,
@@ -36,6 +37,7 @@ def calculate_stats(
         source_filter=source_filter,
         date_filter=date_filter,
         should_cancel=should_cancel,
+        parsed_summaries=parsed_summaries,
     )
     if should_cancel is not None and should_cancel():
         return None
@@ -43,7 +45,9 @@ def calculate_stats(
     for index, (game, user_color) in enumerate(filtered_games):
         if should_cancel is not None and index % 64 == 0 and should_cancel():
             return None
-        rec = GameRecord.from_dict(game, user_color)
+        rec = GameRecord.from_dict(
+            game, user_color, summary=parsed_summaries.get(id(game))
+        )
         accumulator.add(rec)
 
     return accumulator.finalize(

@@ -81,8 +81,8 @@ class TestFilterSql:
     @pytest.mark.parametrize(
         "sort_option, expected",
         [
-            ("most_moves", "COALESCE(move_count, 0) DESC"),
-            ("fewest_moves", "COALESCE(move_count, 0) ASC"),
+            ("most_moves", "move_count DESC"),
+            ("fewest_moves", "move_count ASC"),
             ("oldest", "timestamp ASC"),
             ("newest", "timestamp DESC"),
         ],
@@ -200,3 +200,43 @@ class TestPaging:
 
         assert [row["id"] for row in rows] == ["g1", "g3"]
         assert all("pgn" in row and "moves_json" in row for row in rows)
+
+    @pytest.mark.parametrize("sort_option", ["most_moves", "fewest_moves"])
+    def test_explain_query_plan_sort_by_move_count_uses_index(self, manager, sort_option):
+        from src.backend.storage.schema_constants import _LIGHT_GAME_COLS_SQL
+
+        manager.save_games_bulk([_row(i) for i in range(10)])
+        q = GameQuery(analysis_status="analyzed", sort=sort_option, limit=15)
+        where, params = build_filters(q)
+        sql = (
+            f"EXPLAIN QUERY PLAN SELECT {_LIGHT_GAME_COLS_SQL} FROM games{where} "
+            f"ORDER BY {build_order_by(q)} LIMIT 15 OFFSET 0"
+        )
+        with manager._get_connection() as conn:
+            plan = [str(r[-1]) for r in conn.execute(sql, params).fetchall()]
+
+        assert any("USING INDEX" in line for line in plan)
+        assert not any("SCAN games" in line and "INDEX" not in line for line in plan)
+        assert not any("USE TEMP B-TREE FOR ORDER BY" in line for line in plan)
+
+    def test_migration_backfills_null_move_count_to_zero(self, tmp_path):
+        import sqlite3
+
+        db_path = str(tmp_path / "legacy_v9.db")
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "CREATE TABLE games (id TEXT PRIMARY KEY, white TEXT, black TEXT, "
+                "result TEXT, date TEXT, event TEXT, pgn TEXT, summary_json TEXT, "
+                "timestamp REAL, move_count INTEGER, analysis_status TEXT)"
+            )
+            conn.execute(
+                "INSERT INTO games (id, white, black, result, move_count, analysis_status) "
+                "VALUES ('null_mc', 'A', 'B', '1-0', NULL, 'completed')"
+            )
+            conn.execute("PRAGMA user_version = 9")
+            conn.commit()
+
+        migrated = GameHistoryManager(db_path)
+        row = migrated.get_game("null_mc")
+        assert row is not None
+        assert row["move_count"] == 0

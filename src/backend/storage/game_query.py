@@ -39,8 +39,8 @@ _BATCHABLE_STATUS_SQL = ", ".join(
 SORTS: dict[str, str] = {
     "newest": "timestamp DESC, id DESC",
     "oldest": "timestamp ASC, id DESC",
-    "most_moves": "COALESCE(move_count, 0) DESC, timestamp DESC, id DESC",
-    "fewest_moves": "COALESCE(move_count, 0) ASC, timestamp DESC, id DESC",
+    "most_moves": "move_count DESC, timestamp DESC, id DESC",
+    "fewest_moves": "move_count ASC, timestamp DESC, id DESC",
 }
 DEFAULT_SORT = "newest"
 

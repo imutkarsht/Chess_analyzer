@@ -182,3 +182,60 @@ def test_filter_games_applies_combined_filters():
     matched = filter_games(games, ["Alice"], source_filter="Chess.com", format_filter="Blitz")
 
     assert [game for game, _ in matched] == [games[0]]
+
+
+def test_is_analyzed_game_column_and_single_summary_json_parse(monkeypatch):
+    """calculate_stats decodes summary_json at most once per game with or without analysis_status."""
+    import json
+
+    from src.backend.analysis.metrics import aggregator, filters, models
+
+    summary_payload = json.dumps(
+        {"analysis_status": "completed", "white": {"accuracy": 91.5, "Blunder": 0}}
+    )
+    games_with_col = [
+        {
+            "id": "with_col",
+            "white": "Alice",
+            "black": "Bob",
+            "result": "1-0",
+            "analysis_status": "completed",
+            "summary_json": summary_payload,
+        },
+        {
+            "id": "skip_col",
+            "white": "Alice",
+            "black": "Bob",
+            "result": "0-1",
+            "analysis_status": "not_started",
+            "summary_json": '{"analysis_status": "not_started"}',
+        },
+    ]
+    games_without_col = [
+        {
+            "id": "no_col",
+            "white": "Alice",
+            "black": "Bob",
+            "result": "1-0",
+            "summary_json": summary_payload,
+        }
+    ]
+
+    orig_loads = json.loads
+    decode_calls: list[str] = []
+
+    def _counting_loads(s, *args, **kwargs):
+        decode_calls.append(s)
+        return orig_loads(s, *args, **kwargs)
+
+    monkeypatch.setattr(filters.json, "loads", _counting_loads)
+    monkeypatch.setattr(models.json, "loads", _counting_loads)
+
+    stats_col = aggregator.calculate_stats(games_with_col, ["Alice"])
+    assert stats_col is not None and stats_col["total"] == 1
+    assert len(decode_calls) == 1
+
+    decode_calls.clear()
+    stats_no_col = aggregator.calculate_stats(games_without_col, ["Alice"])
+    assert stats_no_col is not None and stats_no_col["total"] == 1
+    assert len(decode_calls) == 1
