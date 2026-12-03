@@ -27,8 +27,13 @@ from src.backend.storage.schema_constants import (
     _LIGHT_GAME_COLS_SQL,
     INSERT_GAME_IGNORE_SQL,
     INSERT_GAME_SQL,
+    LIGHT_GAME_COLUMNS,
 )
 from src.utils.logger import logger
+
+_STATS_BASE_COLS_SQL: str = ", ".join(
+    col for col in LIGHT_GAME_COLUMNS if col != "summary_json"
+)
 
 _GENERIC_TERMINATIONS = {"", "normal", "unknown", "?"}
 _BOARD_TERMINAL_MODES = {
@@ -790,9 +795,49 @@ class GamesRepo:
 
         placeholders = ",".join(["?"] * len(usernames))
         lower_usernames = [u.lower() for u in usernames]
-        params: list[Any] = lower_usernames + lower_usernames
+        # Prune opponent-only tactics and unused fact/missed lists in SQLite
+        # when summary_json holds both sides, halving decoded JSON size.
+        params: list[Any] = lower_usernames * 6
         query = f"""
-            SELECT {_LIGHT_GAME_COLS_SQL} FROM games
+            SELECT {_STATS_BASE_COLS_SQL},
+                CASE
+                    WHEN summary_json IS NULL
+                      OR summary_json = ''
+                      OR NOT json_valid(summary_json)
+                      OR json_type(summary_json, '$.white') != 'object'
+                      OR json_type(summary_json, '$.black') != 'object'
+                        THEN summary_json
+                    WHEN LOWER(white) IN ({placeholders})
+                     AND NOT (LOWER(black) IN ({placeholders}))
+                        THEN json_object(
+                            'analysis_status', json_extract(summary_json, '$.analysis_status'),
+                            'analyzed_moves', json_extract(summary_json, '$.analyzed_moves'),
+                            'white', json_remove(
+                                json_extract(summary_json, '$.white'),
+                                '$.tactics.tactic_facts',
+                                '$.tactics.missed_tactics_details'
+                            )
+                        )
+                    WHEN LOWER(black) IN ({placeholders})
+                     AND NOT (LOWER(white) IN ({placeholders}))
+                        THEN json_object(
+                            'analysis_status', json_extract(summary_json, '$.analysis_status'),
+                            'analyzed_moves', json_extract(summary_json, '$.analyzed_moves'),
+                            'black', json_remove(
+                                json_extract(summary_json, '$.black'),
+                                '$.tactics.tactic_facts',
+                                '$.tactics.missed_tactics_details'
+                            )
+                        )
+                    ELSE json_remove(
+                        summary_json,
+                        '$.white.tactics.tactic_facts',
+                        '$.white.tactics.missed_tactics_details',
+                        '$.black.tactics.tactic_facts',
+                        '$.black.tactics.missed_tactics_details'
+                    )
+                END AS summary_json
+            FROM games
             WHERE (LOWER(white) IN ({placeholders})
                OR LOWER(black) IN ({placeholders}))
               AND COALESCE(analysis_status, '') NOT IN ('not_started', 'unanalyzed')

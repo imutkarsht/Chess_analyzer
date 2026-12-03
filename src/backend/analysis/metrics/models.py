@@ -127,7 +127,7 @@ class GameRecord:
 
         # Accuracy & Quality Counts
         game_acc = 0.0
-        quality_counts: dict[str, int] = {k: 0 for k in QUALITY_NAMES}
+        quality_counts: dict[str, int] = {}
         blunders_count = 0
         tactics_data = None
 
@@ -141,14 +141,14 @@ class GameRecord:
 
         if isinstance(summary, dict):
             try:
-                s_data = summary.get(user_color, {})
-                acc = float(s_data.get("accuracy", 0.0))
-                if acc > 0:
-                    game_acc = acc
-                for qk in QUALITY_NAMES:
-                    quality_counts[qk] = s_data.get(qk, 0)
-                blunders_count = s_data.get("Blunder", 0)
-                tactics_data = s_data.get("tactics")
+                s_data = summary.get(user_color)
+                if isinstance(s_data, dict):
+                    acc = float(s_data.get("accuracy", 0.0))
+                    if acc > 0:
+                        game_acc = acc
+                    quality_counts = {qk: s_data.get(qk, 0) for qk in QUALITY_NAMES}
+                    blunders_count = quality_counts.get("Blunder", 0)
+                    tactics_data = s_data.get("tactics")
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 logger.debug("Failed reading summary_json for game %s: %s", game.get("id"), exc)
 
@@ -173,17 +173,6 @@ class GameRecord:
             blunders_count = len(blunders_details)
             quality_counts["Blunder"] = blunders_count
 
-        game_meta = {
-            "game_id": game.get("id"),
-            "opponent": opp_name,
-            "opponent_elo": opp_rating_str,
-            "date": game.get("date", ""),
-            "result": res,
-            "user_color": user_color,
-            "speed_category": speed,
-            "opening": op_name or game.get("opening", ""),
-        }
-
         return cls(
             game_id=game.get("id"),
             raw_game=game,
@@ -202,5 +191,4 @@ class GameRecord:
             quality_counts=quality_counts,
             blunders_count=blunders_count,
             tactics_data=tactics_data,
-            game_meta=game_meta,
         )

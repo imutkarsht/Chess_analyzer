@@ -24,16 +24,12 @@ from src.backend.analysis.metrics.constants import (
 )
 from src.backend.analysis.metrics.models import GameRecord
 
+_DEFAULT_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
 
 def pct(num: float | int, denom: float | int) -> float:
     """Calculate percentage, safely returning 0.0 when denominator is zero."""
     return (num / denom * 100.0) if denom else 0.0
-
-
-def _append_capped(target_list: list, item: Any, max_len: int = MAX_DRILL_DOWN_ITEMS) -> None:
-    """Append item to target_list only if length is within maximum threshold."""
-    if len(target_list) < max_len:
-        target_list.append(item)
 
 
 @dataclass
@@ -311,19 +307,21 @@ class PhaseStats:
         }
     )
 
-    def record(
+    def merge(
         self,
-        phase: str,
-        acc_val: float | None,
-        move_cnt: int,
-        blunders: int,
+        p_acc: dict[str, float | None],
+        p_counts: dict[str, int],
+        p_blund: dict[str, int],
     ) -> None:
-        entry = self.data[phase]
-        if acc_val is not None:
-            weight = move_cnt if move_cnt > 0 else 1
-            entry["acc_sum"] += acc_val * weight
-            entry["total_moves"] += weight
-        entry["blunders"] += blunders
+        for phase in PHASES:
+            entry = self.data[phase]
+            acc_val = p_acc.get(phase)
+            if acc_val is not None:
+                move_cnt = p_counts.get(phase, 0)
+                weight = move_cnt if move_cnt > 0 else 1
+                entry["acc_sum"] += acc_val * weight
+                entry["total_moves"] += weight
+            entry["blunders"] += p_blund.get(phase, 0)
 
     def to_dict(self) -> dict[str, Any]:
         accuracies: dict[str, float] = {}
@@ -364,6 +362,8 @@ class StatsAccumulator:
         self.color_stats: dict[str, ColorStats] = {c: ColorStats() for c in COLORS}
         self.format_stats: dict[str, FormatStats] = {}
         self.detailed_openings: dict[str, OpeningStats] = {}
+        self._opening_splits: dict[str, tuple[str, str]] = {}
+        self._seen_variations: dict[str, set[str]] = {}
 
         self.clock = ClockStats()
         self.hanging = HangingStats()
@@ -389,6 +389,19 @@ class StatsAccumulator:
             "blunders": [],
             "clean_games": [],
             "openings": {},
+        }
+
+    @staticmethod
+    def _build_game_meta(rec: GameRecord) -> dict[str, Any]:
+        return {
+            "game_id": rec.game_id,
+            "opponent": rec.opp_name,
+            "opponent_elo": rec.opp_rating_str,
+            "date": rec.raw_game.get("date", ""),
+            "result": rec.result,
+            "user_color": rec.user_color,
+            "speed_category": rec.speed,
+            "opening": rec.opening or rec.raw_game.get("opening", ""),
         }
 
     def add(self, rec: GameRecord) -> None:
@@ -418,9 +431,10 @@ class StatsAccumulator:
             self.loss_term_counts[rec.term_type] += 1
 
         # 3. Formats
-        if rec.speed not in self.format_stats:
-            self.format_stats[rec.speed] = FormatStats()
-        f_entry = self.format_stats[rec.speed]
+        f_entry = self.format_stats.get(rec.speed)
+        if f_entry is None:
+            f_entry = FormatStats()
+            self.format_stats[rec.speed] = f_entry
         f_entry.games += 1
         if rec.is_win:
             f_entry.wins += 1
@@ -443,28 +457,35 @@ class StatsAccumulator:
             f_entry.acc_sum += rec.game_acc
             f_entry.acc_count += 1
 
+        meta: dict[str, Any] | None = rec.game_meta or None
+
         for qk, count in rec.quality_counts.items():
-            self.quality_counts[qk] += count
+            if count:
+                self.quality_counts[qk] += count
 
         c_stat.blunders += rec.blunders_count
         if rec.blunders_count == 0:
             self.clean_games += 1
-            clean_item = {
-                **rec.game_meta,
-                "is_game": True,
-                "ply": 1,
-                "move_number": 1,
-                "move_display": "0 Blunders",
-                "classification": "Clean Game",
-                "description": (
-                    f"Accuracy: {rec.game_acc:.1f}% • 0 blunders"
-                    if rec.game_acc > 0
-                    else "0 blunders"
-                ),
-                "fen_before": rec.raw_game.get("starting_fen")
-                or "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            }
-            _append_capped(self.drill_down["clean_games"], clean_item)
+            clean_bucket = self.drill_down["clean_games"]
+            if len(clean_bucket) < MAX_DRILL_DOWN_ITEMS:
+                if meta is None:
+                    meta = self._build_game_meta(rec)
+                clean_bucket.append(
+                    {
+                        **meta,
+                        "is_game": True,
+                        "ply": 1,
+                        "move_number": 1,
+                        "move_display": "0 Blunders",
+                        "classification": "Clean Game",
+                        "description": (
+                            f"Accuracy: {rec.game_acc:.1f}% • 0 blunders"
+                            if rec.game_acc > 0
+                            else "0 blunders"
+                        ),
+                        "fen_before": rec.raw_game.get("starting_fen") or _DEFAULT_START_FEN,
+                    }
+                )
 
         # 5. Best Win Rating
         if rec.is_win and rec.opp_elo > self.best_win_rating:
@@ -472,12 +493,21 @@ class StatsAccumulator:
 
         # 6. Openings
         if rec.opening:
-            main_name = rec.opening.split(":")[0].split(",")[0].strip()
-            var_name = rec.opening[len(main_name) :].lstrip(":,").strip()
+            split = self._opening_splits.get(rec.opening)
+            if split is None:
+                main_name = rec.opening.split(":")[0].split(",")[0].strip()
+                var_name = rec.opening[len(main_name) :].lstrip(":,").strip()
+                split = (main_name, var_name)
+                self._opening_splits[rec.opening] = split
+            else:
+                main_name, var_name = split
 
-            if main_name not in self.detailed_openings:
-                self.detailed_openings[main_name] = OpeningStats(name=main_name, eco=rec.eco)
-            d_op = self.detailed_openings[main_name]
+            d_op = self.detailed_openings.get(main_name)
+            if d_op is None:
+                d_op = OpeningStats(name=main_name, eco=rec.eco)
+                self.detailed_openings[main_name] = d_op
+                self._seen_variations[main_name] = set()
+                self.drill_down["openings"][main_name] = []
             d_op.total += 1
             if not d_op.eco and rec.eco:
                 d_op.eco = rec.eco
@@ -502,28 +532,36 @@ class StatsAccumulator:
                 d_op.total_acc += rec.game_acc
                 d_op.acc_count += 1
 
-            if var_name and var_name not in d_op.variations:
-                d_op.variations.append(var_name)
+            if var_name:
+                seen_vars = self._seen_variations[main_name]
+                if var_name not in seen_vars:
+                    seen_vars.add(var_name)
+                    d_op.variations.append(var_name)
 
-            if main_name not in self.drill_down["openings"]:
-                self.drill_down["openings"][main_name] = []
-
-            opening_item = {
-                **rec.game_meta,
-                "is_game": True,
-                "ply": 1,
-                "move_number": 1,
-                "move_display": rec.eco or "Opening",
-                "classification": (
-                    f"{rec.game_acc:.1f}% Acc" if rec.game_acc > 0 else (rec.eco or "Opening")
-                ),
-                "description": (
-                    f"{rec.opening} • {rec.game_acc:.1f}% Acc" if rec.game_acc > 0 else rec.opening
-                ),
-                "fen_before": rec.raw_game.get("starting_fen")
-                or "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            }
-            _append_capped(self.drill_down["openings"][main_name], opening_item)
+            op_bucket = self.drill_down["openings"][main_name]
+            if len(op_bucket) < MAX_DRILL_DOWN_ITEMS:
+                if meta is None:
+                    meta = self._build_game_meta(rec)
+                op_bucket.append(
+                    {
+                        **meta,
+                        "is_game": True,
+                        "ply": 1,
+                        "move_number": 1,
+                        "move_display": rec.eco or "Opening",
+                        "classification": (
+                            f"{rec.game_acc:.1f}% Acc"
+                            if rec.game_acc > 0
+                            else (rec.eco or "Opening")
+                        ),
+                        "description": (
+                            f"{rec.opening} • {rec.game_acc:.1f}% Acc"
+                            if rec.game_acc > 0
+                            else rec.opening
+                        ),
+                        "fen_before": rec.raw_game.get("starting_fen") or _DEFAULT_START_FEN,
+                    }
+                )
 
         # 7. Tactics Data
         tactics = rec.tactics_data
@@ -543,16 +581,11 @@ class StatsAccumulator:
         c_stat.pieces_hung += hung_count
 
         # Phase stats
-        p_acc = tactics.get("phase_accuracies", {})
-        p_blund = tactics.get("phase_blunders", {})
-        p_counts = tactics.get("phase_move_counts", {})
-        for phase in PHASES:
-            self.phase.record(
-                phase=phase,
-                acc_val=p_acc.get(phase),
-                move_cnt=p_counts.get(phase, 0),
-                blunders=p_blund.get(phase, 0),
-            )
+        self.phase.merge(
+            tactics.get("phase_accuracies", {}),
+            tactics.get("phase_move_counts", {}),
+            tactics.get("phase_blunders", {}),
+        )
 
         # Advantage stats
         adv = tactics.get("advantage_metrics", {})
@@ -560,67 +593,108 @@ class StatsAccumulator:
 
         # Tactical themes and executed/allowed/missed roles
         for motif, count in tactics.get("tactical_themes", {}).items():
-            if motif in self.tactical_themes:
+            if count and motif in self.tactical_themes:
                 self.tactical_themes[motif] += count
 
         for motif, counts in tactics.get("tactical_roles", {}).items():
-            if motif not in self.tactical_roles or not isinstance(counts, dict):
+            role_bucket = self.tactical_roles.get(motif)
+            if role_bucket is None or not isinstance(counts, dict):
                 continue
-            for role in ("executed", "allowed", "missed"):
-                self.tactical_roles[motif][role] += counts.get(role, 0)
+            role_bucket["executed"] += counts.get("executed", 0)
+            role_bucket["allowed"] += counts.get("allowed", 0)
+            role_bucket["missed"] += counts.get("missed", 0)
 
         # Brilliancies
-        for b in tactics.get("brilliancies", []):
-            _append_capped(
-                self.brilliancies,
-                {
-                    **rec.game_meta,
-                    "san": b.get("san"),
-                    "uci": b.get("uci"),
-                    "fen_before": b.get("fen_before"),
-                    "ply": b.get("ply"),
-                    "move_number": b.get("move_number"),
-                    "classification": b.get("classification"),
-                    "explanation": b.get("explanation"),
-                    "opening_name": b.get("opening_name") or rec.game_meta["opening"],
-                },
-            )
+        if len(self.brilliancies) < MAX_DRILL_DOWN_ITEMS:
+            for b in tactics.get("brilliancies", []):
+                if len(self.brilliancies) >= MAX_DRILL_DOWN_ITEMS:
+                    break
+                if meta is None:
+                    meta = self._build_game_meta(rec)
+                self.brilliancies.append(
+                    {
+                        **meta,
+                        "san": b.get("san"),
+                        "uci": b.get("uci"),
+                        "fen_before": b.get("fen_before"),
+                        "ply": b.get("ply"),
+                        "move_number": b.get("move_number"),
+                        "classification": b.get("classification"),
+                        "explanation": b.get("explanation"),
+                        "opening_name": b.get("opening_name") or meta["opening"],
+                    }
+                )
 
-        # Drill-Down items
+        # Drill-Down items (check bucket capacity before copying game_meta)
+        hung_drill = self.drill_down["hung_pieces"]
+        hung_all = hung_drill["all"]
         for h in tactics.get("hung_pieces_details", []):
-            item = {**rec.game_meta, **h}
-            _append_capped(self.drill_down["hung_pieces"]["all"], item)
             p_name = h.get("piece_name", "").lower()
-            if p_name in self.drill_down["hung_pieces"]:
-                _append_capped(self.drill_down["hung_pieces"][p_name], item)
+            piece_bucket = hung_drill.get(p_name)
+            need_all = len(hung_all) < MAX_DRILL_DOWN_ITEMS
+            need_piece = piece_bucket is not None and len(piece_bucket) < MAX_DRILL_DOWN_ITEMS
+            if not (need_all or need_piece):
+                continue
+            if meta is None:
+                meta = self._build_game_meta(rec)
+            item = {**meta, **h}
+            if need_all:
+                hung_all.append(item)
+            if need_piece:
+                piece_bucket.append(item)
 
+        opp_drill = self.drill_down["opp_captured"]
+        opp_all = opp_drill["all"]
         for c in tactics.get("opp_captured_details", []):
-            item = {**rec.game_meta, **c}
-            _append_capped(self.drill_down["opp_captured"]["all"], item)
             p_name = c.get("piece_name", "").lower()
-            if p_name in self.drill_down["opp_captured"]:
-                _append_capped(self.drill_down["opp_captured"][p_name], item)
+            piece_bucket = opp_drill.get(p_name)
+            need_all = len(opp_all) < MAX_DRILL_DOWN_ITEMS
+            need_piece = piece_bucket is not None and len(piece_bucket) < MAX_DRILL_DOWN_ITEMS
+            if not (need_all or need_piece):
+                continue
+            if meta is None:
+                meta = self._build_game_meta(rec)
+            item = {**meta, **c}
+            if need_all:
+                opp_all.append(item)
+            if need_piece:
+                piece_bucket.append(item)
 
+        motif_drill = self.drill_down["tactical_themes"]
         for tm in tactics.get("tactical_motifs_details", []):
-            item = {**rec.game_meta, **tm}
             motif = tm.get("motif", "").lower()
-            if motif in self.drill_down["tactical_themes"]:
-                _append_capped(self.drill_down["tactical_themes"][motif], item)
+            motif_bucket = motif_drill.get(motif)
+            if motif_bucket is not None and len(motif_bucket) < MAX_DRILL_DOWN_ITEMS:
+                if meta is None:
+                    meta = self._build_game_meta(rec)
+                motif_bucket.append({**meta, **tm})
 
-        for b_item in tactics.get("blunders_details", []):
-            _append_capped(self.drill_down["blunders"], {**rec.game_meta, **b_item})
+        blunder_bucket = self.drill_down["blunders"]
+        if len(blunder_bucket) < MAX_DRILL_DOWN_ITEMS:
+            for b_item in tactics.get("blunders_details", []):
+                if len(blunder_bucket) >= MAX_DRILL_DOWN_ITEMS:
+                    break
+                if meta is None:
+                    meta = self._build_game_meta(rec)
+                blunder_bucket.append({**meta, **b_item})
 
         # Advantage turning points
+        adv_drill = self.drill_down["advantage"]
         for adv_key, move_key, fallback_san, fallback_class in ADVANTAGE_DRILLS:
-            if adv.get(adv_key):
-                mv = tactics.get(move_key)
-                if mv:
-                    _append_capped(self.drill_down["advantage"][adv_key], {**rec.game_meta, **mv})
-                else:
-                    _append_capped(
-                        self.drill_down["advantage"][adv_key],
-                        {**rec.game_meta, "san": fallback_san, "classification": fallback_class},
-                    )
+            if not adv.get(adv_key):
+                continue
+            adv_bucket = adv_drill[adv_key]
+            if len(adv_bucket) >= MAX_DRILL_DOWN_ITEMS:
+                continue
+            if meta is None:
+                meta = self._build_game_meta(rec)
+            mv = tactics.get(move_key)
+            if mv:
+                adv_bucket.append({**meta, **mv})
+            else:
+                adv_bucket.append(
+                    {**meta, "san": fallback_san, "classification": fallback_class}
+                )
 
     def finalize(
         self,

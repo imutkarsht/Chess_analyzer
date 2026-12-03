@@ -868,3 +868,56 @@ def test_save_games_bulk_skips_recomputing_current_tactics(temp_db, monkeypatch)
     reloaded.summary["white"]["tactics"]["tactics_version"] = 0
     manager.save_games_bulk([reloaded], force_overwrite=True)
     assert calls == ["called"]
+
+
+def test_get_games_for_stats_prunes_unused_opponent_tactics(temp_db):
+    """Stats query drops opponent-only side tactics and tactic_facts while keeping tracked sides."""
+    import json
+
+    manager = GameHistoryManager(temp_db)
+    summary = {
+        "analysis_status": "completed",
+        "analyzed_moves": 2,
+        "white": {
+            "accuracy": 91.0,
+            "tactics": {
+                "tactics_version": 9,
+                "tactic_facts": [{"motif": "fork"}],
+                "missed_tactics_details": [{"motif": "pin"}],
+                "hanging_metrics": {"total_hung": 0},
+            },
+        },
+        "black": {
+            "accuracy": 72.0,
+            "tactics": {
+                "tactics_version": 9,
+                "tactic_facts": [{"motif": "skewer"}],
+                "missed_tactics_details": [],
+                "hanging_metrics": {"total_hung": 2},
+            },
+        },
+    }
+    manager.save_games_bulk(
+        [
+            {
+                "id": "prune_me",
+                "white": "Hero",
+                "black": "Rival",
+                "result": "1-0",
+                "analysis_status": "completed",
+                "summary_json": json.dumps(summary),
+            }
+        ]
+    )
+
+    white_only = manager.get_games_for_stats(["Hero"])
+    assert len(white_only) == 1
+    parsed_w = json.loads(white_only[0]["summary_json"])
+    assert "white" in parsed_w and "black" not in parsed_w
+    assert "tactic_facts" not in parsed_w["white"]["tactics"]
+    assert "missed_tactics_details" not in parsed_w["white"]["tactics"]
+
+    both_tracked = manager.get_games_for_stats(["Hero", "Rival"])
+    parsed_both = json.loads(both_tracked[0]["summary_json"])
+    assert "white" in parsed_both and "black" in parsed_both
+    assert "tactic_facts" not in parsed_both["black"]["tactics"]
