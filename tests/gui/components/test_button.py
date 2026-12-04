@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Central Button component: variants, sizes, loading and selection."""
 
 import pytest
