@@ -77,7 +77,7 @@ jobs:
 
       - name: Shared Control Guardrails
         run: |
-          pytest tests/gui/test_button.py tests/gui/test_input.py tests/gui/test_component_imports.py -q
+          pytest tests/gui/components/test_button.py tests/gui/components/test_input.py tests/architecture/test_component_imports.py -q
 
       - name: Changed-file Hygiene
         env:
