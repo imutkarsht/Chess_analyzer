@@ -190,7 +190,7 @@ thread, and message-box rules. Component tests stay focused on behaviour.
 
 ```bash
 pytest tests/                                      # full suite
-pytest tests/backend/test_analyzer.py              # one file
+pytest tests/backend/analysis/test_analyzer.py     # one file
 pytest tests/architecture -q                       # guardrails
 pytest tests/ --cov=src --cov-branch --cov-report=term-missing
 ruff check .

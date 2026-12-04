@@ -55,11 +55,11 @@ A small, complete change is to adjust a move-classification threshold.
 1. Open `src/backend/analysis/move_classifier.py`.
 2. Find the threshold for the category you want to change.
 3. Adjust it without changing the White-perspective score contract.
-4. Update the classifier tests in `tests/backend/test_move_classifier.py`.
+4. Update the classifier tests in `tests/backend/analysis/test_move_classifier.py`.
 5. Run the focused tests:
 
 ```bash
-pytest tests/backend/test_move_classifier.py
+pytest tests/backend/analysis/test_move_classifier.py
 ```
 
 6. Run lint and the full suite before finishing:

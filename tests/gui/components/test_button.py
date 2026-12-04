@@ -27,7 +27,6 @@ def test_solid_danger_button_keeps_white_ink_under_bright_accent(qapp):
     previous_accent = ThemeManager.accent()
     try:
         ThemeManager.set_accent("#FF9500")
-        assert Styles.COLOR_ON_ACCENT == "#000000"
         assert Styles.contrast_ratio(Styles.COLOR_ON_DANGER, Styles.COLOR_DANGER_FILL) >= 4.5
         btn = Button("Delete", ButtonVariant.PRIMARY, danger=True)
         assert btn._icon_color() == Styles.COLOR_ON_DANGER

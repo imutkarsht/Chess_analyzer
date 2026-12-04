@@ -16,7 +16,7 @@ pytest tests/                                    # all tests
 QT_QPA_PLATFORM=offscreen pytest tests/          # headless Linux
 pytest tests/architecture -q                     # architecture guardrails
 python scripts/check_changed_hygiene.py --base origin/master  # changed-line rules
-pytest tests/backend/test_analyzer.py            # one file
+pytest tests/backend/analysis/test_analyzer.py   # one file
 pytest tests/ --cov=src --cov-branch --cov-report=term-missing  # coverage
 pyinstaller build.spec                           # production build
 ```

@@ -43,7 +43,7 @@ def test_variation_scroll_viewport_uses_theme_template(qapp):
     assert graph.scroll.viewport().objectName() == "VariationViewport"
 
     template = (
-        Path(__file__).resolve().parents[2]
+        Path(__file__).resolve().parents[3]
         / "src"
         / "gui"
         / "theme"

@@ -112,38 +112,30 @@ class TestGroqService:
         service = GroqService()
         assert service.client is None
 
-    def test_valid_groq_profile_creates_client(self, fake_config, monkeypatch):
-        """A real-looking key produces an OpenAI client with the right args."""
-        fake_config(
-            _FakeProfile(
-                provider="groq",
-                api_key="gsk_real_key",
-                model="llama-3.3-70b-versatile",
-            )
-        )
+    @pytest.mark.parametrize(
+        ("provider", "api_key", "model", "expected_key", "expected_url"),
+        [
+            ("groq", "gsk_real_key", "llama-3.3-70b-versatile", "gsk_real_key", PROVIDERS["groq"]["base_url"]),
+            ("openai", "sk-proj-key123", "gpt-4o-mini", "sk-proj-key123", PROVIDERS["openai"]["base_url"]),
+            ("lmstudio", "", "", None, PROVIDERS["lmstudio"]["base_url"]),
+        ],
+    )
+    def test_provider_profile_creates_the_right_client(
+        self, fake_config, monkeypatch, provider, api_key, model, expected_key, expected_url
+    ):
+        fake_config(_FakeProfile(provider=provider, api_key=api_key, model=model))
         captured = {}
-
         monkeypatch.setattr(
             "src.backend.services.groq_service.OpenAI",
             make_openai_client(init_capture=captured),
         )
-        service = GroqService()
-        assert service.client is not None
-        assert captured["api_key"] == "gsk_real_key"
-        assert captured["base_url"] == PROVIDERS["groq"]["base_url"]
 
-    def test_lmstudio_does_not_require_a_key(self, fake_config, monkeypatch):
-        """LM Studio is local: the client must be built even without a key."""
-        fake_config(_FakeProfile(provider="lmstudio", api_key="", model=""))
-        captured = {}
-
-        monkeypatch.setattr(
-            "src.backend.services.groq_service.OpenAI",
-            make_openai_client(init_capture=captured),
-        )
         service = GroqService()
+
         assert service.client is not None
-        assert captured["base_url"] == PROVIDERS["lmstudio"]["base_url"]
+        assert captured["base_url"] == expected_url
+        if expected_key is not None:
+            assert captured["api_key"] == expected_key
 
     def test_unknown_provider_falls_back_to_custom(self, fake_config, monkeypatch):
         """An unknown provider name is preserved case-insensitively as 'custom'."""
@@ -166,53 +158,28 @@ class TestGroqService:
         # Trailing slash + /chat/completions must be stripped before use.
         assert captured["base_url"] == "http://example.com/v1"
 
-    def test_groq_env_fallback_used_when_profile_key_empty(self, fake_config, monkeypatch):
-        """If the profile has no Groq key, the GROQ_API_KEY env var is honoured."""
-        fake_config(_FakeProfile(provider="groq", api_key="", model="llama"))
-        monkeypatch.setenv("GROQ_API_KEY", "env-groq-key")
+    @pytest.mark.parametrize(
+        ("provider", "env_key", "model"),
+        [
+            ("groq", "GROQ_API_KEY", "llama"),
+            ("openai", "OPENAI_API_KEY", "gpt-4o"),
+        ],
+    )
+    def test_env_fallback_used_when_profile_key_empty(
+        self, fake_config, monkeypatch, provider, env_key, model
+    ):
+        fake_config(_FakeProfile(provider=provider, api_key="", model=model))
+        monkeypatch.setenv(env_key, "env-key")
         captured = {}
-
         monkeypatch.setattr(
             "src.backend.services.groq_service.OpenAI",
             make_openai_client(init_capture=captured),
         )
+
         service = GroqService()
+
         assert service.client is not None
-        assert captured["api_key"] == "env-groq-key"
-
-    def test_openai_profile_creates_client(self, fake_config, monkeypatch):
-        """A valid OpenAI profile produces an OpenAI client with the right preset url."""
-        fake_config(
-            _FakeProfile(
-                provider="openai",
-                api_key="sk-proj-key123",
-                model="gpt-4o-mini",
-            )
-        )
-        captured = {}
-
-        monkeypatch.setattr(
-            "src.backend.services.groq_service.OpenAI",
-            make_openai_client(init_capture=captured),
-        )
-        service = GroqService()
-        assert service.client is not None
-        assert captured["api_key"] == "sk-proj-key123"
-        assert captured["base_url"] == PROVIDERS["openai"]["base_url"]
-
-    def test_openai_env_fallback_used_when_profile_key_empty(self, fake_config, monkeypatch):
-        """If the profile has no OpenAI key, the OPENAI_API_KEY env var is honoured."""
-        fake_config(_FakeProfile(provider="openai", api_key="", model="gpt-4o"))
-        monkeypatch.setenv("OPENAI_API_KEY", "env-openai-key")
-        captured = {}
-
-        monkeypatch.setattr(
-            "src.backend.services.groq_service.OpenAI",
-            make_openai_client(init_capture=captured),
-        )
-        service = GroqService()
-        assert service.client is not None
-        assert captured["api_key"] == "env-openai-key"
+        assert captured["api_key"] == "env-key"
 
     def test_configure_replaces_client(self, fake_config, monkeypatch):
         """configure() must rebuild the client with the new settings."""
