@@ -89,8 +89,8 @@ fen = load_fen("after_e4")
 
 Rules:
 
-- No inline multi-line PGN or FEN literals outside `tests/data/` and
-  `tests/support/`.
+- Multi-line PGNs and any position reused by more than one test belong in
+  `tests/data/`. A one-off FEN that is the test's own subject may stay local.
 - No repeated `GameAnalysis` / `GameMetadata` / `MoveAnalysis` / `GameInfo`
   construction by hand.
 - Factories use real model classes and keyword overrides.

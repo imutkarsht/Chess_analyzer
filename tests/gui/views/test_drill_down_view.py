@@ -12,6 +12,7 @@ from src.gui.board import MiniBoardWidget
 from src.gui.metrics.drill_down_item import DrillDownItemWidget
 from src.gui.metrics.drill_down_view import DrillDownView
 from src.gui.views.metrics_view import MetricsWidget
+from tests.support.fakes import make_config
 
 
 def _create_sample_item(idx: int = 1) -> dict:
@@ -145,8 +146,7 @@ def test_drill_down_view_selection_forwarding(qapp, qtbot):
 
 def test_metrics_widget_drill_down_stacked_navigation(qapp, qtbot):
     """Test MetricsWidget switches cleanly between Dashboard and DrillDownView."""
-    mock_config = MagicMock()
-    mock_config.get.side_effect = lambda key, default="": "UserA" if "username" in key else default
+    mock_config = make_config(chesscom_username="UserA", lichess_username="")
 
     sample_item = _create_sample_item(1)
     mock_history = MagicMock()
