@@ -1,0 +1,164 @@
+{
+  "cases": [
+    {
+      "facts": [
+        {
+          "confidence": "probable",
+          "evidence": "attacks rook on a8, king on e8",
+          "line": [],
+          "mate_in": null,
+          "material_gain_cp": 0,
+          "motif": "fork",
+          "origin_square": "b5",
+          "ply": null,
+          "role": "executed",
+          "san": "Nc7+",
+          "side": "white",
+          "target_piece": "knight",
+          "target_square": "c7",
+          "targets": [
+            "a8",
+            "e8"
+          ],
+          "uci": "b5c7"
+        },
+        {
+          "confidence": "probable",
+          "evidence": "rook on a8 has no safe escape",
+          "line": [],
+          "mate_in": null,
+          "material_gain_cp": 0,
+          "motif": "trapped_piece",
+          "origin_square": null,
+          "ply": null,
+          "role": "executed",
+          "san": "Nc7+",
+          "side": "white",
+          "target_piece": "rook",
+          "target_square": "a8",
+          "targets": [
+            "a8"
+          ],
+          "uci": "b5c7"
+        }
+      ],
+      "motifs": [
+        "fork",
+        "trapped_piece"
+      ],
+      "name": "fork"
+    },
+    {
+      "facts": [
+        {
+          "confidence": "probable",
+          "evidence": "line b5-c6-e8",
+          "line": [
+            "b5",
+            "c6",
+            "e8"
+          ],
+          "mate_in": null,
+          "material_gain_cp": 0,
+          "motif": "pin",
+          "origin_square": "e2",
+          "ply": null,
+          "role": "executed",
+          "san": "Bb5",
+          "side": "white",
+          "target_piece": "king",
+          "target_square": "e8",
+          "targets": [
+            "c6",
+            "e8"
+          ],
+          "uci": "e2b5"
+        }
+      ],
+      "motifs": [
+        "pin"
+      ],
+      "name": "pin"
+    },
+    {
+      "facts": [
+        {
+          "confidence": "probable",
+          "evidence": "both pieces give check",
+          "line": [],
+          "mate_in": null,
+          "material_gain_cp": 0,
+          "motif": "double_check",
+          "origin_square": "e4",
+          "ply": null,
+          "role": "executed",
+          "san": "Nf6+",
+          "side": "white",
+          "target_piece": "knight",
+          "target_square": "f6",
+          "targets": [],
+          "uci": "e4f6"
+        },
+        {
+          "confidence": "probable",
+          "evidence": "e1 now attacks e8",
+          "line": [],
+          "mate_in": null,
+          "material_gain_cp": 0,
+          "motif": "discovered_attack",
+          "origin_square": "e4",
+          "ply": null,
+          "role": "executed",
+          "san": "Nf6+",
+          "side": "white",
+          "target_piece": "king",
+          "target_square": "e8",
+          "targets": [
+            "e8"
+          ],
+          "uci": "e4f6"
+        }
+      ],
+      "motifs": [
+        "double_check",
+        "discovered_attack"
+      ],
+      "name": "discovered_attack"
+    },
+    {
+      "facts": [],
+      "motifs": [],
+      "name": "quiet_center_pawn"
+    },
+    {
+      "facts": [],
+      "motifs": [],
+      "name": "vacuous_pin"
+    },
+    {
+      "facts": [
+        {
+          "confidence": "probable",
+          "evidence": "rook for bishop · 2 points invested",
+          "line": [],
+          "mate_in": null,
+          "material_gain_cp": -200,
+          "motif": "sacrifice",
+          "origin_square": "d6",
+          "ply": null,
+          "role": "executed",
+          "san": "Rxd7+",
+          "side": "white",
+          "target_piece": "rook",
+          "target_square": "d7",
+          "targets": [],
+          "uci": "d6d7"
+        }
+      ],
+      "motifs": [
+        "sacrifice"
+      ],
+      "name": "exchange_sacrifice"
+    }
+  ]
+}

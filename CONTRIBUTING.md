@@ -118,7 +118,7 @@ Run the fast guardrail suites before opening a pull request:
 ```bash
 ruff check .
 pytest tests/architecture -q
-pytest tests/gui/test_button.py tests/gui/test_input.py tests/gui/test_component_imports.py -q
+pytest tests/gui/components/test_button.py tests/gui/components/test_input.py tests/architecture/test_component_imports.py -q
 python scripts/check_changed_hygiene.py --base origin/master
 ```
 
@@ -142,6 +142,9 @@ Ubuntu only. Maintainers enable these checks in GitHub branch protection or
 repository rulesets after the workflow has run at least once.
 
 ## Test quality expectations
+
+See the [testing guide](docs/testing.md) for layout, factories, data, golden
+tests, and the review checklist.
 
 - Cover behaviour, calculations, state changes, and failure fallbacks, not line
   counts.

@@ -1,23 +1,14 @@
 """
 Shared pytest fixtures for Chess Analyzer tests.
+
+Only global safety nets belong here. Domain fixtures live in the package
+``conftest.py`` next to their tests.
 """
-import os
-import sys
 
 import pytest
-from PyQt6.QtWidgets import QApplication
 
-# Ensure src is in path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from tests.support.data import load_pgn
 
-# ============ QT Application Fixture ============
-@pytest.fixture(scope="session")
-def qapp():
-    """Provides a QApplication instance for GUI tests."""
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication(sys.argv)
-    yield app
 
 # ============ Engine Cache Fixture ============
 @pytest.fixture(autouse=True)
@@ -104,38 +95,9 @@ def mock_requests(mocker):
     return mocker.patch("requests.get")
 
 # ============ Sample Data Fixtures ============
-SAMPLE_PGN_CHESSCOM = """[Event "Live Chess"]
-[Site "Chess.com"]
-[Date "2023.10.01"]
-[Round "-"]
-[White "Player1"]
-[Black "Player2"]
-[Result "1-0"]
-[WhiteElo "1500"]
-[BlackElo "1400"]
-[TimeControl "600"]
-[ECO "C65"]
-[Termination "Normal"]
-
-1. e4 e5 2. Nf3 Nc6 3. Bb5 Nf6 4. O-O Be7 5. Re1 b5 6. Bb3 d6 7. c3 O-O 1-0"""
-
-SAMPLE_PGN_LICHESS = """[Event "Rated Blitz game"]
-[Site "https://lichess.org/abcd1234"]
-[Date "2023.10.01"]
-[White "LichessPlayer1"]
-[Black "LichessPlayer2"]
-[Result "0-1"]
-
-1. d4 d5 2. c4 e6 3. Nc3 Nf6 0-1"""
-
-SAMPLE_PGN_FILE = """[Event "Local Game"]
-[Site "?"]
-[Date "2023.10.01"]
-[White "LocalPlayer1"]
-[Black "LocalPlayer2"]
-[Result "1/2-1/2"]
-
-1. e4 e5 2. Nf3 Nf6 1/2-1/2"""
+SAMPLE_PGN_CHESSCOM = load_pgn("chesscom")
+SAMPLE_PGN_LICHESS = load_pgn("lichess")
+SAMPLE_PGN_FILE = load_pgn("local")
 
 @pytest.fixture
 def sample_pgn_chesscom():
@@ -155,42 +117,38 @@ def sample_pgn_file():
 @pytest.fixture
 def sample_game():
     """Creates a sample GameAnalysis object."""
-    import chess
+    from tests.support.factories import (
+        AFTER_E4_FEN,
+        make_game,
+        make_metadata,
+        make_move,
+    )
 
-    from src.backend.storage.models import GameAnalysis, GameMetadata, MoveAnalysis
-
-    metadata = GameMetadata(
+    metadata = make_metadata(
         white="TestWhite",
         black="TestBlack",
         result="1-0",
         date="2023.10.01",
         event="Test Event",
-        headers={},
         white_elo="1500",
         black_elo="1400",
-        source="chesscom"
+        source="chesscom",
     )
-
     moves = [
-        MoveAnalysis(1, 1, "e4", "e2e4", chess.STARTING_FEN),
-        MoveAnalysis(1, 2, "e5", "e7e5", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"),
+        make_move(move_number=1, ply=1, san="e4", uci="e2e4", classification=""),
+        make_move(
+            move_number=1,
+            ply=2,
+            san="e5",
+            uci="e7e5",
+            fen_before=AFTER_E4_FEN,
+            classification="",
+        ),
     ]
 
-    return GameAnalysis(
+    return make_game(
         game_id="test_game_id",
         metadata=metadata,
         moves=moves,
-        pgn_content=SAMPLE_PGN_CHESSCOM
+        pgn_content=SAMPLE_PGN_CHESSCOM,
     )
-
-@pytest.fixture
-def temp_db(tmp_path):
-    """Creates a temporary database path."""
-    db_path = tmp_path / "test_history.db"
-    return str(db_path)
-
-@pytest.fixture
-def temp_config(tmp_path):
-    """Creates a temporary config file path."""
-    config_path = tmp_path / "config.json"
-    return str(config_path)

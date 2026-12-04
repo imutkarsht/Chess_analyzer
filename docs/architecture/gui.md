@@ -105,7 +105,7 @@ Documented exceptions are board swatches, theme cards, star rating, variation
 graph nodes, the move-cell variation badge, pixmap labels, the toast hairline
 progress bar, and the domain-specific move table.
 
-Guardrails: `tests/gui/test_button.py` and `tests/gui/test_input.py`.
+Guardrails: `tests/architecture/test_widget_ownership.py` and the shared control tests under `tests/gui/components/`.
 
 ### Icons
 

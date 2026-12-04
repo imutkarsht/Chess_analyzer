@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "hanging_pawn_e5",
+      "pieces": [
+        {
+          "attacked_by_lesser": false,
+          "attacker_count": 1,
+          "defender_count": 0,
+          "enemy_see_gain": 100,
+          "is_undefended": true,
+          "piece_name": "pawn",
+          "piece_type": 1,
+          "punishing_san": "Nxe5",
+          "punishing_uci": "f3e5",
+          "square": "e5",
+          "square_index": 36
+        }
+      ]
+    },
+    {
+      "name": "queen_attacked_by_lesser",
+      "pieces": [
+        {
+          "attacked_by_lesser": true,
+          "attacker_count": 1,
+          "defender_count": 2,
+          "enemy_see_gain": 800,
+          "is_undefended": false,
+          "piece_name": "queen",
+          "piece_type": 5,
+          "punishing_san": "cxd4",
+          "punishing_uci": "c3d4",
+          "square": "d4",
+          "square_index": 27
+        }
+      ]
+    },
+    {
+      "name": "defended_equal_exchange",
+      "pieces": []
+    },
+    {
+      "name": "king_in_check",
+      "pieces": []
+    }
+  ]
+}
