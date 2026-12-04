@@ -1,0 +1,8 @@
+[Event "Rated Blitz game"]
+[Site "https://lichess.org/abcd1234"]
+[Date "2023.10.01"]
+[White "LichessPlayer1"]
+[Black "LichessPlayer2"]
+[Result "0-1"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 0-1

@@ -18,6 +18,7 @@ config.json
 /tools
 # Local PGNs (user's games) and editor history
 *.pgn
+!tests/data/pgn/*.pgn
 .history/
 .DS_Store
 installers/tests/
