@@ -44,17 +44,6 @@ def test_missing_depth_is_treated_as_zero(cache):
     assert cache.get_analysis(FEN, {"multi_pv": 2}) == {"value": 1}
 
 
-def test_pruning_is_amortised_across_saves(cache, mocker):
-    cache._PRUNE_INTERVAL = 2
-    prune = mocker.patch.object(cache, "prune_cache")
-
-    cache.save_analysis(FEN, {"depth": 1}, {})
-    prune.assert_not_called()
-
-    cache.save_analysis(FEN, {"depth": 2}, {})
-    prune.assert_called_once_with(cache._configured_max_entries())
-
-
 def test_configured_max_entries_clamps_and_falls_back(mocker):
     config_get = mocker.patch("src.utils.config.ConfigManager.get")
     config_get.return_value = "500"

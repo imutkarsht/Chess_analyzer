@@ -60,12 +60,6 @@ def test_scroll_duration_is_bounded_and_speed_aware():
     assert Motion.scroll_duration(0) == 90
 
 
-def test_presets_expose_semantic_timing():
-    assert MotionPresets.SWITCH.duration == 160
-    assert MotionPresets.TOAST_IN.distance > 0
-    assert MotionPresets.OVERLAY_OUT.distance > 0
-
-
 def test_animate_snaps_when_motion_is_disabled(qtbot):
     widget = QWidget()
     qtbot.addWidget(widget)

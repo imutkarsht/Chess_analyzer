@@ -15,6 +15,7 @@ from src.constants import (
     EXPLANATION_TEMPERATURE,
     PROVIDERS,
 )
+from tests.support.fakes import make_openai_client
 
 # ---------------------------------------------------------------------------
 # Test helpers
@@ -122,11 +123,10 @@ class TestGroqService:
         )
         captured = {}
 
-        class _FakeOpenAI:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", _FakeOpenAI)
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(init_capture=captured),
+        )
         service = GroqService()
         assert service.client is not None
         assert captured["api_key"] == "gsk_real_key"
@@ -137,11 +137,10 @@ class TestGroqService:
         fake_config(_FakeProfile(provider="lmstudio", api_key="", model=""))
         captured = {}
 
-        class _FakeOpenAI:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", _FakeOpenAI)
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(init_capture=captured),
+        )
         service = GroqService()
         assert service.client is not None
         assert captured["base_url"] == PROVIDERS["lmstudio"]["base_url"]
@@ -158,11 +157,10 @@ class TestGroqService:
         )
         captured = {}
 
-        class _FakeOpenAI:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", _FakeOpenAI)
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(init_capture=captured),
+        )
         service = GroqService()
         assert service._provider == "custom"
         # Trailing slash + /chat/completions must be stripped before use.
@@ -174,11 +172,10 @@ class TestGroqService:
         monkeypatch.setenv("GROQ_API_KEY", "env-groq-key")
         captured = {}
 
-        class _FakeOpenAI:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", _FakeOpenAI)
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(init_capture=captured),
+        )
         service = GroqService()
         assert service.client is not None
         assert captured["api_key"] == "env-groq-key"
@@ -194,11 +191,10 @@ class TestGroqService:
         )
         captured = {}
 
-        class _FakeOpenAI:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", _FakeOpenAI)
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(init_capture=captured),
+        )
         service = GroqService()
         assert service.client is not None
         assert captured["api_key"] == "sk-proj-key123"
@@ -210,11 +206,10 @@ class TestGroqService:
         monkeypatch.setenv("OPENAI_API_KEY", "env-openai-key")
         captured = {}
 
-        class _FakeOpenAI:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", _FakeOpenAI)
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(init_capture=captured),
+        )
         service = GroqService()
         assert service.client is not None
         assert captured["api_key"] == "env-openai-key"
@@ -254,25 +249,13 @@ class TestGroqService:
         fake_config(_FakeProfile(provider="groq", api_key="k", model="m"))
         sent = {}
 
-        class _FakeChoice:
-            def __init__(self, content):
-                self.message = MagicMock(content=content)
-
-        class _FakeCompletion:
-            def __init__(self):
-                self.choices = [_FakeChoice("Game Comment: ok\n\nSummary:\nshort summary")]
-
-        class _FakeChatCompletions:
-            def create(self, **kwargs):
-                sent.update(kwargs)
-                return _FakeCompletion()
-
-        class _FakeClient:
-            def __init__(self):
-                self.chat = MagicMock()
-                self.chat.completions = _FakeChatCompletions()
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", lambda **kw: _FakeClient())
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(
+                reply="Game Comment: ok\n\nSummary:\nshort summary",
+                request_capture=sent,
+            ),
+        )
         service = GroqService()
         huge_pgn = "1. " + ("e4 " * 20_000)
         service.generate_summary(huge_pgn, "analysis")
@@ -285,25 +268,13 @@ class TestGroqService:
         fake_config(_FakeProfile(provider="groq", api_key="k", model="m"))
         sent = {}
 
-        class _FakeChoice:
-            def __init__(self, content):
-                self.message = MagicMock(content=content)
-
-        class _FakeCompletion:
-            def __init__(self):
-                self.choices = [_FakeChoice("Game Comment: Sharp\n\nSummary:\nfun game")]
-
-        class _FakeChatCompletions:
-            def create(self, **kwargs):
-                sent.update(kwargs)
-                return _FakeCompletion()
-
-        class _FakeClient:
-            def __init__(self):
-                self.chat = MagicMock()
-                self.chat.completions = _FakeChatCompletions()
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", lambda **kw: _FakeClient())
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(
+                reply="Game Comment: Sharp\n\nSummary:\nfun game",
+                request_capture=sent,
+            ),
+        )
         service = GroqService()
         out = service.generate_summary("1. e4 e5", "analysis")
         assert "Sharp" in out
@@ -316,23 +287,13 @@ class TestGroqService:
         fake_config(_FakeProfile(provider="groq", api_key="k", model="m"))
         sent = {}
 
-        class _FakeChoice:
-            message = MagicMock(content="Game Comment: Sharp\n\nSummary:\nreport")
-
-        class _FakeCompletion:
-            choices = [_FakeChoice()]
-
-        class _FakeChatCompletions:
-            def create(self, **kwargs):
-                sent.update(kwargs)
-                return _FakeCompletion()
-
-        class _FakeClient:
-            def __init__(self):
-                self.chat = MagicMock()
-                self.chat.completions = _FakeChatCompletions()
-
-        monkeypatch.setattr("src.backend.services.groq_service.OpenAI", lambda **kw: _FakeClient())
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(
+                reply="Game Comment: Sharp\n\nSummary:\nreport",
+                request_capture=sent,
+            ),
+        )
         service = GroqService()
         service.generate_summary(
             "1. e4 e5", "GAME FACTS: accuracy 78.4%", "Avg think time — White: 5.0s"

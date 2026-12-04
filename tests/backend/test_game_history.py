@@ -2,8 +2,14 @@ import pytest
 
 from src.backend.storage.cache_time import parse_cached_at
 from src.backend.storage.game_history import GameHistoryManager
-from src.backend.storage.models import GameAnalysis, GameMetadata
-from tests.support.factories import make_game
+from src.backend.storage.models import GameAnalysis
+from tests.support.factories import (
+    AFTER_E4_FEN,
+    STARTING_FEN,
+    make_game,
+    make_metadata,
+    make_move,
+)
 
 
 @pytest.fixture
@@ -15,11 +21,14 @@ def temp_db(tmp_path):
 def test_save_and_get_game(temp_db):
     """Test saving and retrieving a game."""
     manager = GameHistoryManager(temp_db)
-
-    metadata = GameMetadata(
-        white="Player1", black="Player2", result="1-0", date="2023.10.01", event="Test", headers={}
+    game = make_game(
+        game_id="test_id",
+        metadata=make_metadata(
+            white="Player1", black="Player2", result="1-0", date="2023.10.01", event="Test"
+        ),
+        moves=[],
+        pgn_content="pgn",
     )
-    game = GameAnalysis(game_id="test_id", metadata=metadata, moves=[], pgn_content="pgn")
 
     manager.save_game(game, "pgn")
 
@@ -34,11 +43,14 @@ def test_save_and_get_game(temp_db):
 def test_delete_game(temp_db):
     """Test deleting a game."""
     manager = GameHistoryManager(temp_db)
-    # ... setup game ...
-    metadata = GameMetadata(
-        white="Player1", black="Player2", result="1-0", date="2023.10.01", event="Test", headers={}
+    game = make_game(
+        game_id="test_id",
+        metadata=make_metadata(
+            white="Player1", black="Player2", result="1-0", date="2023.10.01", event="Test"
+        ),
+        moves=[],
+        pgn_content="pgn",
     )
-    game = GameAnalysis(game_id="test_id", metadata=metadata, moves=[], pgn_content="pgn")
     manager.save_game(game, "pgn")
 
     manager.delete_game("test_id")
@@ -47,39 +59,26 @@ def test_delete_game(temp_db):
 
 def test_get_game_analysis(temp_db):
     """Test retrieving a game as a fully-hydrated GameAnalysis object."""
-    from src.backend.storage.models import MoveAnalysis
-
     manager = GameHistoryManager(temp_db)
-    metadata = GameMetadata(
-        white="Carlsen",
-        black="Nakamura",
-        result="1-0",
-        date="2024.01.01",
-        event="World Blitz",
-        headers={},
-    )
-    moves = [
-        MoveAnalysis(
-            move_number=1,
-            ply=1,
-            san="e4",
-            uci="e2e4",
-            fen_before="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            classification="Best",
-        ),
-        MoveAnalysis(
-            move_number=1,
-            ply=2,
-            san="e5",
-            uci="e7e5",
-            fen_before="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-            classification="Good",
-        ),
-    ]
-    game = GameAnalysis(
+    game = make_game(
         game_id="game_full_123",
-        metadata=metadata,
-        moves=moves,
+        metadata=make_metadata(
+            white="Carlsen",
+            black="Nakamura",
+            result="1-0",
+            date="2024.01.01",
+            event="World Blitz",
+        ),
+        moves=[
+            make_move(ply=1, san="e4", uci="e2e4", fen_before=STARTING_FEN),
+            make_move(
+                ply=2,
+                san="e5",
+                uci="e7e5",
+                fen_before=AFTER_E4_FEN,
+                classification="Good",
+            ),
+        ],
         pgn_content="1. e4 e5 1-0",
     )
     manager.save_game(game, "1. e4 e5 1-0")
@@ -102,36 +101,27 @@ def test_get_games_for_users_and_stats(temp_db):
 
     # Insert 3 games for Player1
     for i in range(3):
-        meta = GameMetadata(
-            white="Player1",
-            black=f"Opponent{i}",
-            result="1-0",
-            date=f"2024.01.0{i + 1}",
-            event="Tournament",
-            headers={},
-        )
-        game = GameAnalysis(
+        game = make_game(
             game_id=f"game_{i}",
-            metadata=meta,
+            metadata=make_metadata(
+                white="Player1",
+                black=f"Opponent{i}",
+                result="1-0",
+                date=f"2024.01.0{i + 1}",
+                event="Tournament",
+            ),
             moves=[],
-            summary={
-                "analysis_status": "completed",
-                "white": {"accuracy": 80.0},
-            },
+            summary={"analysis_status": "completed", "white": {"accuracy": 80.0}},
             pgn_content="1. e4 1-0",
         )
         manager.save_game(game, "1. e4 1-0")
 
-    unanalyzed = GameAnalysis(
+    unanalyzed = make_game(
         game_id="game_unanalyzed",
-        metadata=GameMetadata(
-            white="Player1",
-            black="Imported",
-            result="*",
-            date="2024.01.09",
-            event="Import",
-            headers={},
+        metadata=make_metadata(
+            white="Player1", black="Imported", result="*", date="2024.01.09", event="Import"
         ),
+        moves=[],
         summary={"analysis_status": "not_started"},
         pgn_content="1. e4 *",
     )
@@ -226,11 +216,13 @@ def test_get_all_games_limit_and_all_ids(temp_db):
     """Test get_all_games limit clause and get_all_game_ids set generation."""
     manager = GameHistoryManager(temp_db)
     for i in range(5):
-        metadata = GameMetadata(
-            white=f"P_{i}", black="Opp", result="1-0", date="2024.01.01", event="Test", headers={}
-        )
-        game = GameAnalysis(
-            game_id=f"game_{i}", metadata=metadata, moves=[], pgn_content=f"pgn_{i}"
+        game = make_game(
+            game_id=f"game_{i}",
+            metadata=make_metadata(
+                white=f"P_{i}", black="Opp", result="1-0", date="2024.01.01", event="Test"
+            ),
+            moves=[],
+            pgn_content=f"pgn_{i}",
         )
         manager.save_game(game, f"pgn_{i}")
 
@@ -264,10 +256,14 @@ def test_deterministic_md5_game_id_fallback(temp_db):
     pgn_content = "1. e4 e5 2. Nf3 Nc6 1-0"
     expected_id = hashlib.md5(pgn_content.encode("utf-8")).hexdigest()
 
-    metadata = GameMetadata(
-        white="PlayerW", black="PlayerB", result="1-0", date="2024.01.01", event="Test", headers={}
+    game = make_game(
+        game_id="",
+        metadata=make_metadata(
+            white="PlayerW", black="PlayerB", result="1-0", date="2024.01.01", event="Test"
+        ),
+        moves=[],
+        pgn_content=pgn_content,
     )
-    game = GameAnalysis(game_id="", metadata=metadata, moves=[], pgn_content=pgn_content)
     manager.save_game(game, pgn_content)
 
     assert manager.game_exists(expected_id)
@@ -400,11 +396,13 @@ def test_save_games_bulk_dict_and_analyses(temp_db):
     assert g1["termination_mode"] == "resignation"
 
     # 2. Bulk save GameAnalysis objects
-    meta3 = GameMetadata(
-        white="Ding", black="Gukesh", result="1/2-1/2", date="2024.11.01", event="WCC", headers={}
-    )
-    game3 = GameAnalysis(
-        game_id="bulk_analysis_3", metadata=meta3, moves=[], pgn_content="1. c4 e5 1/2-1/2"
+    game3 = make_game(
+        game_id="bulk_analysis_3",
+        metadata=make_metadata(
+            white="Ding", black="Gukesh", result="1/2-1/2", date="2024.11.01", event="WCC"
+        ),
+        moves=[],
+        pgn_content="1. c4 e5 1/2-1/2",
     )
 
     saved_count_2 = manager.save_games_bulk([game3])
@@ -612,9 +610,10 @@ def test_ai_summary_is_stored_on_the_game_and_survives_resaving(temp_db):
     """The generated report is a game attribute: reloading the game (or
     re-saving a resumed analysis) must not lose it."""
     manager = GameHistoryManager(temp_db)
-    game = GameAnalysis(
+    game = make_game(
         game_id="summary_game",
-        metadata=GameMetadata(white="Alice", black="Bob", result="1-0"),
+        metadata=make_metadata(white="Alice", black="Bob", result="1-0"),
+        moves=[],
         pgn_content="1. e4 e5",
     )
     manager.save_game(game, game.pgn_content)
@@ -655,15 +654,19 @@ def test_prepare_game_dict_params_preserves_zero_hung_pieces(temp_db):
 
 def test_game_analysis_status_and_progress_properties():
     """Verify GameAnalysis status transitions, move counts, and unanalyzed index."""
-    from src.backend.storage.models import MoveAnalysis
-
-    # 1. Not started
-    m1 = MoveAnalysis(move_number=1, ply=1, san="e4", uci="e2e4", fen_before="fen1")
-    m2 = MoveAnalysis(move_number=1, ply=2, san="e5", uci="e7e5", fen_before="fen2")
-    m3 = MoveAnalysis(move_number=2, ply=3, san="Nf3", uci="g1f3", fen_before="fen3")
-    game = GameAnalysis(
+    m1 = make_move(ply=1, fen_before="fen1", classification="")
+    m2 = make_move(ply=2, san="e5", uci="e7e5", fen_before="fen2", classification="")
+    m3 = make_move(
+        move_number=2,
+        ply=3,
+        san="Nf3",
+        uci="g1f3",
+        fen_before="fen3",
+        classification="",
+    )
+    game = make_game(
         game_id="g1",
-        metadata=GameMetadata(white="W", black="B", result="*"),
+        metadata=make_metadata(white="W", black="B", result="*"),
         moves=[m1, m2, m3],
     )
     assert game.status == "not_started"
@@ -696,23 +699,12 @@ def test_save_game_preserves_analyzed_progress_when_unanalyzed_loaded(temp_db):
     """Verify save_game preserves existing analyzed/paused games when unanalyzed copy is saved."""
     import json
 
-    from src.backend.storage.models import MoveAnalysis
-
     manager = GameHistoryManager(temp_db)
-    m1 = MoveAnalysis(
-        move_number=1,
-        ply=1,
-        san="e4",
-        uci="e2e4",
-        fen_before="fen1",
-        eval_before_cp=20,
-        eval_after_cp=25,
-        classification="Best",
-    )
-    m2 = MoveAnalysis(move_number=1, ply=2, san="e5", uci="e7e5", fen_before="fen2")
-    game = GameAnalysis(
+    m1 = make_move(ply=1, fen_before="fen1")
+    m2 = make_move(ply=2, san="e5", uci="e7e5", fen_before="fen2", classification="")
+    game = make_game(
         game_id="game_preserve",
-        metadata=GameMetadata(white="W", black="B", result="*"),
+        metadata=make_metadata(white="W", black="B", result="*"),
         moves=[m1, m2],
         summary={"analysis_status": "paused", "analyzed_moves": 1, "total_moves": 2},
     )
@@ -725,12 +717,13 @@ def test_save_game_preserves_analyzed_progress_when_unanalyzed_loaded(temp_db):
     assert saved_summary["analyzed_moves"] == 1
 
     # 2. Simulate loading raw unanalyzed PGN for the same game
-    raw_m1 = MoveAnalysis(move_number=1, ply=1, san="e4", uci="e2e4", fen_before="fen1")
-    raw_m2 = MoveAnalysis(move_number=1, ply=2, san="e5", uci="e7e5", fen_before="fen2")
-    unanalyzed_game = GameAnalysis(
+    unanalyzed_game = make_game(
         game_id="game_preserve",
-        metadata=GameMetadata(white="W", black="B", result="*"),
-        moves=[raw_m1, raw_m2],
+        metadata=make_metadata(white="W", black="B", result="*"),
+        moves=[
+            make_move(ply=1, fen_before="fen1", classification=""),
+            make_move(ply=2, san="e5", uci="e7e5", fen_before="fen2", classification=""),
+        ],
     )
     assert unanalyzed_game.status == "not_started"
 
@@ -755,14 +748,13 @@ def test_clear_all_data_wipes_games_and_every_cache_table(temp_db):
     from src.backend.storage.schema_constants import DATA_TABLES
 
     manager = GameHistoryManager(temp_db)
-    manager.save_game(
-        GameAnalysis(
-            game_id="keep_me",
-            metadata=GameMetadata(white="A", black="B", result="1-0"),
-            pgn_content="1. e4 e5 1-0",
-        ),
-        "1. e4 e5 1-0",
+    game = make_game(
+        game_id="keep_me",
+        metadata=make_metadata(white="A", black="B", result="1-0"),
+        moves=[],
+        pgn_content="1. e4 e5 1-0",
     )
+    manager.save_game(game, "1. e4 e5 1-0")
     manager.save_explorer_cache("fen_a", '{"moves": []}')
     manager.save_cached_profile("chesscom", "Hikaru", {"username": "Hikaru"})
 
@@ -820,35 +812,22 @@ def test_explorer_cache_ttl_is_configurable_and_can_never_expire(temp_db):
 def test_save_games_bulk_skips_recomputing_current_tactics(temp_db, monkeypatch):
     """Re-saving a game whose summary already has current TACTICS_VERSION avoids recomputing tactics."""
     from src.backend.storage import games_repo
-    from src.backend.storage.models import MoveAnalysis
 
     manager = GameHistoryManager(temp_db)
-    moves = [
-        MoveAnalysis(
-            move_number=1,
-            ply=1,
-            san="e4",
-            uci="e2e4",
-            fen_before="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            eval_before_cp=20,
-            eval_after_cp=25,
-            classification="Best",
-        ),
-        MoveAnalysis(
-            move_number=1,
-            ply=2,
-            san="e5",
-            uci="e7e5",
-            fen_before="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-            eval_before_cp=25,
-            eval_after_cp=20,
-            classification="Best",
-        ),
-    ]
-    game = GameAnalysis(
+    game = make_game(
         game_id="cached_tactics",
-        metadata=GameMetadata(white="Alice", black="Bob", result="1-0"),
-        moves=moves,
+        metadata=make_metadata(white="Alice", black="Bob", result="1-0"),
+        moves=[
+            make_move(ply=1, fen_before=STARTING_FEN),
+            make_move(
+                ply=2,
+                san="e5",
+                uci="e7e5",
+                fen_before=AFTER_E4_FEN,
+                eval_before_cp=25,
+                eval_after_cp=20,
+            ),
+        ],
         summary={"white": {"accuracy": 92.0}, "black": {"accuracy": 90.0}},
         pgn_content="1. e4 e5 1-0",
     )

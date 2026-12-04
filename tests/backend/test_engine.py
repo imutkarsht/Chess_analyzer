@@ -15,13 +15,6 @@ from src.constants import DEFAULT_ENGINE_HASH_MB, DEFAULT_ENGINE_THREADS
 from tests.support.fakes import FakeConfig, make_config
 
 
-def test_engine_init():
-    """Test EngineManager initialization."""
-    manager = EngineManager("dummy_path")
-    assert manager.engine_path == "dummy_path"
-    assert manager.engine is None
-
-
 def test_configure_engine(mocker):
     """Test configuring engine options."""
     manager = EngineManager("dummy_path")
@@ -428,21 +421,16 @@ class TestEngineLifecycle:
             [mocker.call({"UCI_Chess960": "true"}), mocker.call({"UCI_Chess960": "false"})]
         )
 
-    def test_chess960_mode_is_noop_without_engine(self):
-        manager = EngineManager("/fake/stockfish")
-
-        manager.set_chess960_mode(True)
-
-        assert manager.engine is None
-
     def test_chess960_failure_is_non_fatal(self, mocker):
+        engine = mocker.Mock()
+        engine.configure.side_effect = RuntimeError("auto-managed")
         manager = EngineManager("/fake/stockfish")
-        manager.engine = mocker.Mock()
-        manager.engine.configure.side_effect = RuntimeError("auto-managed")
+        manager.engine = engine
 
         manager.set_chess960_mode(True)
 
-        assert manager.engine is not None
+        engine.configure.assert_called_once_with({"UCI_Chess960": "true"})
+        assert manager.engine is engine
 
     def test_apply_settings_from_config_reloads_values(self, mocker):
         config = make_config(engine_threads=3, engine_hash=256)

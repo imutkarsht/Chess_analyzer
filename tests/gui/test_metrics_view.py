@@ -13,15 +13,14 @@ from src.gui.views.metrics.card_registry import (
 )
 from src.gui.views.metrics_view import MetricsWidget
 from src.workers.metrics import StatsWorker
+from tests.support.fakes import make_config
 
 
 def test_metrics_view_setup_required(qapp, qtbot):
     """Test setup required view is shown when no usernames are configured."""
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
-    mock_config.chesscom_username = ""
-    mock_config.lichess_username = ""
-    mock_config.get.return_value = ""
+    mock_config = make_config(
+        metrics_card_order=[], chesscom_username="", lichess_username=""
+    )
 
     mock_history = MagicMock()
     mock_history.get_games_for_stats.return_value = []
@@ -34,11 +33,9 @@ def test_metrics_view_setup_required(qapp, qtbot):
 
 def test_metrics_view_filter_toolbar(qapp, qtbot):
     """Test filter toolbar controls and reset functionality."""
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
-    mock_config.chesscom_username = "UserA"
-    mock_config.lichess_username = ""
-    mock_config.get.side_effect = lambda key, default="": "UserA" if "username" in key else default
+    mock_config = make_config(
+        metrics_card_order=[], chesscom_username="UserA", lichess_username=""
+    )
 
     mock_history = MagicMock()
     mock_history.get_games_for_stats.return_value = [
@@ -74,11 +71,9 @@ def test_metrics_view_shows_skeleton_while_loading(qapp, qtbot, monkeypatch):
     # Prevent the worker from finishing so the skeleton stays visible.
     monkeypatch.setattr(StatsWorker, "start", lambda self: None)
 
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
-    mock_config.chesscom_username = "PlayerA"
-    mock_config.lichess_username = ""
-    mock_config.get.return_value = "PlayerA"
+    mock_config = make_config(
+        metrics_card_order=[], chesscom_username="PlayerA", lichess_username=""
+    )
 
     mock_history = MagicMock()
     mock_history.get_games_for_stats.return_value = [{"id": "g1"}]
@@ -89,7 +84,6 @@ def test_metrics_view_shows_skeleton_while_loading(qapp, qtbot, monkeypatch):
 
     widget.on_filter_changed()
     skeleton = widget.findChild(PulsingSkeleton)
-    assert skeleton is not None
     assert skeleton.is_animating()
 
     # Theme changes must refresh the skeleton's palette-derived colours.
@@ -115,7 +109,6 @@ def test_accuracy_trend_card_widget(qapp, qtbot, monkeypatch):
 
     card.set_stats(stats)
     assert card.current_window == "20"
-    assert card.content_widget is not None
 
     # Switch to 10G
     card.btn_10.click()
@@ -138,7 +131,6 @@ def test_openings_list_card_widget(qapp, qtbot):
 
     # 1. Empty stats
     card.set_stats({})
-    assert card.content_widget is not None
 
     # 2. Rich detailed openings stats
     stats = {
@@ -176,7 +168,6 @@ def test_openings_list_card_widget(qapp, qtbot):
         }
     }
     card.set_stats(stats)
-    assert card.content_widget is not None
     # Switch sorting to Win Rate
     card.btn_sort_winrate.click()
     assert card.current_sort == "winrate"
@@ -212,7 +203,6 @@ def test_openings_list_card_widget(qapp, qtbot):
         }
     }
     card.set_stats(many_openings)
-    assert hasattr(card, "lbl_page_info")
     assert card.lbl_page_info.text() == "Page 1 of 2"
     assert card.btn_next_page.isEnabled()
     assert not card.btn_prev_page.isEnabled()
@@ -293,7 +283,6 @@ def test_time_management_card_widget(qapp, qtbot):
     }
 
     card.set_stats(stats)
-    assert card.stack is not None
     assert card.current_mode == "formats"
     assert card.stack.currentWidget() == card.formats_page
 
@@ -334,7 +323,6 @@ def test_time_management_card_widget(qapp, qtbot):
         }
     }
     card.set_stats(stats_no_clock)
-    assert card.stack is not None
 
     card.btn_pace.click()
     assert card.current_mode == "pace"
@@ -354,7 +342,6 @@ def test_brilliancy_hall_card_widget(qapp, qtbot):
     # 1. Empty state
     card.set_stats({})
     assert card.action_badge.text() == "0 Brilliancies"
-    assert card.content_widget is not None
 
     # 2. Mixed classifications: strictly 'Brilliant' should be included
     stats = {
@@ -400,7 +387,6 @@ def test_brilliancy_hall_card_widget(qapp, qtbot):
     }
     card.set_stats(stats)
     assert card.action_badge.text() == "2 Brilliancies"
-    assert card.content_widget is not None
 
     # 3. Test click-to-load signal emission
     rows = card.findChildren(QFrame, "brilliancy_row")
@@ -439,7 +425,6 @@ def test_brilliancy_hall_card_widget(qapp, qtbot):
         ]
     }
     card.set_stats(many_brilliants)
-    assert hasattr(card, "lbl_page")
     assert card.lbl_page.text() == "Page 1 of 2"
     assert card.btn_next.isEnabled()
     assert not card.btn_prev.isEnabled()
@@ -460,11 +445,9 @@ def test_brilliancy_hall_card_widget(qapp, qtbot):
 
 def test_metrics_widget_brilliancy_selection_signal(qapp, qtbot):
     """Test clicking a brilliancy row in MetricsWidget emits game_selected with GameAnalysis and move_index."""
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
-    mock_config.chesscom_username = "TestUser"
-    mock_config.lichess_username = ""
-    mock_config.get.return_value = "TestUser"
+    mock_config = make_config(
+        metrics_card_order=[], chesscom_username="TestUser", lichess_username=""
+    )
 
     mock_game = MagicMock()
     mock_history = MagicMock()
@@ -491,7 +474,6 @@ def test_metrics_widget_brilliancy_selection_signal(qapp, qtbot):
     }
 
     widget.show_dashboard(stats)
-    assert hasattr(widget, "brilliancy_card")
 
     rows = widget.brilliancy_card.findChildren(QFrame, "brilliancy_row")
     assert len(rows) == 1
@@ -513,7 +495,6 @@ def test_advantage_conversion_card_widget(qapp, qtbot):
     # 1. Empty stats
     card.set_stats({})
     assert card.action_badge.text() == "Conversion Analytics"
-    assert card.content_widget is not None
 
     # 2. Populated advantage metrics
     stats = {
@@ -602,7 +583,6 @@ def test_ai_coach_card_widget(qapp, qtbot, monkeypatch):
     # 4. Pulsing skeleton loader test
     card._show_loading_skeleton()
     skeleton = card.findChild(PulsingSkeleton)
-    assert skeleton is not None
     assert skeleton.is_animating() is True
     card._stop_skeleton_anim()
     assert card._skeleton is None
@@ -610,11 +590,9 @@ def test_ai_coach_card_widget(qapp, qtbot, monkeypatch):
 
 def test_metrics_widget_includes_advantage_and_ai_coach(qapp, qtbot):
     """Test MetricsWidget creates and renders AdvantageConversionCard and AICoachCard."""
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
-    mock_config.chesscom_username = "PlayerA"
-    mock_config.lichess_username = ""
-    mock_config.get.return_value = "PlayerA"
+    mock_config = make_config(
+        metrics_card_order=[], chesscom_username="PlayerA", lichess_username=""
+    )
 
     mock_history = MagicMock()
     mock_history.get_games_for_stats.return_value = [{"id": "g1"}]
@@ -641,10 +619,6 @@ def test_metrics_widget_includes_advantage_and_ai_coach(qapp, qtbot):
     }
 
     widget.show_dashboard(stats)
-    assert hasattr(widget, "advantage_card")
-    assert hasattr(widget, "ai_coach_card")
-    assert widget.advantage_card is not None
-    assert widget.ai_coach_card is not None
 
     # Test persistence of insights across dashboard rebuilds
     test_insight = "### Strengths & Superpowers\n- **Vision**: Great eye."
@@ -658,21 +632,12 @@ def test_metrics_widget_includes_advantage_and_ai_coach(qapp, qtbot):
 
 def test_dashboard_applies_saved_chart_order(qapp, qtbot):
     """Saved order drives the sortable cards; summary cards stay pinned."""
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
     saved_order = ["ai_coach", "removed_card", "accuracy_trend"]
-    mock_config.metrics_card_order = saved_order
-    mock_config.chesscom_username = "PlayerA"
-    mock_config.lichess_username = ""
-
-    def _get(key, default=None):
-        if key == "metrics_card_order":
-            return saved_order
-        if "username" in key:
-            return "PlayerA"
-        return default
-
-    mock_config.get.side_effect = _get
+    mock_config = make_config(
+        metrics_card_order=saved_order,
+        chesscom_username="PlayerA",
+        lichess_username="",
+    )
     mock_history = MagicMock()
     mock_history.get_games_for_stats.return_value = [{"id": "g1"}]
 
@@ -696,7 +661,7 @@ def test_dashboard_applies_saved_chart_order(qapp, qtbot):
     assert widget.charts_layout.itemAt(1).widget() is widget.accuracy_card
 
     ai_card = widget.ai_coach_card
-    saved_order[:] = ["openings", "ai_coach"]
+    mock_config.set("metrics_card_order", ["openings", "ai_coach"])
     widget.reload_dashboard()
 
     assert widget.charts_layout.count() == len(DEFAULT_CARD_ORDER)
@@ -706,11 +671,9 @@ def test_dashboard_applies_saved_chart_order(qapp, qtbot):
 
 def test_metrics_widget_smart_invalidation_and_filter_cache(qapp, qtbot):
     """Test that MetricsWidget dirty flag avoids redundant recalculations and caches filter states."""
-    mock_config = MagicMock()
-    mock_config.metrics_card_order = []
-    mock_config.chesscom_username = "PlayerA"
-    mock_config.lichess_username = ""
-    mock_config.get.return_value = "PlayerA"
+    mock_config = make_config(
+        metrics_card_order=[], chesscom_username="PlayerA", lichess_username=""
+    )
 
     mock_history = MagicMock()
     mock_history.get_games_for_stats.return_value = [

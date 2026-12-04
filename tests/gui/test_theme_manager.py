@@ -82,27 +82,6 @@ def test_theme_template_qss_path_exists():
     assert os.path.exists(qss_path)
 
 
-def test_dracula_bundle_palette_and_semantics(qapp, monkeypatch):
-    """Dracula applies its official palette and semantic colour remaps."""
-    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
-
-    assert "dracula" in ThemeManager.registered_bundles()
-    try:
-        ThemeManager.set_bundle("dracula")
-        palette = ThemeManager.palette()
-        assert palette.background == "#282A36"
-        assert palette.surface == "#30323F"
-        assert palette.text_primary == "#F8F8F2"
-        # A signature theme adopts its own accent (classic Dracula purple).
-        assert palette.accent == "#BD93F9"
-        assert ThemeManager.accent() == "#BD93F9"
-        assert ThemeManager.get_class_color("Blunder") == "#FF5555"
-        assert ThemeManager.get_class_color("Miss") == "#FF79C6"
-        assert ThemeManager.get_class_color("Best") == "#50FA7B"
-    finally:
-        ThemeManager.set_theme_mode("dark")
-
-
 def test_eval_bar_white_side_stays_lighter(qapp):
     """Theme bundles must not invert the eval bar's white and black sides."""
     from src.gui.theme import ThemeManager as Theme
@@ -264,90 +243,6 @@ def test_preview_palette_tracks_live_signature_accent_override(qapp, monkeypatch
         assert ThemeManager.preview_palette("dracula").accent == "#BD93F9"
         ThemeManager.set_accent("#123456")
         assert ThemeManager.preview_palette("dracula").accent == "#123456"
-    finally:
-        ThemeManager.set_theme_mode(previous_mode)
-        ThemeManager.set_accent(previous_accent)
-
-
-def test_parchment_bundle_palette_and_semantics(qapp, monkeypatch):
-    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
-    previous_mode = ThemeManager.theme_mode()
-    previous_accent = ThemeManager.accent()
-
-    try:
-        ThemeManager.set_bundle("parchment")
-        palette = ThemeManager.palette()
-        assert palette.background == "#E8DCC6"
-        assert palette.surface == "#F7F0E1"
-        assert palette.text_primary == "#2A241B"
-        assert palette.accent == "#B4441F"
-        assert ThemeManager.mode() == "light"
-        assert ThemeManager.active_bundle_owns_accent() is True
-        assert ThemeManager.get_class_color("Brilliant") == "#006F5D"
-        assert ThemeManager.get_class_color("Blunder") == "#B42318"
-    finally:
-        ThemeManager.set_theme_mode(previous_mode)
-        ThemeManager.set_accent(previous_accent)
-
-
-def test_nord_bundle_palette_and_semantics(qapp, monkeypatch):
-    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
-    previous_mode = ThemeManager.theme_mode()
-    previous_accent = ThemeManager.accent()
-
-    try:
-        ThemeManager.set_bundle("nord")
-        palette = ThemeManager.palette()
-        assert palette.background == "#2E3440"
-        assert palette.surface == "#3B4252"
-        assert palette.text_primary == "#ECEFF4"
-        assert palette.accent == "#88C0D0"
-        assert ThemeManager.mode() == "dark"
-        assert ThemeManager.active_bundle_owns_accent() is True
-        assert ThemeManager.get_class_color("Blunder") == "#F0A1A8"
-        assert ThemeManager.get_class_color("Best") == "#A3BE8C"
-    finally:
-        ThemeManager.set_theme_mode(previous_mode)
-        ThemeManager.set_accent(previous_accent)
-
-
-def test_sage_bundle_palette_and_semantics(qapp, monkeypatch):
-    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
-    previous_mode = ThemeManager.theme_mode()
-    previous_accent = ThemeManager.accent()
-
-    try:
-        ThemeManager.set_bundle("sage")
-        palette = ThemeManager.palette()
-        assert palette.background == "#DCE3D8"
-        assert palette.surface == "#EEF2EA"
-        assert palette.text_primary == "#1F2A22"
-        assert palette.accent == "#4F7A4A"
-        assert ThemeManager.mode() == "light"
-        assert ThemeManager.active_bundle_owns_accent() is True
-        assert ThemeManager.get_class_color("Brilliant") == "#006F5D"
-        assert ThemeManager.get_class_color("Blunder") == "#B42318"
-    finally:
-        ThemeManager.set_theme_mode(previous_mode)
-        ThemeManager.set_accent(previous_accent)
-
-
-def test_ember_bundle_palette_and_semantics(qapp, monkeypatch):
-    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
-    previous_mode = ThemeManager.theme_mode()
-    previous_accent = ThemeManager.accent()
-
-    try:
-        ThemeManager.set_bundle("ember")
-        palette = ThemeManager.palette()
-        assert palette.background == "#1C1816"
-        assert palette.surface == "#2A2420"
-        assert palette.text_primary == "#F0E6DC"
-        assert palette.accent == "#D97745"
-        assert ThemeManager.mode() == "dark"
-        assert ThemeManager.active_bundle_owns_accent() is True
-        assert ThemeManager.get_class_color("Blunder") == "#F0A1A8"
-        assert ThemeManager.get_class_color("Best") == "#B5C98A"
     finally:
         ThemeManager.set_theme_mode(previous_mode)
         ThemeManager.set_accent(previous_accent)

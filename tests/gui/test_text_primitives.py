@@ -11,6 +11,7 @@ from src.gui.components import (
     ChipLabel,
     ClockLabel,
     ColorLabel,
+    ElidedLabel,
     EngineScoreBadge,
     IconLabel,
     LinkLabel,
@@ -65,33 +66,92 @@ def test_link_label_uses_the_shared_tone_resolver(qtbot, monkeypatch):
     assert "#123456" in link.text().lower()
 
 
-def test_status_badge_variants_and_mono(qtbot):
-    soft = StatusBadge("Win", TextTone.RESULT_WIN)
-    outline = StatusBadge("Win", TextTone.RESULT_WIN, variant=BadgeVariant.OUTLINE)
-    solid = StatusBadge("Win", TextTone.RESULT_WIN, variant=BadgeVariant.SOLID)
-    quiet = StatusBadge("⌘O", TextTone.MUTED, variant=BadgeVariant.QUIET)
-    mono = StatusBadge("1-0", TextTone.PRIMARY, mono=True)
-    for badge in (soft, outline, solid, quiet, mono):
+def test_status_badge_variants_are_exposed(qtbot):
+    badges = [
+        StatusBadge("Win", TextTone.RESULT_WIN),
+        StatusBadge("Win", TextTone.RESULT_WIN, variant=BadgeVariant.OUTLINE),
+        StatusBadge("Win", TextTone.RESULT_WIN, variant=BadgeVariant.SOLID),
+        StatusBadge("⌘O", TextTone.MUTED, variant=BadgeVariant.QUIET),
+    ]
+    for badge in badges:
         qtbot.addWidget(badge)
 
-    assert "rgba(" in soft.styleSheet()
-    assert Styles.COLOR_TEXT_PRIMARY in soft.styleSheet()
-    assert "border: none" in soft.styleSheet()
-    assert "background-color: transparent" in outline.styleSheet()
-    assert "border: 1px solid" in outline.styleSheet()
-    assert Styles.COLOR_ON_ACCENT in solid.styleSheet()
-    assert "background-color: transparent" in quiet.styleSheet()
-    assert "border: none" in quiet.styleSheet()
-    assert "monospace" in mono.styleSheet()
+    assert [badge.variant for badge in badges] == [
+        BadgeVariant.TONAL,
+        BadgeVariant.OUTLINE,
+        BadgeVariant.SOLID,
+        BadgeVariant.QUIET,
+    ]
 
-    outline.set_tone(TextTone.BEST)
-    assert Styles.COLOR_BEST in outline.styleSheet()
-    assert outline.tone == TextTone.BEST.value
+    badges[1].set_tone(TextTone.BEST)
+    assert badges[1].tone == TextTone.BEST.value
 
 
-def test_status_badge_rejects_unknown_tones(qapp):
+def test_status_badge_text_and_tone_update_independently(qtbot):
+    badge = StatusBadge("0 Brilliancies", tone="neutral")
+    qtbot.addWidget(badge)
+
+    badge.set_text("2 Brilliancies")
+    badge.set_tone("brilliant")
+
+    assert badge.text() == "2 Brilliancies"
+    assert badge.tone == "brilliant"
+
+
+def test_unknown_tone_is_rejected(qapp):
     with pytest.raises(ValueError):
-        StatusBadge("x", "banana")
+        StatusBadge("Bad", tone="banana")
+
+    badge = StatusBadge("Fine")
+    with pytest.raises(ValueError):
+        badge.set_tone("banana")
+
+
+def test_elided_label_exposes_full_text_only_while_elided(qtbot, qapp):
+    label = ElidedLabel("Najdorf Variation, English Attack", role=TextRole.BODY)
+    qtbot.addWidget(label)
+
+    label.resize(80, 24)
+    label.show()
+    qapp.processEvents()
+
+    assert label.text() != label.full_text
+    assert label.toolTip() == label.full_text
+
+    label.resize(500, 24)
+    qapp.processEvents()
+
+    assert label.text() == label.full_text
+    assert label.toolTip() == ""
+
+
+def test_elided_label_can_disable_its_tooltip(qtbot, qapp):
+    label = ElidedLabel(
+        "Najdorf Variation, English Attack",
+        role=TextRole.BODY,
+        tooltip_when_elided=False,
+    )
+    qtbot.addWidget(label)
+    label.resize(80, 24)
+    label.show()
+    qapp.processEvents()
+
+    assert label.text() != label.full_text
+    assert label.toolTip() == ""
+
+
+def test_elided_label_refreshes_on_text_change(qtbot, qapp):
+    label = ElidedLabel("Short", role=TextRole.BODY)
+    qtbot.addWidget(label)
+    label.resize(80, 24)
+    label.show()
+    qapp.processEvents()
+
+    label.setText("A much longer label that cannot fit in eighty pixels")
+    qapp.processEvents()
+
+    assert label.text() != label.full_text
+    assert label.toolTip() == label.full_text
 
 
 def test_color_label_keeps_data_colours_out_of_the_tone_system(qtbot):

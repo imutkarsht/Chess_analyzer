@@ -13,6 +13,86 @@
       "refutation_text": "5...Bxd1"
     },
     {
+      "allowed_motifs": [
+        "hanging_piece"
+      ],
+      "best_move_san": null,
+      "classification": "Brilliant",
+      "name": "legal_mate_sacrifice",
+      "numbered_san": "5.Nxe5",
+      "offline_text": "WHY IT WORKS\n5.Nxe5 is a sound sacrifice: you offer knight on e5 to keep the initiative.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.\n\nPATTERN\nA sacrifice is only strong when the follow-up is forcing; calculate the checks before giving material.",
+      "plan_text": "WHY IT WORKS\n5.Nxe5 is a sound sacrifice: you offer knight on e5 to keep the initiative.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.\n\nPATTERN\nA sacrifice is only strong when the follow-up is forcing; calculate the checks before giving material.",
+      "refutation_text": "5...Bxd1"
+    },
+    {
+      "allowed_motifs": [
+        "hanging_piece"
+      ],
+      "best_move_san": null,
+      "classification": "Miss",
+      "name": "legal_mate_miss",
+      "numbered_san": "5.Nxe5",
+      "offline_text": "WHAT WAS MISSED\n5.Nxe5 lets a better position slip away.\n\nTHE LINE\nThe game continued 5...Bxd1. Your winning chances fell from 79% to 52%.\n\nPATTERN\nWhen you are winning, check that your move does not give the opponent a free improvement.",
+      "plan_text": "WHAT WAS MISSED\n5.Nxe5 lets a better position slip away.\n\nTHE LINE\nThe game continued 5...Bxd1. Your winning chances fell from 79% to 52%.\n\nPATTERN\nWhen you are winning, check that your move does not give the opponent a free improvement.",
+      "refutation_text": "5...Bxd1"
+    },
+    {
+      "allowed_motifs": [
+        "hanging_piece"
+      ],
+      "best_move_san": null,
+      "classification": "Book",
+      "name": "book_move",
+      "numbered_san": "5.Nxe5",
+      "offline_text": "WHY IT WORKS\n5.Nxe5 is a book move.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.",
+      "plan_text": "WHY IT WORKS\n5.Nxe5 is a book move.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.",
+      "refutation_text": "5...Bxd1"
+    },
+    {
+      "allowed_motifs": [
+        "hanging_piece"
+      ],
+      "best_move_san": null,
+      "classification": "Great",
+      "name": "legal_mate_great",
+      "numbered_san": "5.Nxe5",
+      "offline_text": "WHY IT WORKS\n5.Nxe5 is a sound sacrifice: you offer knight on e5 to keep the initiative.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.\n\nPATTERN\nA sacrifice is only strong when the follow-up is forcing; calculate the checks before giving material.",
+      "plan_text": "WHY IT WORKS\n5.Nxe5 is a sound sacrifice: you offer knight on e5 to keep the initiative.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.\n\nPATTERN\nA sacrifice is only strong when the follow-up is forcing; calculate the checks before giving material.",
+      "refutation_text": "5...Bxd1"
+    },
+    {
+      "allowed_motifs": [
+        "hanging_piece"
+      ],
+      "best_move_san": null,
+      "classification": "Best",
+      "name": "legal_mate_best_capture",
+      "numbered_san": "5.Nxe5",
+      "offline_text": "WHY IT WORKS\n5.Nxe5 wins the pawn.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.\n\nPATTERN\nBefore moving, scan for undefended pieces on both sides.",
+      "plan_text": "WHY IT WORKS\n5.Nxe5 wins the pawn.\n\nTHE IDEA\nThe main line runs 5. Nxe5 Bxd1.\n\nPATTERN\nBefore moving, scan for undefended pieces on both sides.",
+      "refutation_text": "5...Bxd1"
+    },
+    {
+      "allowed_motifs": [],
+      "best_move_san": null,
+      "classification": "Best",
+      "name": "check_move",
+      "numbered_san": "1.Rh8+",
+      "offline_text": "WHY IT WORKS\n1.Rh8+ keeps the king under pressure with check.\n\nTHE IDEA\nThe main line runs 1. Rh8+.",
+      "plan_text": "WHY IT WORKS\n1.Rh8+ keeps the king under pressure with check.\n\nTHE IDEA\nThe main line runs 1. Rh8+.",
+      "refutation_text": ""
+    },
+    {
+      "allowed_motifs": [],
+      "best_move_san": null,
+      "classification": "Great",
+      "name": "great_quiet_move",
+      "numbered_san": "1.e4",
+      "offline_text": "WHY IT WORKS\n1.e4 is the only move that keeps the position.\n\nTHE IDEA\nThe main line runs 1. e4.",
+      "plan_text": "WHY IT WORKS\n1.e4 is the only move that keeps the position.\n\nTHE IDEA\nThe main line runs 1. e4.",
+      "refutation_text": ""
+    },
+    {
       "allowed_motifs": [],
       "best_move_san": null,
       "classification": "Best",

@@ -9,6 +9,7 @@ temporary path.
 from __future__ import annotations
 
 from copy import deepcopy
+from types import SimpleNamespace
 from typing import Any
 
 from src.config.settings_schema import default_config
@@ -128,6 +129,43 @@ def make_config(
         broken=broken,
         **overrides,
     )
+
+
+def make_openai_client(
+    *,
+    reply: str = "ok",
+    init_capture: dict[str, Any] | None = None,
+    request_capture: dict[str, Any] | None = None,
+    error: Exception | None = None,
+):
+    """Return an ``OpenAI`` replacement for service tests.
+
+    The fake records constructor and request kwargs and returns one
+    completion with ``reply`` as the assistant content.
+    """
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs: Any) -> None:
+            if init_capture is not None:
+                init_capture.update(kwargs)
+            self.chat = SimpleNamespace(
+                completions=SimpleNamespace(create=self._create)
+            )
+
+        def _create(self, **kwargs: Any):
+            if request_capture is not None:
+                request_capture.update(kwargs)
+            if error is not None:
+                raise error
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content=reply)
+                    )
+                ]
+            )
+
+    return FakeOpenAI
 
 
 

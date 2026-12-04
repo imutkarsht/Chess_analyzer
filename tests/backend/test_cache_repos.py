@@ -198,7 +198,11 @@ class TestProfileCacheDefensivePaths:
         repo.save_profile("lichess", "Alice", {"username": "Alice"})
         mocker.patch("src.utils.config.ConfigManager.get", return_value=configured)
 
-        assert ProfileCacheRepo(manager.db_path).get_profile("lichess", "Alice") is not None
+        profile = ProfileCacheRepo(manager.db_path).get_profile("lichess", "Alice")
+
+        assert profile is not None
+        assert profile.profile["username"] == "Alice"
+        assert profile.is_stale is False
 
     def test_prune_and_clear_failures_return_zero(self, tmp_path):
         repo = ProfileCacheRepo(str(tmp_path), ttl_seconds=None)

@@ -133,6 +133,78 @@ def test_all_strategies_fail_emits_download_error(qapp, monkeypatch, tmp_path):
     assert errors == ["network down"]
 
 
+def test_empty_candidates_fall_back_to_package_manager(qapp, monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.sys.platform", "linux"
+    )
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.get_download_candidates", lambda: []
+    )
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.try_package_manager_install",
+        lambda: "/usr/bin/stockfish",
+    )
+    worker = StockfishDownloadWorker(str(tmp_path))
+    finished, errors = [], []
+    worker.finished.connect(finished.append)
+    worker.error.connect(errors.append)
+
+    worker.run()
+
+    assert finished == ["/usr/bin/stockfish"]
+    assert errors == []
+
+
+def test_empty_candidates_and_no_package_manager_reports_error(
+    qapp, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.sys.platform", "linux"
+    )
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.get_download_candidates", lambda: []
+    )
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.try_package_manager_install",
+        lambda: None,
+    )
+    worker = StockfishDownloadWorker(str(tmp_path))
+    errors = []
+    worker.error.connect(errors.append)
+
+    worker.run()
+
+    assert errors == ["No compatible Stockfish download was found for this platform"]
+
+
+def test_cancel_during_progress_stops_silently(qapp, monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.sys.platform", "linux"
+    )
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.get_download_candidates",
+        lambda: ["asset"],
+    )
+    worker = StockfishDownloadWorker(str(tmp_path))
+
+    def fake_download(_candidate, _dest, *, progress_callback, **_kwargs):
+        worker.cancel()
+        progress_callback(1, 100)
+        return str(tmp_path / "stockfish")
+
+    monkeypatch.setattr(
+        "src.workers.stockfish_download_worker.download_and_extract", fake_download
+    )
+    finished, errors = [], []
+    worker.finished.connect(finished.append)
+    worker.error.connect(errors.append)
+
+    worker.run()
+
+    assert finished == []
+    assert errors == []
+
+
 def test_cancel_stops_before_download(qapp, monkeypatch, tmp_path):
     monkeypatch.setattr(
         "src.workers.stockfish_download_worker.sys.platform", "linux"

@@ -29,20 +29,22 @@ METADATA = GameMetadata(
 )
 
 
-def _legal_mate_insight():
-    """The 5.Nxe5 blunder from Legal's mate and its refutation."""
+def _legal_mate_insight(classification: str = "Blunder", **overrides):
+    """The 5.Nxe5 move from Legal's mate and its refutation."""
     board = chess.Board()
     for san in ("e4", "e5", "Nf3", "Nc6", "Bc4", "d6", "Nc3", "Bg4"):
         board.push_san(san)
     fen_before = board.fen()
-    played = MoveAnalysis(
-        5,
-        8,
-        "Nxe5",
-        board.parse_san("Nxe5").uci(),
-        fen_before,
-        classification="Blunder",
-    )
+    values = {
+        "move_number": 5,
+        "ply": 8,
+        "san": "Nxe5",
+        "uci": board.parse_san("Nxe5").uci(),
+        "fen_before": fen_before,
+        "classification": classification,
+    }
+    values.update(overrides)
+    played = MoveAnalysis(**values)
     reply_board = chess.Board(fen_before)
     reply_board.push_san("Nxe5")
     reply = MoveAnalysis(
@@ -57,14 +59,32 @@ def _legal_mate_insight():
     return build_move_insight([played, reply], 0, metadata=METADATA)
 
 
-def _sound_insight():
+def _check_insight():
+    fen = "4k3/8/8/8/8/8/8/4K2R w - - 0 1"
+    board = chess.Board(fen)
+    move = MoveAnalysis(
+        1,
+        0,
+        "Rh8+",
+        board.parse_san("Rh8+").uci(),
+        fen,
+        classification="Best",
+        eval_before_cp=500,
+        eval_after_cp=550,
+        win_chance_before=0.9,
+        win_chance_after=0.92,
+    )
+    return build_move_insight([move], 0, metadata=METADATA)
+
+
+def _sound_insight(classification: str = "Best"):
     move = MoveAnalysis(
         1,
         0,
         "e4",
         "e2e4",
         STARTING_FEN,
-        classification="Best",
+        classification=classification,
         eval_before_cp=20,
         eval_after_cp=25,
         win_chance_before=0.52,
@@ -109,6 +129,36 @@ def test_explanations_match_the_reviewed_golden():
     snapshot = {
         "cases": [
             _case("legal_mate_blunder", _legal_mate_insight()),
+            _case(
+                "legal_mate_sacrifice",
+                _legal_mate_insight(
+                    classification="Brilliant",
+                    eval_after_cp=50,
+                    win_chance_after=0.6,
+                ),
+            ),
+            _case(
+                "legal_mate_miss",
+                _legal_mate_insight(
+                    classification="Miss",
+                    win_chance_before=0.79,
+                    win_chance_after=0.52,
+                ),
+            ),
+            _case(
+                "book_move",
+                _legal_mate_insight(classification="Book", is_book_move=True),
+            ),
+            _case(
+                "legal_mate_great",
+                _legal_mate_insight(classification="Great"),
+            ),
+            _case(
+                "legal_mate_best_capture",
+                _legal_mate_insight(classification="Best"),
+            ),
+            _case("check_move", _check_insight()),
+            _case("great_quiet_move", _sound_insight("Great")),
             _case("sound_center_pawn", _sound_insight()),
             _case("missed_mate", _missed_mate_insight()),
         ]
