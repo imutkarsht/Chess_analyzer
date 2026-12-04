@@ -14,7 +14,11 @@ from src.backend.analysis.math_utils import (
     apply_accuracy_floor,
     calculate_move_accuracy,
     calculate_volatility_weights,
+    get_cp,
     get_win_probability,
+    harmonic_mean,
+    std_dev,
+    weighted_mean,
 )
 from src.constants import MIN_MOVE_ACCURACY
 from tests.support.golden import assert_golden
@@ -115,3 +119,34 @@ def test_volatility_weights_stay_aligned_and_bounded():
     assert len(weights) == len(win_percents)
     assert all(0.5 <= weight <= 12.0 for weight in weights)
     assert calculate_volatility_weights([], window_size=4) == []
+
+
+@pytest.mark.parametrize(
+    ("cp", "mate", "expected"),
+    [(None, None, 0), (120, None, 120), (None, 4, 2000), (None, -3, -2000)],
+)
+def test_get_cp_caps_mate_scores(cp, mate, expected):
+    assert get_cp(cp, mate) == expected
+
+
+@pytest.mark.parametrize(("cp", "expected"), [(50_000, 1.0), (-50_000, 0.0)])
+def test_win_probability_handles_extreme_scores(cp, expected):
+    assert get_win_probability(cp, None) == expected
+
+
+def test_weighted_mean_handles_weights_and_mismatched_lengths():
+    assert weighted_mean([10.0, 20.0], [1.0, 3.0]) == 17.5
+    assert weighted_mean([10.0, 20.0], [0.0, 0.0]) == 15.0
+    assert weighted_mean([10.0, 20.0, 999.0], [1.0, 1.0]) == 15.0
+    assert weighted_mean([], []) == 0.0
+
+
+def test_harmonic_mean_ignores_non_positive_values():
+    assert harmonic_mean([]) == 0.0
+    assert harmonic_mean([0.0, -5.0]) == 0.0
+    assert harmonic_mean([100.0, 0.0, 50.0]) == pytest.approx(200.0 / 3.0)
+
+
+def test_std_dev_of_known_sequence():
+    assert std_dev([5.0]) == 0.0
+    assert std_dev([2, 4, 4, 4, 5, 5, 7, 9]) == 2.0
