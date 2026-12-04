@@ -1,33 +1,10 @@
 """Profile management and provider behaviour in the AI Coach settings card."""
 
-from copy import deepcopy
 from types import SimpleNamespace
 
 from src.gui.views.settings.api_settings import ApiSettings
 from src.gui.views.settings.api_settings import test_llm_sync as run_llm_test
-
-
-class _FakeConfig:
-    """Minimal ConfigManager surface used by ApiSettings."""
-
-    def __init__(self, profiles, active="Groq"):
-        self.profiles = deepcopy(profiles)
-        self.values = {"llm_active_profile": active}
-
-    def get_profiles(self):
-        return deepcopy(self.profiles)
-
-    def set_profiles(self, profiles, active_name=""):
-        self.profiles = deepcopy(profiles)
-        if active_name:
-            self.values["llm_active_profile"] = active_name
-
-    def get(self, key, default=None):
-        return self.values.get(key, default)
-
-    @property
-    def llm_active_profile(self):
-        return self.values.get("llm_active_profile", "")
+from tests.support.fakes import make_config
 
 
 def _profiles():
@@ -50,7 +27,7 @@ def _profiles():
 
 
 def test_provider_change_resets_model_and_url(qapp):
-    config = _FakeConfig([_profiles()[0]])
+    config = make_config(profiles=[_profiles()[0]])
     widget = ApiSettings(config)
 
     widget.llm_provider_combo.setCurrentIndex(
@@ -64,7 +41,7 @@ def test_provider_change_resets_model_and_url(qapp):
 
 
 def test_keyless_provider_disables_the_key_field(qapp):
-    config = _FakeConfig([_profiles()[0]])
+    config = make_config(profiles=[_profiles()[0]])
     widget = ApiSettings(config)
 
     widget.llm_provider_combo.setCurrentIndex(
@@ -80,7 +57,7 @@ def test_keyless_provider_disables_the_key_field(qapp):
 
 
 def test_custom_base_url_stays_visible_in_basic_mode(qapp):
-    config = _FakeConfig([_profiles()[0]])
+    config = make_config(profiles=[_profiles()[0]])
     widget = ApiSettings(config)
     widget.set_advanced_visible(False)
 
@@ -97,7 +74,7 @@ def test_custom_base_url_stays_visible_in_basic_mode(qapp):
 
 
 def test_selection_does_not_activate_but_set_active_does(qapp):
-    config = _FakeConfig(_profiles(), active="Groq")
+    config = make_config(profiles=_profiles(), active_profile="Groq")
     widget = ApiSettings(config)
 
     widget.llm_profile_combo.setCurrentIndex(1)
@@ -110,7 +87,7 @@ def test_selection_does_not_activate_but_set_active_does(qapp):
 
 
 def test_renaming_the_active_profile_keeps_it_active(qapp):
-    config = _FakeConfig(_profiles(), active="Groq")
+    config = make_config(profiles=_profiles(), active_profile="Groq")
     widget = ApiSettings(config)
 
     widget.llm_profile_name.setText("Groq Work")
@@ -123,7 +100,7 @@ def test_renaming_the_active_profile_keeps_it_active(qapp):
 
 
 def test_duplicate_profile_name_is_rejected(qapp, mocker):
-    config = _FakeConfig(_profiles(), active="Groq")
+    config = make_config(profiles=_profiles(), active_profile="Groq")
     widget = ApiSettings(config)
     warn = mocker.patch.object(widget, "_warn")
 
@@ -137,7 +114,7 @@ def test_duplicate_profile_name_is_rejected(qapp, mocker):
 
 
 def test_profile_edits_persist_on_field_commit(qapp):
-    config = _FakeConfig([_profiles()[0]])
+    config = make_config(profiles=[_profiles()[0]])
     widget = ApiSettings(config)
 
     widget.llm_model_input.setText("llama-3.1-8b-instant")
@@ -148,7 +125,7 @@ def test_profile_edits_persist_on_field_commit(qapp):
 
 
 def test_delete_is_disabled_with_one_profile(qapp):
-    config = _FakeConfig([_profiles()[0]])
+    config = make_config(profiles=[_profiles()[0]])
     widget = ApiSettings(config)
 
     assert widget.llm_del_btn.isEnabled() is False
@@ -156,7 +133,7 @@ def test_delete_is_disabled_with_one_profile(qapp):
 
 
 def test_provider_help_link_only_for_presets_with_a_url(qapp):
-    config = _FakeConfig([_profiles()[0]])
+    config = make_config(profiles=[_profiles()[0]])
     widget = ApiSettings(config)
     assert widget.llm_help_btn.isHidden() is False
 

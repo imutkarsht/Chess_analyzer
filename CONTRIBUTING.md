@@ -143,6 +143,9 @@ repository rulesets after the workflow has run at least once.
 
 ## Test quality expectations
 
+See the [testing guide](docs/testing.md) for layout, factories, data, golden
+tests, and the review checklist.
+
 - Cover behaviour, calculations, state changes, and failure fallbacks, not line
   counts.
 - Do not lower `fail_under` below 80 or exclude modules to make the gate pass.

@@ -152,14 +152,6 @@ class TestLocalBookManager:
         assert "c5" in result.candidate_moves
         assert "e5" in result.candidate_moves
 
-    def test_transposition_same_fen(self, tmp_path):
-        """Two different openings converging on the same FEN is naturally handled."""
-        _make_db(tmp_path)
-        chess.Board("rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")
-        chess.Board("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")
-        # Both FENs are different → different nodes. This is expected — transpositions
-        # (same FEN via different move orders) are handled automatically by FEN keying.
-
     def test_full_game_trace_with_exit(self, tmp_path):
         """Sicilian Najdorf up to move 6, then exit."""
         db = _make_db(tmp_path)

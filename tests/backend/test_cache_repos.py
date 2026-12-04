@@ -262,7 +262,11 @@ class TestApiCacheRepo:
         assert repo.get_cached_game("g1") is None
 
     def test_empty_bulk_save_is_noop(self, manager):
-        ApiCacheRepo(manager.db_path).save_cached_games_bulk([])
+        repo = ApiCacheRepo(manager.db_path)
+
+        repo.save_cached_games_bulk([])
+
+        assert repo.get_cached_games_for_date("lichess", "2024-05-01", "alice") == []
 
     def test_database_failures_are_swallowed(self, tmp_path):
         repo = ApiCacheRepo(str(tmp_path))

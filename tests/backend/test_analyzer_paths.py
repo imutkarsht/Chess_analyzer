@@ -105,11 +105,16 @@ class TestAnalysisLifecycle:
 
     def test_close_swallows_cleanup_failures(self, mocker):
         analyzer = _analyzer(mocker)
+        closers = []
         for attribute in ("cache", "_opening_db", "polyglot_book"):
             resource = getattr(analyzer, attribute)
-            mocker.patch.object(resource, "close", side_effect=RuntimeError("broken"))
+            closers.append(
+                mocker.patch.object(resource, "close", side_effect=RuntimeError("broken"))
+            )
 
         analyzer.close()
+
+        assert [closer.call_count for closer in closers] == [1, 1, 1]
 
     def test_context_manager_closes_on_exit(self, mocker):
         analyzer = _analyzer(mocker)

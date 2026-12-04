@@ -8,16 +8,7 @@ from PyQt6.QtGui import QFocusEvent
 
 from src.gui.components import Checkbox, CheckboxVariant
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
-
-
-class _FakeConfig:
-    def get(self, key, default=None):
-        if key == "use_cache":
-            return True
-        return default
-
-    def set(self, key, value):
-        return None
+from tests.support.fakes import make_config
 
 
 def test_switch_variant_publishes_its_property(qtbot):
@@ -84,7 +75,7 @@ def test_switch_focus_ring_is_keyboard_only(qtbot):
 
 def test_bool_settings_bind_to_a_switch(qapp):
     form = SettingsForm()
-    binder = SettingsBinder(_FakeConfig(), form)
+    binder = SettingsBinder(make_config(), form)
 
     checkbox = binder.add("use_cache")
 

@@ -4,25 +4,12 @@ from src.gui.components import CheckboxVariant
 from src.gui.views.settings.engine_settings import EngineSettings
 from src.gui.views.settings.full_analysis_settings import FullAnalysisSettings
 from src.gui.views.settings.live_analysis_settings import LiveAnalysisSettings
-
-
-class _FakeConfig:
-    """Minimal ConfigManager stand-in; the cards only read and assign keys."""
-
-    def __init__(self, overrides=None):
-        self.config = {}
-        self.config.update(overrides or {})
-
-    def get(self, key, default=None):
-        return self.config.get(key, default)
-
-    def set(self, key, value):
-        self.config[key] = value
+from tests.support.fakes import make_config
 
 
 def test_engine_defaults_fall_back_to_thermal_safe_values(qapp):
     """Threads/hash are not persisted by default, so the UI must show fallbacks."""
-    widget = EngineSettings(_FakeConfig())
+    widget = EngineSettings(make_config())
 
     assert widget.threads_input.text() == "1"
     assert widget.hash_input.text() == "128"
@@ -30,7 +17,7 @@ def test_engine_defaults_fall_back_to_thermal_safe_values(qapp):
 
 
 def test_full_analysis_defaults_match_schema(qapp):
-    widget = FullAnalysisSettings(_FakeConfig())
+    widget = FullAnalysisSettings(make_config())
 
     assert widget.depth_combo.currentData() == 16
     assert widget.time_cap_combo.currentData() == 1.0
@@ -41,7 +28,7 @@ def test_full_analysis_defaults_match_schema(qapp):
 
 
 def test_full_analysis_commits_typed_values_and_null_time_cap(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = FullAnalysisSettings(config)
 
     widget.depth_combo.setCurrentIndex(widget.depth_combo.findData(22))
@@ -58,9 +45,9 @@ def test_full_analysis_commits_typed_values_and_null_time_cap(qapp):
 
 
 def test_engine_and_analysis_rows_hide_by_tier(qapp):
-    engine = EngineSettings(_FakeConfig())
-    full = FullAnalysisSettings(_FakeConfig())
-    live = LiveAnalysisSettings(_FakeConfig())
+    engine = EngineSettings(make_config())
+    full = FullAnalysisSettings(make_config())
+    live = LiveAnalysisSettings(make_config())
 
     engine.set_advanced_visible(False)
     full.set_advanced_visible(False)
@@ -80,7 +67,7 @@ def test_engine_and_analysis_rows_hide_by_tier(qapp):
 
 
 def test_live_analysis_defaults_and_commit(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = LiveAnalysisSettings(config)
 
     assert widget.live_time_input.text() == "0.5"

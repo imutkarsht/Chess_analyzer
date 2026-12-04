@@ -9,6 +9,7 @@ from src.backend.api.import_limits import (
     current_token,
     max_games_limit,
 )
+from tests.support.fakes import make_config
 
 
 @pytest.mark.parametrize("token", [None, "", "   ", "lip_token"])
@@ -35,27 +36,15 @@ def test_clamp_games_limit_bounds_arbitrary_input(value, token, expected):
     assert clamp_games_limit(value, token) == expected
 
 
-class _Config:
-    def __init__(self, token: str = "", broken: bool = False):
-        self._token = token
-        self._broken = broken
-
-    @property
-    def lichess_token(self) -> str:
-        if self._broken:
-            raise RuntimeError("config unavailable")
-        return self._token
-
-
 def test_current_token_prefers_config():
-    assert current_token(_Config("  lip_config  ")) == "lip_config"
+    assert current_token(make_config(lichess_token="  lip_config  ")) == "lip_config"
 
 
 def test_current_token_falls_back_to_environment(monkeypatch):
     monkeypatch.setenv("LICHESS_TOKEN", "lip_env")
-    assert current_token(_Config("")) == "lip_env"
+    assert current_token(make_config(lichess_token="")) == "lip_env"
 
 
 def test_current_token_ignores_broken_config(monkeypatch):
     monkeypatch.setenv("LICHESS_TOKEN", "lip_env")
-    assert current_token(_Config(broken=True)) == "lip_env"
+    assert current_token(make_config(broken=True)) == "lip_env"

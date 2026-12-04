@@ -12,22 +12,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.backend.storage.models import GameAnalysis, GameMetadata
 from src.gui.analysis.analysis_panel import AnalysisPanel
-
-
-class _StubConfig:
-    def __init__(self, **data):
-        self.data = dict(data)
-
-    def get(self, key, default=None):
-        return self.data.get(key, default)
-
-    @property
-    def player_usernames(self):
-        names = (
-            self.data.get("chesscom_username", ""),
-            self.data.get("lichess_username", ""),
-        )
-        return tuple(name.strip().casefold() for name in names if name.strip())
+from tests.support.fakes import make_config
 
 
 class _StubService:
@@ -66,7 +51,7 @@ def panel(qapp, monkeypatch):
     )
     _StubSummaryThread.created.clear()
     widget = AnalysisPanel()
-    widget.config_manager = _StubConfig(lichess_username="Bob")
+    widget.config_manager = make_config(lichess_username="Bob")
     game = GameAnalysis(
         game_id="report",
         metadata=GameMetadata(white="Alice", black="Bob", result="1-0"),

@@ -82,9 +82,11 @@ keeps tests free of real sleeps/qWaits and requires skip reasons;
 durations, easings, and visual loop intervals inside `theme/motion/`;
 `tests/architecture/test_theme_guardrails.py` and `test_theme_tokens.py` protect
 theming; `tests/architecture/test_icon_guardrails.py` protects the central icon
-layer; `tests/gui/test_button.py` and `test_input.py` protect shared controls
-and worker placement. `scripts/check_changed_hygiene.py` enforces SPDX, reasoned
-`# noqa`, typed `# type: ignore`, `pathlib`, and changed-line icon/control rules.
+layer; `tests/architecture/test_widget_ownership.py` protects shared controls,
+worker placement, and dialog ownership; `tests/architecture/test_test_hygiene.py`
+enforces assertions, shared helpers, and protected-algorithm goldens.
+`scripts/check_changed_hygiene.py` enforces SPDX, reasoned `# noqa`, typed
+`# type: ignore`, `pathlib`, and changed-line icon/control rules.
 
 ## Code rules
 
@@ -139,6 +141,7 @@ and worker placement. `scripts/check_changed_hygiene.py` enforces SPDX, reasoned
 Docs: [system map](ARCHITECTURE.md) ·
 [topic guides](docs/architecture/) ·
 [conventions](docs/conventions.md) ·
+[testing guide](docs/testing.md) ·
 [recipes](docs/recipes.md) ·
 [onboarding](docs/onboarding_doc.md) ·
 [contribution process](CONTRIBUTING.md).

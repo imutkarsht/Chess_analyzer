@@ -2,12 +2,11 @@
 
 import sqlite3
 
-import pytest
-
 from src.backend.storage.cache import AnalysisCache
 from src.constants import DEFAULT_ANALYSIS_CACHE_MAX_ENTRIES
+from tests.support.data import load_fen
 
-FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+FEN = load_fen("starting")
 EXPLANATION = {
     "fen": FEN,
     "uci": "e2e4",
@@ -15,13 +14,6 @@ EXPLANATION = {
     "lang_code": "en",
     "prompt_version": 1,
 }
-
-
-@pytest.fixture
-def cache(tmp_path):
-    instance = AnalysisCache(str(tmp_path / "cache.db"))
-    yield instance
-    instance.close()
 
 
 def test_deeper_analysis_is_never_downgraded(cache):

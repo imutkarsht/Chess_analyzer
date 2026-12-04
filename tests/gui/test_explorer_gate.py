@@ -8,33 +8,13 @@ import pytest
 
 from src.constants import LICHESS_EXPLORER_URL
 from src.gui.views.explorer import ExplorerView, LichessExplorerWorker
+from tests.support.fakes import make_config
 
 
 @pytest.fixture(autouse=True)
 def _no_env_token(monkeypatch):
     """Keep the LICHESS_TOKEN fallback from leaking into gate assertions."""
     monkeypatch.delenv("LICHESS_TOKEN", raising=False)
-
-
-class _Config:
-    def __init__(self, enabled: bool = True, token: str = "lip_test"):
-        self.enabled = enabled
-        self.token = token
-
-    def get(self, key, default=None):
-        if key == "lichess_explorer_enabled":
-            return self.enabled
-        if key == "lichess_token":
-            return self.token
-        return default
-
-    @property
-    def lichess_explorer_enabled(self):
-        return self.enabled
-
-    @property
-    def lichess_token(self):
-        return self.token
 
 
 def _gate(config, offline_until: float = 0.0) -> bool:
@@ -47,11 +27,13 @@ def _gate(config, offline_until: float = 0.0) -> bool:
 
 def test_online_explorer_gate_requires_token_and_allows_traffic():
     """Token, toggle, and cooldown all gate live explorer traffic."""
-    assert _gate(_Config()) is True
-    assert _gate(_Config(token="")) is False
-    assert _gate(_Config(token="   ")) is False
-    assert _gate(_Config(enabled=False)) is False
-    assert _gate(_Config(), offline_until=time.time() + 60) is False
+    assert _gate(
+        make_config(lichess_explorer_enabled=True, lichess_token="lip_test")
+    ) is True
+    assert _gate(make_config(lichess_explorer_enabled=True, lichess_token="")) is False
+    assert _gate(make_config(lichess_explorer_enabled=True, lichess_token="   ")) is False
+    assert _gate(make_config(lichess_explorer_enabled=False, lichess_token="lip_test")) is False
+    assert _gate(make_config(lichess_explorer_enabled=True, lichess_token="lip_test"), offline_until=time.time() + 60) is False
 
 
 def test_cached_explorer_renders_without_a_token(qapp):

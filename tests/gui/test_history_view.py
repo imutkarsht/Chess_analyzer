@@ -26,6 +26,7 @@ from src.gui.views.history_view import (
     HistoryView,
 )
 from src.workers.history import AnnotatedPGNExportWorker, CsvImportWorker
+from tests.support.fakes import make_config
 
 
 def test_annotated_pgn_export_worker_exports_history_off_thread(tmp_path, qtbot):
@@ -309,20 +310,8 @@ def test_game_import_worker_execution(tmp_path, qtbot):
     assert g1["speed_category"] == "Blitz"
 
 
-class _HistoryConfig:
-    def __init__(self, mode):
-        self.mode = mode
-
-    def get(self, key, default=None):
-        return default
-
-    @property
-    def history_view_mode(self):
-        return self.mode
-
-
 def test_history_view_applies_configured_default_layout(qapp, qtbot):
-    view = HistoryView(_HistoryConfig("detailed"))
+    view = HistoryView(make_config({"history_view_mode": "detailed"}))
     qtbot.addWidget(view)
 
     assert view.game_list.view_mode == "detailed"

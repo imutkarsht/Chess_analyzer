@@ -5,26 +5,12 @@ from src.gui.views.settings.dashboard_layout_settings import (
     _LIST_MAX_WIDTH,
     DashboardLayoutSettings,
 )
-
-
-class _FakeConfig:
-    def __init__(self, order=None):
-        self.config = {"metrics_card_order": order or []}
-
-    def get(self, key, default=None):
-        return self.config.get(key, default)
-
-    def set(self, key, value):
-        self.config[key] = value
-
-    @property
-    def metrics_card_order(self):
-        return self.config["metrics_card_order"]
+from tests.support.fakes import make_config
 
 
 def test_default_order_and_unknown_keys(qapp):
     widget = DashboardLayoutSettings(
-        _FakeConfig(["ai_coach", "removed_card", "ai_coach"])
+        make_config({"metrics_card_order": ["ai_coach", "removed_card", "ai_coach"]})
     )
 
     expected = ["ai_coach"] + [
@@ -36,7 +22,7 @@ def test_default_order_and_unknown_keys(qapp):
 
 
 def test_reorder_persists_and_reset_restores_default(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = DashboardLayoutSettings(config)
     changes = []
     widget.order_changed.connect(lambda: changes.append(True))
@@ -59,7 +45,7 @@ def test_reorder_persists_and_reset_restores_default(qapp):
 
 
 def test_sortable_list_is_capped_to_a_readable_width(qapp, qtbot):
-    widget = DashboardLayoutSettings(_FakeConfig())
+    widget = DashboardLayoutSettings(make_config())
     qtbot.addWidget(widget)
     widget.resize(1400, 800)
     widget.show()

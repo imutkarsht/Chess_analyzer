@@ -17,13 +17,9 @@ from PyQt6.QtWidgets import QLabel, QLineEdit
 from src.backend.storage.pgn_parser import PGNParser
 from src.constants import PAGE_ANALYSIS, PAGE_EXPLORER, REPLAY_INTERVAL_MS
 from src.utils.config import ConfigManager
+from tests.support.data import load_pgn
 
-PGN = """[Event "Shortcut test"]
-[White "W"]
-[Black "B"]
-[Result "*"]
-
-1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 *"""
+PGN = load_pgn("shortcut")
 
 # Classification per ply; critical moves (mistake/blunder/miss) at 2, 5 and 6.
 CLASSIFICATIONS = ["Book", "Book", "Mistake", "Good", "Best", "Blunder", "Miss", "Best"]
@@ -147,6 +143,7 @@ def test_step_keys_navigate_by_default(window, qtbot, next_key, prev_key):
     expect_move(qtbot, window, prev_key, 0)
     expect_move(qtbot, window, prev_key, -1)
     expect_no_move(qtbot, window, prev_key)  # already at the start position
+    assert index(window) == -1
 
 
 def test_jump_keys_and_game_end(window, qtbot):
@@ -155,6 +152,7 @@ def test_jump_keys_and_game_end(window, qtbot):
     expect_move(qtbot, window, "Home", -1)
     expect_move(qtbot, window, "Up", LAST)
     expect_move(qtbot, window, "Down", -1)
+    assert index(window) == -1
 
 
 def test_vim_preset_adds_h_and_l_and_reverts(window, qtbot):

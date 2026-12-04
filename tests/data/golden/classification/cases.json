@@ -1,0 +1,69 @@
+{
+  "cases": [
+    {
+      "classification": "Best",
+      "explanation": "Delivered checkmate!",
+      "name": "checkmate"
+    },
+    {
+      "classification": "Miss",
+      "explanation": "Missed a forced checkmate.",
+      "name": "missed_mate"
+    },
+    {
+      "classification": "Brilliant",
+      "explanation": "Brilliant sacrifice! Sacrificed material to gain a decisive advantage.",
+      "name": "brilliant_sacrifice"
+    },
+    {
+      "classification": "Best",
+      "explanation": "Engine's top choice.",
+      "name": "best_move"
+    },
+    {
+      "classification": "Great",
+      "explanation": "Only good move! Alternatives were 30% worse.",
+      "name": "great_only_move"
+    },
+    {
+      "classification": "Best",
+      "explanation": "Winning position maintained.",
+      "name": "winning_position_maintained"
+    },
+    {
+      "classification": "Good",
+      "explanation": "Solid move.",
+      "name": "still_crushing_not_blunder"
+    },
+    {
+      "classification": "Miss",
+      "explanation": "Missed opportunity (dropped from 80% to 50%).",
+      "name": "miss"
+    },
+    {
+      "classification": "Blunder",
+      "explanation": "Blunder! Lost 40.0% winning chances.",
+      "name": "blunder"
+    },
+    {
+      "classification": "Mistake",
+      "explanation": "Mistake (lost 10.0% winning chances).",
+      "name": "mistake"
+    },
+    {
+      "classification": "Inaccuracy",
+      "explanation": "Inaccuracy (lost 5.0% winning chances).",
+      "name": "inaccuracy"
+    },
+    {
+      "classification": "Good",
+      "explanation": "Solid move.",
+      "name": "good"
+    },
+    {
+      "classification": "Excellent",
+      "explanation": "Excellent move.",
+      "name": "excellent"
+    }
+  ]
+}

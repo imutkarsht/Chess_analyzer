@@ -1,30 +1,11 @@
 """Coach explanation settings are binder-driven."""
 
 from src.gui.views.settings.coach_settings import CoachSettings
-
-
-class _FakeConfig:
-    """Minimal ConfigManager stand-in; the Coach card only reads and assigns keys."""
-
-    def __init__(self, overrides=None):
-        self.config = {
-            "explain_llm_for_trivial_moves": False,
-            "coach_persona": "tactician",
-            "explain_temperature": 0.3,
-            "explain_max_tokens": 1024,
-            "explain_reasoning_effort": "",
-        }
-        self.config.update(overrides or {})
-
-    def get(self, key, default=None):
-        return self.config.get(key, default)
-
-    def set(self, key, value):
-        self.config[key] = value
+from tests.support.fakes import make_config
 
 
 def test_coach_rows_reflect_saved_config(qapp):
-    config = _FakeConfig({
+    config = make_config({
         "explain_llm_for_trivial_moves": True,
         "coach_persona": "socratic",
         "explain_temperature": 1.1,
@@ -42,7 +23,7 @@ def test_coach_rows_reflect_saved_config(qapp):
 
 
 def test_coach_edits_write_config(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = CoachSettings(config)
 
     widget.explain_trivial_checkbox.setChecked(True)
@@ -63,7 +44,7 @@ def test_coach_edits_write_config(qapp):
 
 def test_basic_mode_keeps_the_card_and_hides_only_tuning(qapp):
     """The toggle is Basic, so the card must survive Basic mode."""
-    widget = CoachSettings(_FakeConfig())
+    widget = CoachSettings(make_config())
 
     widget.set_advanced_visible(False)
 

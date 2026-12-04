@@ -21,34 +21,9 @@ from src.backend.storage.models import GameAnalysis, GameMetadata, MoveAnalysis
 from src.gui.analysis.analysis_panel import AnalysisPanel
 from src.gui.analysis.coach.card import CoachState
 from src.gui.analysis.line_utils import lines_for_move
+from tests.support.fakes import make_config
 
 LEGAL_PATH = ["e4", "e5", "Nf3", "Nc6", "Bc4", "d6", "Nc3", "Bg4", "Nxe5", "Bxd1"]
-
-
-class _StubConfig:
-    def __init__(self, **data):
-        self.data = dict(data)
-
-    def get(self, key, default=None):
-        return self.data.get(key, default)
-
-    def set(self, key, value):
-        self.data[key] = value
-
-    def save_config(self):
-        pass
-
-    @property
-    def coach_persona(self):
-        return self.data.get("coach_persona", "classic")
-
-    @property
-    def explain_llm_for_trivial_moves(self):
-        return self.data.get("explain_llm_for_trivial_moves", False)
-
-    @property
-    def player_usernames(self):
-        return ()
 
 
 class _StubService:
@@ -108,10 +83,10 @@ def _game() -> GameAnalysis:
 @pytest.fixture
 def panel(qapp, tmp_path):
     widget = AnalysisPanel()
-    widget.config_manager = _StubConfig()
+    widget.config_manager = make_config()
     widget.current_game = _game()
     coach = widget.coach_tab.coach_panel
-    coach.config_manager = _StubConfig()
+    coach.config_manager = make_config()
     widget.coach_tab.set_llm_service(_StubService())
     coach._explanation_cache = AnalysisCache(str(tmp_path / "coach.db"))
     coach.set_game(widget.current_game)

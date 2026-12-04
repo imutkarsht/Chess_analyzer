@@ -3,6 +3,7 @@ import pytest
 from src.backend.storage.cache_time import parse_cached_at
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.models import GameAnalysis, GameMetadata
+from tests.support.factories import make_game
 
 
 @pytest.fixture
@@ -412,11 +413,15 @@ def test_save_games_bulk_dict_and_analyses(temp_db):
 
 
 def test_checkpoint_and_vacuum(temp_db):
-    """Test WAL checkpoint and vacuum methods execute cleanly."""
+    """WAL checkpoint and vacuum preserve stored history."""
     manager = GameHistoryManager(temp_db)
-    # Execute checkpoint and vacuum
+    game = make_game(game_id="checkpoint-game")
+
+    manager.save_game(game, game.pgn_content)
     manager.checkpoint()
     manager.vacuum()
+
+    assert manager.game_exists("checkpoint-game") is True
     manager.close()
 
 

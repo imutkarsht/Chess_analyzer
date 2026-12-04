@@ -5,28 +5,11 @@ from PyQt6.QtCore import Qt
 
 from src.gui.theme import DARK, LIGHT, ThemeManager
 from src.gui.views.settings.theme_gallery import ThemeGallery
-
-
-class _FakeConfig:
-    def __init__(self, overrides=None):
-        self.config = {
-            "theme_mode": "system",
-            "accent_mode": "system",
-            "accent_color": "#FF9500",
-            "tint_enabled": False,
-            "toast_position": "top_right",
-        }
-        self.config.update(overrides or {})
-
-    def get(self, key, default=None):
-        return self.config.get(key, default)
-
-    def set(self, key, value):
-        self.config[key] = value
+from tests.support.fakes import make_config
 
 
 def test_gallery_groups_and_order(qapp):
-    gallery = ThemeGallery(_FakeConfig())
+    gallery = ThemeGallery(make_config())
 
     assert [card.value for card in gallery.sections["Automatic"].cards] == ["system"]
     assert [card.value for card in gallery.sections["Base"].cards] == ["light", "dark"]
@@ -50,7 +33,7 @@ def test_theme_card_swatches_use_resolved_palette(qapp, monkeypatch):
         "preview_palette",
         classmethod(lambda cls, bundle_id: palette),
     )
-    gallery = ThemeGallery(_FakeConfig())
+    gallery = ThemeGallery(make_config())
 
     assert gallery.cards["dark"].swatch_colors == (
         palette.background,
@@ -66,7 +49,7 @@ def test_system_card_previews_both_base_modes(qapp, monkeypatch):
         "accent",
         classmethod(lambda cls: "#3B82F6"),
     )
-    gallery = ThemeGallery(_FakeConfig())
+    gallery = ThemeGallery(make_config())
 
     assert gallery.cards["system"].swatch_colors == (
         LIGHT.background,
@@ -90,7 +73,7 @@ def test_gallery_preview_refreshes_on_accent_change(qapp, monkeypatch):
         "preview_palette",
         classmethod(lambda cls, bundle_id: DARK.with_accent(accent["value"])),
     )
-    gallery = ThemeGallery(_FakeConfig())
+    gallery = ThemeGallery(make_config())
 
     accent["value"] = "#123456"
     ThemeManager.instance().accent_changed.emit("#123456")
@@ -102,7 +85,7 @@ def test_gallery_preview_refreshes_on_accent_change(qapp, monkeypatch):
 def test_keyboard_selection_and_selected_semantics(qapp, qtbot, monkeypatch):
     applied = []
     monkeypatch.setattr(ThemeManager, "set_theme_mode", lambda mode: applied.append(mode))
-    config = _FakeConfig()
+    config = make_config()
     gallery = ThemeGallery(config)
     qtbot.addWidget(gallery)
 
@@ -128,7 +111,7 @@ def test_keyboard_selection_and_selected_semantics(qapp, qtbot, monkeypatch):
 
 def test_theme_cards_keep_their_height_in_tight_layouts(qapp):
     """The Button base class's SM minimum must not squash the preview card."""
-    gallery = ThemeGallery(_FakeConfig())
+    gallery = ThemeGallery(make_config())
 
     for card in gallery.cards.values():
         assert card.minimumHeight() >= 56
@@ -136,7 +119,7 @@ def test_theme_cards_keep_their_height_in_tight_layouts(qapp):
 
 
 def test_sections_collapse_from_two_columns_to_one(qapp):
-    gallery = ThemeGallery(_FakeConfig())
+    gallery = ThemeGallery(make_config())
     section = gallery.sections["Themes"]
 
     assert section.columns_for_width(1200) == 5

@@ -1,24 +1,7 @@
 """Data & Storage retention card: cache TTLs and evaluation capacity."""
 
 from src.gui.views.settings.retention_settings import RetentionSettings
-
-
-class _FakeConfig:
-    """Minimal ConfigManager stand-in; the retention card only reads and assigns keys."""
-
-    def __init__(self, overrides=None):
-        self.config = {
-            "explorer_cache_ttl_hours": 48,
-            "analysis_cache_max_entries": 250_000,
-            "explain_cache_ttl_days": 30,
-        }
-        self.config.update(overrides or {})
-
-    def get(self, key, default=None):
-        return self.config.get(key, default)
-
-    def set(self, key, value):
-        self.config[key] = value
+from tests.support.fakes import make_config
 
 
 def _select(combo, label: str) -> None:
@@ -26,7 +9,7 @@ def _select(combo, label: str) -> None:
 
 
 def test_retention_rows_reflect_saved_config(qapp):
-    config = _FakeConfig(
+    config = make_config(
         {"explorer_cache_ttl_hours": 168, "explain_cache_ttl_days": 90}
     )
     widget = RetentionSettings(config)
@@ -40,7 +23,7 @@ def test_retention_rows_reflect_saved_config(qapp):
 
 def test_never_expire_persists_null_ttl(qapp):
     """``None`` survives the combo round-trip; ``currentData()`` would lose it."""
-    config = _FakeConfig()
+    config = make_config()
     widget = RetentionSettings(config)
 
     _select(widget.explorer_ttl_combo, "Never expire")

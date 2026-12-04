@@ -12,6 +12,7 @@ from src.backend.analysis.engine import (
     resolve_engine_path,
 )
 from src.constants import DEFAULT_ENGINE_HASH_MB, DEFAULT_ENGINE_THREADS
+from tests.support.fakes import FakeConfig, make_config
 
 
 def test_engine_init():
@@ -67,25 +68,16 @@ def test_apply_settings_is_safe_when_engine_not_started():
 def test_apply_settings_from_config_without_manager_is_noop():
     """apply_settings_from_config() without a manager must not raise."""
     manager = EngineManager("dummy_path")
-    # No exception means the noop worked.
+    before = dict(manager.options)
+
     manager.apply_settings_from_config()
+
+    assert manager.options == before
+    assert manager.engine is None
 
 
 # ── resolve_engine_path ─────────────────────────────────────────────────
 
-
-class _Config:
-    """Minimal typed ConfigManager stand-in for engine tests."""
-
-    def __init__(self, engine_path="", engine_threads=1, engine_hash=128):
-        self.engine_path = engine_path
-        self.engine_threads = engine_threads
-        self.engine_hash = engine_hash
-        self.config = {"engine_path": engine_path}
-        self.saved = 0
-
-    def save_config(self):
-        self.saved += 1
 
 class TestValidateEnginePath:
     def test_none_or_empty_returns_false(self):
@@ -121,7 +113,7 @@ class TestResolveEnginePath:
 
     def test_priority1_config_path(self, mocker):
         """Config path that exists is returned first."""
-        mock_cfg = _Config(engine_path="/usr/local/bin/stockfish")
+        mock_cfg = make_config(engine_path="/usr/local/bin/stockfish")
 
         mocker.patch("shutil.which", return_value=None)
         mocker.patch("os.path.isfile", return_value=True)
@@ -132,7 +124,7 @@ class TestResolveEnginePath:
 
     def test_priority1_config_path_which_resolves(self, mocker):
         """If config path is a bare name, shutil.which resolves it."""
-        mock_cfg = _Config(engine_path="stockfish")
+        mock_cfg = make_config(engine_path="stockfish")
 
         mocker.patch("shutil.which", return_value="/opt/homebrew/bin/stockfish")
         mocker.patch("os.path.isfile", return_value=True)
@@ -143,7 +135,7 @@ class TestResolveEnginePath:
 
     def test_priority1_skips_when_config_empty(self, mocker):
         """Empty config path falls through to PATH lookup."""
-        mock_cfg = _Config(engine_path="")
+        mock_cfg = make_config(engine_path="")
 
         mocker.patch("shutil.which", return_value=None)
         mocker.patch("os.path.isfile", return_value=False)
@@ -158,7 +150,7 @@ class TestResolveEnginePath:
 
     def test_priority1_skips_when_config_path_invalid(self, mocker):
         """Config path that doesn't exist falls through."""
-        mock_cfg = _Config(engine_path="/usr/local/bin/stockfish")
+        mock_cfg = make_config(engine_path="/usr/local/bin/stockfish")
 
         mocker.patch("shutil.which", return_value=None)
         mocker.patch("os.path.isfile", return_value=False)
@@ -168,7 +160,7 @@ class TestResolveEnginePath:
 
     def test_priority2_path_lookup(self, mocker):
         """shutil.which result is returned before common paths."""
-        mock_cfg = _Config(engine_path="")
+        mock_cfg = make_config(engine_path="")
 
         mocker.patch("shutil.which", return_value="/usr/bin/stockfish")
         mocker.patch("os.path.isfile", return_value=True)
@@ -179,7 +171,7 @@ class TestResolveEnginePath:
 
     def test_priority2_path_lookup_second_place(self, mocker):
         """shutil.which returning None -> skip to common paths."""
-        mock_cfg = _Config(engine_path="")
+        mock_cfg = make_config(engine_path="")
 
         mocker.patch("shutil.which", return_value=None)
         mocker.patch("os.path.isfile", return_value=True)
@@ -194,7 +186,7 @@ class TestResolveEnginePath:
 
     def test_priority3_common_paths_checked(self, mocker):
         """Common paths are checked after PATH."""
-        mock_cfg = _Config(engine_path="")
+        mock_cfg = make_config(engine_path="")
 
         def which_side_effect(cmd, **kw):
             return None
@@ -217,7 +209,7 @@ class TestResolveEnginePath:
 
     def test_priority4_downloaded_dir(self, mocker):
         """Previously-downloaded binary in engine data dir is found."""
-        mock_cfg = _Config(engine_path="")
+        mock_cfg = make_config(engine_path="")
 
         engine_data_dir = "/tmp/engine_data"
         mocker.patch("shutil.which", return_value=None)
@@ -234,7 +226,7 @@ class TestResolveEnginePath:
 
     def test_all_priorities_fail_returns_none(self, mocker):
         """When nothing is found, returns None."""
-        mock_cfg = _Config(engine_path="")
+        mock_cfg = make_config(engine_path="")
 
         mocker.patch("shutil.which", return_value=None)
         mocker.patch("src.backend.analysis.engine.get_stockfish_common_paths",
@@ -453,7 +445,7 @@ class TestEngineLifecycle:
         assert manager.engine is not None
 
     def test_apply_settings_from_config_reloads_values(self, mocker):
-        config = _Config(engine_threads=3, engine_hash=256)
+        config = make_config(engine_threads=3, engine_hash=256)
         manager = EngineManager("/fake/stockfish")
         manager.config_manager = config
         manager.engine = mocker.Mock()
@@ -464,7 +456,7 @@ class TestEngineLifecycle:
         assert manager.options["Hash"] == 256
 
     def test_options_from_config_uses_configured_values(self, mocker):
-        config = _Config(engine_threads=4, engine_hash=512)
+        config = make_config(engine_threads=4, engine_hash=512)
 
         assert options_from_config(config) == {"Threads": 4, "Hash": 512}
 
@@ -537,7 +529,7 @@ class TestGetBestMove:
 
 class TestResolveFallbackConfig:
     def test_stale_config_is_updated_to_working_path(self, mocker):
-        class _StaleConfig(_Config):
+        class _StaleEnginePath(FakeConfig):
             def __init__(self):
                 super().__init__(engine_path="")
                 self.config["engine_path"] = "/stale/stockfish"
@@ -552,7 +544,7 @@ class TestResolveFallbackConfig:
             def engine_path(self, _value):
                 pass
 
-        config = _StaleConfig()
+        config = _StaleEnginePath()
         mocker.patch("shutil.which", return_value="/usr/bin/stockfish")
         mocker.patch("os.path.isfile", return_value=True)
         mocker.patch("os.access", return_value=True)
@@ -573,7 +565,7 @@ class TestResolveFallbackConfig:
         which.assert_called_once()
 
     def test_deep_probe_rejects_binary_that_fails_handshake(self, mocker):
-        config = _Config(engine_path="/broken/stockfish")
+        config = make_config(engine_path="/broken/stockfish")
         mocker.patch("os.path.isfile", return_value=True)
         mocker.patch("os.access", return_value=True)
         mocker.patch("shutil.which", return_value=None)

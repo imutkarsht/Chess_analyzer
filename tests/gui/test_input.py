@@ -1,33 +1,8 @@
-"""Central input components: states, affordances, and the single-source guard."""
-
-import ast
-from pathlib import Path
+"""Central input components: states and affordances."""
 
 from PyQt6.QtWidgets import QLineEdit
 
-from scripts.hygiene_rules import RAW_INPUT_ALLOWLIST, RAW_INPUT_CLASSES
 from src.gui.components import Input, TextArea
-
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "src"
-
-
-def test_no_raw_text_widgets_outside_the_central_component():
-    offenders = []
-    for path in SRC.rglob("*.py"):
-        relative = path.relative_to(ROOT).as_posix()
-        if relative in RAW_INPUT_ALLOWLIST:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id in RAW_INPUT_CLASSES
-            ):
-                offenders.append(f"{relative}:{node.lineno} constructs {node.func.id}")
-
-    assert offenders == []
 
 
 def test_invalid_state_is_a_property_not_a_stylesheet_swap(qtbot):

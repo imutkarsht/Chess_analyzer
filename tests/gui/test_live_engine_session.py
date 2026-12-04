@@ -2,8 +2,10 @@
 
 from src.backend.analysis.engine_line import EngineLine
 from src.gui.engine_lines import LiveEngineSession
+from tests.support.data import load_fen
+from tests.support.fakes import make_config
 
-FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+FEN = load_fen("after_e4")
 
 
 def _session(mocker, config=None):
@@ -109,10 +111,7 @@ def test_unchanged_lines_are_not_re_emitted(mocker):
 
 
 def test_rendered_line_count_follows_the_live_engine_lines_setting(mocker):
-    class _Config:
-        live_multi_pv = 3
-
-    session, _worker, slots = _session(mocker, config=_Config())
+    session, _worker, slots = _session(mocker, config=make_config(live_multi_pv=3))
     emitted = []
     session.lines_changed.connect(emitted.append)
     session.request(FEN)

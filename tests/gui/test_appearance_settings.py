@@ -9,57 +9,11 @@ from src.gui.views.settings.board_pieces_settings import BoardPiecesSettings
 from src.gui.views.settings.sound_settings import SoundSettings
 from src.gui.views.settings.theme_accent_settings import ThemeAccentSettings
 from src.gui.views.settings.window_layout_settings import WindowLayoutSettings
-
-
-class _FakeConfig:
-    """Minimal ConfigManager stand-in; these widgets only read and assign keys."""
-
-    def __init__(self, overrides=None):
-        self.config = {
-            "theme_mode": "system",
-            "board_theme": "Green",
-            "piece_theme": "Standard",
-            "accent_mode": "system",
-            "accent_color": "#FF9500",
-            "tint_enabled": False,
-            "toast_position": "top_right",
-            "icon_style": "fontawesome",
-            "board_show_coordinates": True,
-            "board_show_classification": True,
-            "board_show_best_move_arrow": True,
-            "board_show_last_move": True,
-            "board_show_eval_bar": True,
-            "board_wheel_navigation": True,
-            "sidebar_start_collapsed": False,
-            "history_view_mode": "compact",
-            "remember_window_geometry": True,
-            "tooltips_enabled": True,
-            "sound_enabled": True,
-            "sound_volume": 50,
-        }
-        self.config.update(overrides or {})
-
-    def get(self, key, default=None):
-        return self.config.get(key, default)
-
-    def set(self, key, value):
-        self.config[key] = value
-
-    @property
-    def board_theme(self):
-        return self.config["board_theme"]
-
-    @property
-    def piece_theme(self):
-        return self.config["piece_theme"]
-
-    @property
-    def sidebar_start_collapsed(self):
-        return self.config["sidebar_start_collapsed"]
+from tests.support.fakes import make_config
 
 
 def test_board_display_toggles_reflect_saved_config(qapp):
-    config = _FakeConfig(
+    config = make_config(
         {"board_show_coordinates": False, "board_show_classification": False}
     )
 
@@ -73,10 +27,10 @@ def test_board_display_toggles_reflect_saved_config(qapp):
 
 
 def test_settings_booleans_use_switch_variant(qapp):
-    board = BoardPiecesSettings(_FakeConfig())
-    layout = WindowLayoutSettings(_FakeConfig())
-    sound = SoundSettings(_FakeConfig())
-    theme = ThemeAccentSettings(_FakeConfig())
+    board = BoardPiecesSettings(make_config())
+    layout = WindowLayoutSettings(make_config())
+    sound = SoundSettings(make_config())
+    theme = ThemeAccentSettings(make_config())
 
     switches = (
         board.coordinates_checkbox,
@@ -99,7 +53,7 @@ def test_motion_mode_selection_updates_the_global_policy(qapp, monkeypatch):
 
     applied = []
     monkeypatch.setattr(Motion, "set_mode", lambda mode: applied.append(mode))
-    widget = WindowLayoutSettings(_FakeConfig())
+    widget = WindowLayoutSettings(make_config())
 
     widget.motion_combo.set_current_value("off")
 
@@ -108,7 +62,7 @@ def test_motion_mode_selection_updates_the_global_policy(qapp, monkeypatch):
 
 
 def test_board_display_toggles_write_config_and_request_repaint(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = BoardPiecesSettings(config)
     repaints = []
     widget.theme_refreshed.connect(lambda: repaints.append(True))
@@ -131,7 +85,7 @@ def test_board_display_toggles_write_config_and_request_repaint(qapp):
     ],
 )
 def test_board_annotation_toggles_persist_and_repaint(qapp, attribute, key):
-    config = _FakeConfig()
+    config = make_config()
     widget = BoardPiecesSettings(config)
     repaints = []
     widget.theme_refreshed.connect(lambda: repaints.append(True))
@@ -147,7 +101,7 @@ def test_board_annotation_toggles_persist_and_repaint(qapp, attribute, key):
 
 
 def test_wheel_navigation_toggle_persists_and_repaints(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = BoardPiecesSettings(config)
     repaints = []
     widget.theme_refreshed.connect(lambda: repaints.append(True))
@@ -161,7 +115,7 @@ def test_wheel_navigation_toggle_persists_and_repaints(qapp):
 
 
 def test_board_advanced_rows_hide_in_basic_mode(qapp):
-    widget = BoardPiecesSettings(_FakeConfig())
+    widget = BoardPiecesSettings(make_config())
 
     widget.set_advanced_visible(False)
 
@@ -173,7 +127,7 @@ def test_board_advanced_rows_hide_in_basic_mode(qapp):
 
 
 def test_sidebar_mode_radio_reflects_saved_config(qapp):
-    widget = WindowLayoutSettings(_FakeConfig({"sidebar_start_collapsed": True}))
+    widget = WindowLayoutSettings(make_config({"sidebar_start_collapsed": True}))
 
     assert widget.sidebar_collapsed_radio.isChecked() is True
     assert widget.sidebar_expanded_radio.isChecked() is False
@@ -181,7 +135,7 @@ def test_sidebar_mode_radio_reflects_saved_config(qapp):
 
 
 def test_sidebar_mode_radio_writes_config_and_notifies(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = WindowLayoutSettings(config)
     changes = []
     widget.sidebar_prefs_changed.connect(lambda: changes.append(True))
@@ -199,7 +153,7 @@ def test_sidebar_mode_radio_writes_config_and_notifies(qapp):
 
 
 def test_history_view_mode_persists_and_notifies(qapp):
-    config = _FakeConfig({"history_view_mode": "compact"})
+    config = make_config({"history_view_mode": "compact"})
     widget = WindowLayoutSettings(config)
     changes = []
     widget.history_view_changed.connect(lambda: changes.append(True))
@@ -215,7 +169,7 @@ def test_history_view_mode_persists_and_notifies(qapp):
 
 
 def test_remember_window_geometry_toggle_persists(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = WindowLayoutSettings(config)
 
     assert widget.remember_window_checkbox.isChecked() is True
@@ -229,7 +183,7 @@ def test_remember_window_geometry_toggle_persists(qapp):
 def test_tooltips_toggle_persists_and_updates_the_manager(qapp):
     manager = TooltipManager.instance(qapp)
     manager.set_enabled(True)
-    config = _FakeConfig()
+    config = make_config()
     widget = WindowLayoutSettings(config)
 
     assert widget.tooltips_checkbox.isChecked() is True
@@ -245,7 +199,7 @@ def test_tooltips_toggle_persists_and_updates_the_manager(qapp):
 
 
 def test_board_theme_change_persists_and_requests_repaint(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = BoardPiecesSettings(config)
     repaints = []
     widget.theme_refreshed.connect(lambda: repaints.append(True))
@@ -258,7 +212,7 @@ def test_board_theme_change_persists_and_requests_repaint(qapp):
 
 
 def test_piece_theme_change_persists_and_requests_repaint(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = BoardPiecesSettings(config)
     repaints = []
     widget.theme_refreshed.connect(lambda: repaints.append(True))
@@ -276,7 +230,7 @@ def test_theme_card_selection_persists_and_applies_theme(qapp, monkeypatch):
 
     applied = []
     monkeypatch.setattr(ThemeManager, "set_theme_mode", lambda mode: applied.append(mode))
-    config = _FakeConfig()
+    config = make_config()
     widget = ThemeAccentSettings(config)
 
     widget.gallery.cards["dark"].click()
@@ -291,7 +245,7 @@ def test_tint_row_is_visible_only_for_light_and_dark(qapp, monkeypatch):
     from src.gui.theme import ThemeManager
 
     monkeypatch.setattr(ThemeManager, "set_theme_mode", lambda mode: None)
-    config = _FakeConfig({"theme_mode": "system"})
+    config = make_config({"theme_mode": "system"})
     widget = ThemeAccentSettings(config)
     assert widget.tint_row.isHidden() is True
 
@@ -308,7 +262,7 @@ def test_tint_checkbox_persists_and_applies(qapp, monkeypatch):
 
     applied = []
     monkeypatch.setattr(ThemeManager, "set_tint_enabled", lambda enabled: applied.append(enabled))
-    config = _FakeConfig({"theme_mode": "dark"})
+    config = make_config({"theme_mode": "dark"})
     widget = ThemeAccentSettings(config)
 
     assert widget.tint_row.isHidden() is False
@@ -328,7 +282,7 @@ def test_icon_style_persists_and_applies(qapp, monkeypatch):
         "set_pack",
         classmethod(lambda cls, value: calls.append(value) or True),
     )
-    config = _FakeConfig({"icon_style": "fontawesome"})
+    config = make_config({"icon_style": "fontawesome"})
     widget = ThemeAccentSettings(config)
 
     widget.icon_style_combo.setCurrentIndex(
@@ -347,7 +301,7 @@ def test_accent_preset_writes_config_and_applies(qapp, monkeypatch):
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda mode: None)
     monkeypatch.setattr(ThemeManager, "set_accent", lambda color: applied.append(color))
     monkeypatch.setattr(ThemeManager, "mode", classmethod(lambda cls: "light"))
-    config = _FakeConfig()
+    config = make_config()
     widget = ThemeAccentSettings(config)
 
     widget.accent_buttons["Blue"].click()
@@ -365,7 +319,7 @@ def test_dark_mode_accent_presets_are_softer(qapp, monkeypatch):
 
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda mode: None)
     monkeypatch.setattr(ThemeManager, "mode", classmethod(lambda cls: "dark"))
-    widget = ThemeAccentSettings(_FakeConfig())
+    widget = ThemeAccentSettings(make_config())
 
     assert widget.accent_buttons["Blue"].color == "#6F9BD8"
     assert widget.accent_buttons["Green"].color == "#5FB894"
@@ -391,7 +345,7 @@ def test_preset_accent_remaps_when_theme_mode_changes(qapp, monkeypatch):
     )
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda _mode: None)
     monkeypatch.setattr(ThemeManager, "set_accent", lambda color: applied.append(color))
-    config = _FakeConfig(
+    config = make_config(
         {"theme_mode": "dark", "accent_mode": "custom", "accent_color": "#6F9BD8"}
     )
     widget = ThemeAccentSettings(config)
@@ -429,7 +383,7 @@ def test_non_preset_accents_do_not_remap_on_theme_change(
     )
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda _mode: None)
     monkeypatch.setattr(ThemeManager, "set_accent", lambda color: applied.append(color))
-    config = _FakeConfig(
+    config = make_config(
         {
             "theme_mode": "dark",
             "accent_mode": accent_mode,
@@ -452,7 +406,7 @@ def test_system_accent_action_restores_system_mode(qapp, monkeypatch):
     applied = []
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda mode: applied.append(mode))
     monkeypatch.setattr(ThemeManager, "set_accent", lambda color: None)
-    config = _FakeConfig({"accent_mode": "custom", "accent_color": "#3B82F6"})
+    config = make_config({"accent_mode": "custom", "accent_color": "#3B82F6"})
     widget = ThemeAccentSettings(config)
 
     widget.system_accent_btn.click()
@@ -475,7 +429,7 @@ def test_custom_accent_dialog_persists_colour(qapp, monkeypatch):
         "getColor",
         lambda *args, **kwargs: QColor("#123456"),
     )
-    config = _FakeConfig()
+    config = make_config()
     widget = ThemeAccentSettings(config)
 
     widget.custom_accent_btn.click()
@@ -492,7 +446,7 @@ def test_stored_custom_accent_selects_matching_preset(qapp, monkeypatch):
 
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda mode: None)
     widget = ThemeAccentSettings(
-        _FakeConfig({"accent_mode": "custom", "accent_color": "#3B82F6"})
+        make_config({"accent_mode": "custom", "accent_color": "#3B82F6"})
     )
 
     assert widget.accent_buttons["Blue"].isChecked() is True
@@ -505,7 +459,7 @@ def test_stored_custom_accent_without_preset_marks_custom(qapp, monkeypatch):
 
     monkeypatch.setattr(ThemeManager, "set_accent_mode", lambda mode: None)
     widget = ThemeAccentSettings(
-        _FakeConfig({"accent_mode": "custom", "accent_color": "#123456"})
+        make_config({"accent_mode": "custom", "accent_color": "#123456"})
     )
 
     assert widget.custom_accent_btn.isChecked() is True
@@ -514,7 +468,7 @@ def test_stored_custom_accent_without_preset_marks_custom(qapp, monkeypatch):
 
 
 def test_sound_volume_defaults_and_persists(qapp):
-    config = _FakeConfig()
+    config = make_config()
     widget = SoundSettings(config)
 
     assert widget.volume_input.text() == "50"
@@ -527,7 +481,7 @@ def test_sound_volume_defaults_and_persists(qapp):
 
 
 def test_sound_volume_is_advanced_only(qapp):
-    widget = SoundSettings(_FakeConfig())
+    widget = SoundSettings(make_config())
 
     widget.set_advanced_visible(False)
 
