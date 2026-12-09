@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/v2.1/showcasevideo.mp4" target="_blank">
-    <img src="https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/03_analysis.png" alt="Chess Analyzer Pro analysis view" width="90%">
+    <img src="https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-loaded.png" alt="Chess Analyzer Pro analysis view" width="90%">
     <br>
     <sub>▶ Watch the showcase video</sub>
   </a>
@@ -64,23 +64,23 @@ Every feature is documented in [docs/How_to_use.md](docs/How_to_use.md).
 
 | Deep Analysis & Live Lines | Opening Explorer |
 | :-: | :-: |
-| ![Analysis View](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/03_analysis.png) | ![Opening Explorer](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/11_explorer_engine.png) |
+| ![Analysis View](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-loaded.png) | ![Opening Explorer](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/explorer-engine.png) |
 
 | AI Coach Summary | Playable Variations |
 | :-: | :-: |
-| ![AI Coach Summary](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/07_coach_summary.png) | ![Variations](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/09_variations.png) |
+| ![AI Coach Summary](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-tab-coach.png) | ![Variations](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-variation.png) |
 
 | Settings — Analysis | Settings — AI Coach |
 | :-: | :-: |
-| ![Settings Analysis](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/19_settings_analysis.png) | ![Settings AI Coach](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/21_settings_ai_coach.png) |
+| ![Settings Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/settings.analysis.png) | ![Settings AI Coach](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/settings.integrations.png) |
 
 | Game Report | Per-Game Tactics |
 | :-: | :-: |
-| ![Game Report](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/05_analysis_report.png) | ![Per-Game Tactics](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/06_analysis_tactics.png) |
+| ![Game Report](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-tab-report.png) | ![Per-Game Tactics](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-tab-tactics.png) |
 
 | Batch Analysis Queue | Load Game |
 | :-: | :-: |
-| ![Batch Analysis](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/16_history_batch_running.png) | ![Load Game](https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/readme_2.6.0/23_load_game.png) |
+| ![Batch Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/history-batch-running.png) | ![Load Game](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/dialog-load-game-online.png) |
 
 ## Installation
 
