@@ -248,7 +248,7 @@ class TestExport:
         assert "Analyze this game" in panel.report_tab.btn_export_pgn.toolTip()
 
     def test_analysis_panel_exports_the_current_game_as_pgn(
-        self, panel, tmp_path, monkeypatch
+        self, panel, tmp_path, monkeypatch, qtbot
     ):
         from PyQt6.QtWidgets import QFileDialog
 
@@ -261,6 +261,7 @@ class TestExport:
         panel.set_game(_game())
 
         panel.report_tab.btn_export_pgn.click()
+        qtbot.waitUntil(lambda: panel.report_tab._export_worker is None, timeout=5000)
 
         exported = output.read_text(encoding="utf-8")
         parsed = chess.pgn.read_game(io.StringIO(exported))

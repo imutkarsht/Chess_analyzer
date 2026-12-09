@@ -1,3 +1,4 @@
+import multiprocessing
 import os
 import subprocess
 import sys
@@ -261,4 +262,6 @@ def main():
         sys.exit(1)
 
 if __name__ == "__main__":
+    # Required before spawning the PGN export process in a PyInstaller build.
+    multiprocessing.freeze_support()
     main()

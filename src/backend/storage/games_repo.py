@@ -100,7 +100,7 @@ def _fen_after_move(fen_before: str | None, uci: str | None, chess960: bool = Fa
 
 
 def _normalize_analysis_status(
-    summary: dict[str, Any], moves_json: str
+    summary: dict[str, Any], moves_data: list[Any] | None
 ) -> str | None:
     """Return the filterable status for externally supplied game rows.
 
@@ -113,18 +113,13 @@ def _normalize_analysis_status(
 
     analyzed = _to_int_or_none(summary.get("analyzed_moves"))
     total = _to_int_or_none(summary.get("total_moves"))
-    if analyzed is None and moves_json:
-        try:
-            moves_data = json.loads(moves_json)
-        except (json.JSONDecodeError, TypeError, ValueError):
-            moves_data = []
-        if isinstance(moves_data, list) and moves_data:
-            total = len(moves_data)
-            analyzed = sum(
-                1
-                for move in moves_data
-                if isinstance(move, dict) and move.get("classification")
-            )
+    if analyzed is None and isinstance(moves_data, list) and moves_data:
+        total = len(moves_data)
+        analyzed = sum(
+            1
+            for move in moves_data
+            if isinstance(move, dict) and move.get("classification")
+        )
 
     if analyzed is None:
         return None
@@ -357,32 +352,34 @@ class GamesRepo:
             except Exception:
                 summary_dict = {}
 
-        if not has_current_tactics(summary_dict) and moves_json:
+        moves_data: list[Any] | None = None
+        if moves_json:
             try:
-                moves_data = json.loads(moves_json)
-                if moves_data:
-                    summary_dict, _, _ = enrich_summary_with_tactics(
-                        summary_dict, moves_data, result, speed_category=speed_category or "Blitz"
-                    )
-                    summary_json = json.dumps(summary_dict)
+                decoded_moves = json.loads(moves_json)
+                if isinstance(decoded_moves, list):
+                    moves_data = decoded_moves
+            except (json.JSONDecodeError, TypeError, ValueError):
+                moves_data = None
+
+        if not has_current_tactics(summary_dict) and moves_data:
+            try:
+                summary_dict, _, _ = enrich_summary_with_tactics(
+                    summary_dict, moves_data, result, speed_category=speed_category or "Blitz"
+                )
+                summary_json = json.dumps(summary_dict)
             except Exception as e:
                 logger.debug("Failed computing tactics for dict row %s: %s", gid, e)
 
         move_count = _to_int_or_none(d.get("move_count"))
         last_fen = d.get("last_fen") or None
-        if moves_json and (move_count is None or last_fen is None):
-            try:
-                parsed_moves = json.loads(moves_json)
-            except (json.JSONDecodeError, TypeError, ValueError):
-                parsed_moves = []
-            if isinstance(parsed_moves, list) and parsed_moves:
-                if move_count is None:
-                    move_count = (len(parsed_moves) + 1) // 2
-                if not last_fen and isinstance(parsed_moves[-1], dict):
-                    last_fen = _fen_after_move(
-                        parsed_moves[-1].get("fen_before"),
-                        parsed_moves[-1].get("uci"),
-                    )
+        if moves_data and (move_count is None or last_fen is None):
+            if move_count is None:
+                move_count = (len(moves_data) + 1) // 2
+            if not last_fen and isinstance(moves_data[-1], dict):
+                last_fen = _fen_after_move(
+                    moves_data[-1].get("fen_before"),
+                    moves_data[-1].get("uci"),
+                )
         if move_count is None:
             move_count = move_count_from_pgn(pgn) or 0
 
@@ -460,7 +457,7 @@ class GamesRepo:
             "move_count": move_count,
             "last_fen": last_fen,
             "analysis_status": _normalize_analysis_status(
-                summary_dict, moves_json
+                summary_dict, moves_data
             ),
             "pgn": pgn,
             "summary_json": summary_json,
@@ -547,6 +544,30 @@ class GamesRepo:
         except Exception as e:
             logger.error("Failed to execute save_games_bulk: %s", e)
             return 0
+
+    def save_game_rows_bulk(self, rows: list[dict[str, Any]]) -> int:
+        """Insert CSV rows without overwriting any existing game.
+
+        Returns the number of inserted rows. ``INSERT OR IGNORE`` lets the
+        caller stream chunks without pre-loading every known game id and
+        without one existence check per row.
+        """
+        if not rows:
+            return 0
+        prepared: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                prepared.append(self._prepare_game_dict_row(row))
+            except Exception as exc:
+                logger.error("Failed preparing CSV game row: %s", exc)
+        if not prepared:
+            return 0
+
+        with self._get_connection() as conn:
+            before = conn.total_changes
+            conn.executemany(INSERT_GAME_IGNORE_SQL, prepared)
+            conn.commit()
+            return conn.total_changes - before
 
     def save_unanalyzed_games_bulk(
         self, games: list[GameAnalysis]
@@ -895,7 +916,9 @@ class GamesRepo:
             return None
         return self.row_to_game_analysis(row_dict)
 
-    def row_to_game_analysis(self, g_dict: dict[str, Any]) -> GameAnalysis:
+    def row_to_game_analysis(
+        self, g_dict: dict[str, Any], *, for_export: bool = False
+    ) -> GameAnalysis:
         from src.backend.domain.termination import detect_termination
         from src.backend.storage.models import GameMetadata, MoveAnalysis
         from src.backend.storage.pgn_parser import PGNParser
@@ -931,7 +954,7 @@ class GamesRepo:
             )
 
         summary = {}
-        if g_dict.get("summary_json"):
+        if not for_export and g_dict.get("summary_json"):
             try:
                 summary = json.loads(g_dict["summary_json"])
             except (json.JSONDecodeError, TypeError, ValueError):
@@ -945,7 +968,9 @@ class GamesRepo:
             except Exception as e:
                 logger.error("Failed to parse moves_json: %s", e)
 
-        if not moves and g_dict.get("pgn"):
+        # Export already has the stored PGN and does not annotate unanalyzed
+        # rows, so the full-game fallback parse is unnecessary there.
+        if not moves and not for_export and g_dict.get("pgn"):
             try:
                 parsed_games = PGNParser.parse_pgn_text(g_dict["pgn"])
                 if parsed_games:
@@ -953,24 +978,27 @@ class GamesRepo:
             except Exception as e:
                 logger.error("Failed to parse pgn: %s", e)
 
-        # The detector is the canonical History description. Keep the raw
-        # PGN/API header for export unless it is empty or generic.
-        term_mode, term_desc = detect_termination(
-            headers={
-                "Result": metadata.result,
-                "White": metadata.white,
-                "Black": metadata.black,
-                "Termination": metadata.termination or "",
-            },
-            moves=moves,
-            starting_fen=metadata.starting_fen,
-            chess960=metadata.chess960,
-        )
-        metadata.termination_mode = term_mode
-        metadata.termination = _canonical_termination(
-            term_mode, term_desc, metadata.termination
-        )
-        metadata.termination_description = term_desc
+        if for_export:
+            metadata.termination_description = metadata.termination
+        else:
+            # The detector is the canonical History description. Keep the raw
+            # PGN/API header for export unless it is empty or generic.
+            term_mode, term_desc = detect_termination(
+                headers={
+                    "Result": metadata.result,
+                    "White": metadata.white,
+                    "Black": metadata.black,
+                    "Termination": metadata.termination or "",
+                },
+                moves=moves,
+                starting_fen=metadata.starting_fen,
+                chess960=metadata.chess960,
+            )
+            metadata.termination_mode = term_mode
+            metadata.termination = _canonical_termination(
+                term_mode, term_desc, metadata.termination
+            )
+            metadata.termination_description = term_desc
 
         return GameAnalysis(
             game_id=g_dict["id"],

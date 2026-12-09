@@ -42,10 +42,14 @@ class AnnotatedPGNExporter:
             )
 
         if game.moves:
+            # One board for the whole mainline: GameNode.board() replays from the
+            # root, which made per-move annotation quadratic in move count.
+            board = pgn_game.board()
             for move_analysis, node in zip(game.moves, mainline, strict=True):
-                cls._validate_move_identity(game, move_analysis, node)
+                cls._validate_move_identity(game, move_analysis, node, board)
                 cls._annotate_move(node, move_analysis)
-                cls._add_pv_variations(node.parent, move_analysis)
+                cls._add_pv_variations(node.parent, move_analysis, board)
+                board.push(node.move)
 
         exporter = chess.pgn.StringExporter(
             headers=True, variations=True, comments=True, columns=None
@@ -158,7 +162,10 @@ class AnnotatedPGNExporter:
 
     @staticmethod
     def _validate_move_identity(
-        game: GameAnalysis, move_analysis: MoveAnalysis, node: chess.pgn.ChildNode
+        game: GameAnalysis,
+        move_analysis: MoveAnalysis,
+        node: chess.pgn.ChildNode,
+        board: chess.Board,
     ) -> None:
         if move_analysis.uci:
             if node.move.uci() != move_analysis.uci:
@@ -168,7 +175,7 @@ class AnnotatedPGNExporter:
                 )
             return
         if move_analysis.san:
-            pgn_san = node.parent.board().san(node.move)
+            pgn_san = board.san(node.move)
             if pgn_san != move_analysis.san:
                 raise ValueError(
                     f"Game {game.game_id} move {move_analysis.ply} does not match "
@@ -295,7 +302,10 @@ class AnnotatedPGNExporter:
 
     @classmethod
     def _add_pv_variations(
-        cls, parent: chess.pgn.GameNode, move: MoveAnalysis
+        cls,
+        parent: chess.pgn.GameNode,
+        move: MoveAnalysis,
+        board: chess.Board,
     ) -> None:
         if parent is None:
             return
@@ -304,12 +314,12 @@ class AnnotatedPGNExporter:
         for line in (move.multi_pvs or [])[:2]:
             if isinstance(line, dict):
                 raw_pv = line.get("pv_uci") or line.get("pv") or []
-                pv = cls._validated_pv(parent.board(), raw_pv)
+                pv = cls._validated_pv(board, raw_pv)
                 if pv and pv not in lines:
                     lines.append(pv)
 
         if move.pv and len(lines) < 2:
-            pv = cls._validated_pv(parent.board(), move.pv)
+            pv = cls._validated_pv(board, move.pv)
             if pv and pv not in lines:
                 lines.append(pv)
 
@@ -362,3 +372,17 @@ class AnnotatedPGNExporter:
                 return
             node = node.add_variation(move)
             diverged = True
+
+
+def render_analyzed_game(game: GameAnalysis) -> str:
+    """Process-safe task entry point for one analyzed game."""
+    return AnnotatedPGNExporter.export_game(game)
+
+
+def render_unanalyzed_game(
+    game_id: str, pgn_content: str | None, move_count: int | None
+) -> str:
+    """Process-safe task entry point for raw unanalyzed PGN validation."""
+    return AnnotatedPGNExporter.validate_unanalyzed_pgn(
+        game_id, pgn_content, move_count
+    )

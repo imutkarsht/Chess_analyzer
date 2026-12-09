@@ -5,6 +5,7 @@ Tests for PGN Parser - parsing, source detection, edge cases.
 import hashlib
 import threading
 
+import chess.pgn
 import pytest
 
 from src.backend.storage.models import GameAnalysis
@@ -60,6 +61,44 @@ class TestPGNParsing:
         games = PGNParser.parse_pgn_text("This is not a PGN")
         # Parser may return empty or a placeholder - either is acceptable
         assert games == [] or (len(games) == 1 and len(games[0].moves) == 0)
+
+
+class TestLinearParsing:
+    def test_parse_does_not_replay_nodes_to_recompute_san(
+        self, monkeypatch, sample_pgn_chesscom
+    ):
+        def _fail(_node):
+            raise AssertionError("GameNode.san() replays the game from the root")
+
+        monkeypatch.setattr(chess.pgn.ChildNode, "san", _fail)
+
+        games = PGNParser.parse_pgn_text(sample_pgn_chesscom)
+
+        assert games[0].moves
+
+    def test_parse_preserves_the_original_game_text(self):
+        pgn = (
+            '[Event "One"]\n[White "A"]\n[Black "B"]\n[Result "*"]\n\n'
+            "1. e4   e5 *"
+        )
+
+        game = PGNParser.parse_pgn_text(pgn)[0]
+
+        assert game.pgn_content == pgn
+
+    def test_game_stub_reuses_supplied_pgn_text(self, monkeypatch):
+        pgn = '[Event "One"]\n[White "A"]\n[Black "B"]\n[Result "*"]\n\n1. e4 e5 *'
+
+        def _fail(_game, *_args, **_kwargs):
+            raise AssertionError("the stub must not re-serialize the PGN")
+
+        monkeypatch.setattr(chess.pgn.Game, "accept", _fail)
+
+        stub = PGNParser.parse_game_stub(pgn, pgn_content=pgn)
+
+        assert stub is not None
+        assert stub.pgn_content == pgn
+        assert stub.game_id == hashlib.md5(pgn.encode()).hexdigest()
 
 
 class TestSourceDetection:

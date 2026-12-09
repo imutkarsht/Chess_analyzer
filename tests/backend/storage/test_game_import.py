@@ -31,6 +31,26 @@ def test_unanalyzed_bulk_history_uses_detector_termination(tmp_path):
     assert stored.metadata.termination_description == "RipJaw016 won on time"
 
 
+def test_save_game_rows_bulk_ignores_existing_without_lookups(tmp_path, monkeypatch):
+    manager = GameHistoryManager(str(tmp_path / "rows.db"))
+    row = {
+        "id": "row-game",
+        "white": "A",
+        "black": "B",
+        "result": "*",
+        "pgn": "1. e4 e5 *",
+    }
+
+    def _fail(*_args, **_kwargs):
+        raise AssertionError("bulk CSV rows must not check games one by one")
+
+    monkeypatch.setattr(manager._games_repo, "get_game", _fail)
+
+    assert manager.save_game_rows_bulk([row, dict(row)]) == 1
+    assert manager.save_game_rows_bulk([row]) == 0
+    assert manager.game_exists("row-game")
+
+
 def test_save_unanalyzed_bulk_inserts_once_and_skips_existing(tmp_path):
     manager = GameHistoryManager(str(tmp_path / "history.db"))
     stub = PGNParser.parse_game_stub(_PGN)

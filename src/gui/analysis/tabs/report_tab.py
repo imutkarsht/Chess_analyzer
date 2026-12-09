@@ -15,7 +15,6 @@ from PyQt6.QtWidgets import (
 )
 
 from src.backend.domain.termination import detect_termination
-from src.backend.storage.annotated_pgn import AnnotatedPGNExporter
 from src.constants import CLASSIFICATION_ORDER
 from src.gui.components import (
     Button,
@@ -33,7 +32,9 @@ from src.gui.share import ShareReportDialog, ShareReportRenderer
 from src.gui.styles import Styles
 from src.gui.tactics_meta import classification_tone
 from src.gui.utils.layout import clear_layout
+from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.utils.logger import logger
+from src.workers.history import SingleGamePgnExportWorker
 
 
 class ReportTab(QWidget):
@@ -44,6 +45,8 @@ class ReportTab(QWidget):
         Styles.apply_transparent(self, borderless=False)
         self.resource_manager = ResourceManager()
         self.current_game = None
+        self._export_worker: SingleGamePgnExportWorker | None = None
+        self._export_toast = None
 
         tab_layout = QVBoxLayout(self)
         tab_layout.setContentsMargins(0, 0, 0, 0)
@@ -284,7 +287,7 @@ class ReportTab(QWidget):
             self.stats_layout.addWidget(lbl_val_b, i + 1, 3)
 
     def export_annotated_pgn(self) -> None:
-        if self.current_game is None:
+        if self.current_game is None or self._export_worker is not None:
             return
 
         try:
@@ -301,13 +304,41 @@ class ReportTab(QWidget):
             if not Path(file_name).suffix:
                 file_name = f"{file_name}.pgn"
 
-            pgn = AnnotatedPGNExporter.export_game(self.current_game)
-            with Path(file_name).open("w", encoding="utf-8", newline="\n") as output:
-                output.write(pgn)
-            ToastManager.success(self, "Annotated PGN exported.")
+            self.btn_export_pgn.setEnabled(False)
+            self._export_toast = ToastManager.loading(self, "Exporting annotated PGN…")
+            worker = SingleGamePgnExportWorker(self.current_game, file_name)
+            self._export_worker = worker
+            worker.exported.connect(self._on_pgn_exported)
+            worker.error.connect(self._on_pgn_export_error)
+            worker.finished.connect(lambda: remove_worker(worker))
+            worker.finished.connect(self._on_pgn_worker_finished)
+            register_worker(worker)
+            worker.start()
         except Exception as e:
             logger.error("Annotated PGN export failed: %s", e, exc_info=True)
-            ToastManager.error(self, f"Export failed: {e}")
+            self._export_worker = None
+            self.btn_export_pgn.setEnabled(self._has_move_analysis())
+            if self._export_toast is not None:
+                self._export_toast.update(f"Export failed: {e}", variant="error")
+                self._export_toast = None
+            else:
+                ToastManager.error(self, f"Export failed: {e}")
+
+    def _on_pgn_exported(self) -> None:
+        if self._export_toast is not None:
+            self._export_toast.update("Annotated PGN exported.", variant="success")
+            self._export_toast = None
+
+    def _on_pgn_export_error(self, message: str) -> None:
+        if self._export_toast is not None:
+            self._export_toast.update(f"Export failed: {message}", variant="error")
+            self._export_toast = None
+
+    def _on_pgn_worker_finished(self) -> None:
+        self._export_worker = None
+        self.btn_export_pgn.setEnabled(
+            self.current_game is not None and self._has_move_analysis()
+        )
 
     def open_share_report(self) -> None:
         if not ShareReportRenderer.can_render(self.current_game):

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from PyQt6 import sip
 from PyQt6.QtCore import (
     QAbstractAnimation,
     QEasingCurve,
@@ -273,10 +274,11 @@ class Motion:
             animation.setStartValue(start)
         animation.setEndValue(to)
         if replace:
+            # Never run Python from QObject.destroyed: on macOS/PyQt6 that
+            # executes while the QPropertyAnimation wrapper is being torn down
+            # and can segfault. Dead entries are pruned lazily instead.
             animation.finished.connect(lambda: cls._forget(key, animation))
-            animation.destroyed.connect(
-                lambda *_: cls._forget(key, animation, delete=False)
-            )
+            cls._prune()
             cls._running[key] = animation
         if autostart:
             animation.start()
@@ -409,6 +411,13 @@ class Motion:
             pass
 
     # -- internals ----------------------------------------------------------
+
+    @classmethod
+    def _prune(cls) -> None:
+        """Drop wrappers whose C++ animation was deleted without finishing."""
+        for key, animation in list(cls._running.items()):
+            if sip.isdeleted(animation):
+                cls._running.pop(key, None)
 
     @classmethod
     def _take(cls, key: tuple[int, bytes]) -> QPropertyAnimation | None:

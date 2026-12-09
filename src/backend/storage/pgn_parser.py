@@ -293,40 +293,33 @@ class PGNParser:
         """Parse the first game with moves or meaningful terminating metadata."""
         handle = io.StringIO(text)
         while _skip_leading_comments(handle):
+            start = handle.tell()
             game = chess.pgn.read_game(handle)
             if game is None:
                 break
             if game.next() is None and not _has_meaningful_headers(game):
                 continue
-            return PGNParser._convert_to_game_analysis(game)
+            return PGNParser._convert_to_game_analysis(game, text[start:handle.tell()])
         return None
 
     @staticmethod
     def parse_pgn_file(file_path: str) -> list[GameAnalysis]:
         logger.info("Parsing PGN file: %s", file_path)
-        games = []
         try:
             with open(file_path, encoding="utf-8") as f:
-                while True:
-                    game = chess.pgn.read_game(f)
-                    if game is None:
-                        break
-                    # Skip games with no moves unless they are real no-show /
-                    # forfeit records with meaningful headers.
-                    if game.next() is None and not _has_meaningful_headers(game):
-                        continue
-                    games.append(PGNParser._convert_to_game_analysis(game))
+                games = PGNParser.parse_pgn_text(f.read())
             logger.info("Successfully parsed %d game(s) from %s", len(games), file_path)
+            return games
         except Exception as e:
             logger.error("Failed to parse PGN file %s: %s", file_path, e)
             raise
-        return games
 
     @staticmethod
     def parse_pgn_text(text: str) -> list[GameAnalysis]:
         games = []
         pgn_io = io.StringIO(text)
-        while True:
+        while _skip_leading_comments(pgn_io):
+            start = pgn_io.tell()
             game = chess.pgn.read_game(pgn_io)
             if game is None:
                 break
@@ -334,7 +327,11 @@ class PGNParser:
             # records with meaningful headers.
             if game.next() is None and not _has_meaningful_headers(game):
                 continue
-            games.append(PGNParser._convert_to_game_analysis(game))
+            # Keep the original PGN slice: re-serializing the parsed game is
+            # redundant and changes the deterministic md5 identity.
+            games.append(
+                PGNParser._convert_to_game_analysis(game, text[start:pgn_io.tell()])
+            )
         logger.debug("Successfully parsed %d game(s) from PGN text", len(games))
         return games
 
@@ -381,10 +378,17 @@ class PGNParser:
         return metadata, headers
 
     @staticmethod
-    def parse_game_stub(text: str) -> GameAnalysis | None:
-        """Parse metadata and canonical identity without per-move analysis."""
+    def parse_game_stub(
+        text: str, pgn_content: str | None = None
+    ) -> GameAnalysis | None:
+        """Parse metadata and canonical identity without per-move analysis.
+
+        ``pgn_content`` lets importers reuse the original PGN slice instead of
+        re-serializing the parsed game.
+        """
         handle = io.StringIO(text)
         while _skip_leading_comments(handle):
+            start = handle.tell()
             game = chess.pgn.read_game(handle)
             if game is None:
                 break
@@ -394,7 +398,8 @@ class PGNParser:
             final_board = game.end().board()
             metadata.move_count = (len(final_board.move_stack) + 1) // 2
             metadata.last_fen = final_board.fen()
-            pgn_content = str(game)
+            if pgn_content is None:
+                pgn_content = text[start:handle.tell()]
             game_id = hashlib.md5(
                 normalize_lichess_site_for_id(pgn_content).encode("utf-8")
             ).hexdigest()
@@ -407,7 +412,9 @@ class PGNParser:
         return None
 
     @staticmethod
-    def _convert_to_game_analysis(game: chess.pgn.Game) -> GameAnalysis:
+    def _convert_to_game_analysis(
+        game: chess.pgn.Game, pgn_content: str | None = None
+    ) -> GameAnalysis:
         metadata, headers = PGNParser._metadata_from_game(game)
         moves = []
         board = game.board()
@@ -454,7 +461,9 @@ class PGNParser:
 
         for node in game.mainline():
             move = node.move
-            san = node.san()
+            # The loop already maintains the position; GameNode.san() would
+            # replay the whole game from the root for every ply.
+            san = board.san(move)
             uci = move.uci()
             fen_before = board.fen()
             side_to_move = board.turn  # who is about to play this move
@@ -502,6 +511,7 @@ class PGNParser:
             moves=moves,
             starting_fen=metadata.starting_fen,
             chess960=metadata.chess960,
+            board=board,
         )
         metadata.termination_mode = term_mode
         metadata.termination_description = term_desc
@@ -509,7 +519,8 @@ class PGNParser:
         # Use hash of PGN content as ID to prevent duplicates. The Site header
         # must be normalized first so URL spelling does not split one game into
         # two history rows.
-        pgn_content = str(game)
+        if pgn_content is None:
+            pgn_content = str(game)
         game_id = hashlib.md5(
             normalize_lichess_site_for_id(pgn_content).encode("utf-8")
         ).hexdigest()

@@ -12,6 +12,7 @@ class CsvImportWorker(QThread):
 
     finished = pyqtSignal(int, int)  # imported_count, skipped_count
     error = pyqtSignal(str)
+    _CHUNK_SIZE = 200
 
     def __init__(self, history_manager: GameHistoryManager, file_path: str, parent=None):
         super().__init__(parent)
@@ -28,20 +29,25 @@ class CsvImportWorker(QThread):
             except OverflowError:
                 csv.field_size_limit(50 * 1024 * 1024)
 
-            existing_ids = self.history_manager.get_all_game_ids()
-            rows_to_save = []
+            imported_count = 0
             skipped_count = 0
+            batch: list[dict] = []
+
+            def flush() -> None:
+                nonlocal imported_count, skipped_count
+                inserted = self.history_manager.save_game_rows_bulk(batch)
+                imported_count += inserted
+                skipped_count += len(batch) - inserted
+                batch.clear()
 
             with open(self.file_path, newline="", encoding="utf-8") as csvfile:
-                reader = csv.DictReader(csvfile)
-                for row in reader:
-                    game_id = row.get("id")
-                    if game_id and game_id in existing_ids:
-                        skipped_count += 1
-                        continue
-                    rows_to_save.append(row)
+                for row in csv.DictReader(csvfile):
+                    batch.append(row)
+                    if len(batch) >= self._CHUNK_SIZE:
+                        flush()
+            if batch:
+                flush()
 
-            imported_count = self.history_manager.save_games_bulk(rows_to_save)
             self.finished.emit(imported_count, skipped_count)
         except Exception as e:
             logger.error(f"Background game import failed: {e}")
