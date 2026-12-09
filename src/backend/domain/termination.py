@@ -16,22 +16,28 @@ def detect_termination(
     moves: list[MoveAnalysis],
     starting_fen: str | None = None,
     chess960: bool = False,
+    board: chess.Board | None = None,
 ) -> tuple[str, str]:
     """Return ``(termination_mode, termination_description)``.
 
-    Descriptions match the wording used by Chess.com and Lichess.
+    Descriptions match the wording used by Chess.com and Lichess. Callers that
+    already replayed the game can pass the final ``board`` to avoid a replay.
     """
     result = headers.get("Result", "*").strip()
     header_term = headers.get("Termination", "").strip()
     term_lower = header_term.lower()
 
-    # Replay board state to check physical terminal rules
-    board = chess.Board(starting_fen) if starting_fen else chess.Board(chess960=chess960)
-    for move in moves:
-        try:
-            board.push_uci(move.uci)
-        except Exception:
-            break
+    # Replay board state to check physical terminal rules unless the caller
+    # already has the final position.
+    if board is None:
+        board = (
+            chess.Board(starting_fen) if starting_fen else chess.Board(chess960=chess960)
+        )
+        for move in moves:
+            try:
+                board.push_uci(move.uci)
+            except Exception:
+                break
 
     winner_name = None
     if result == "1-0":

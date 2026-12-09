@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.8.0 - Unreleased
+
+### Bug Fixes
+
+- **Annotated PGN export no longer freezes the UI**: rendering runs in a separate process, so the window stays responsive with visible progress and working cancellation. Export now scales linearly with move count instead of replaying the game for every ply.
+- **Fixed a scroll-time crash**: removed a Python callback that ran while Qt animations were being destroyed.
+- **Faster PGN parsing and import**: SAN is generated from the live board, termination reuses the final position, and stored games are no longer re-serialized. Parsing is roughly 5× faster and imports about 2× faster on the 1,000-game benchmark.
+- **Bulk CSV import is bounded and faster**: files are streamed in 200-row chunks, existing rows are checked in bulk instead of one by one, and summary/move JSON is decoded once per game. The 500-row memory spike dropped from ~114 MB to under 10 MB.
+- **Improved export responsiveness**: progress updates every 250 ms and multi-game export no longer competes with the GUI for the GIL.
+
 ## v2.7.0 - 2026-11-29
 
 ### Highlights

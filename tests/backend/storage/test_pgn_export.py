@@ -306,3 +306,31 @@ def test_batch_export_round_trips_as_multiple_games():
     assert chess.pgn.read_game(pgn_stream) is not None
     assert chess.pgn.read_game(pgn_stream) is None
     assert AnnotatedPGNExporter.export_games([]) == ""
+
+
+def test_export_never_replays_a_child_board_per_ply(monkeypatch):
+    board = chess.Board()
+    e4 = board.parse_san("e4")
+    board.push(e4)
+    after_e4 = board.fen()
+    e5 = board.parse_san("e5")
+
+    moves = [
+        _move(
+            0,
+            "e4",
+            e4.uci(),
+            chess.STARTING_FEN,
+            multi_pvs=[{"pv_uci": ["e2e4", "e7e5"]}],
+        ),
+        _move(1, "e5", e5.uci(), after_e4),
+    ]
+
+    def _fail(_node):
+        raise AssertionError("GameNode.board() replays the game from the root")
+
+    monkeypatch.setattr(chess.pgn.ChildNode, "board", _fail)
+
+    exported = AnnotatedPGNExporter.export_game(_game(_TWO_MOVES_PGN, moves))
+
+    assert len(list(_read_game(exported).mainline())) == 2

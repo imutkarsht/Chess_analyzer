@@ -119,6 +119,10 @@ class GameHistoryManager:
         """Saves multiple game analyses or game dictionaries inside a single transaction."""
         return self._games_repo.save_games_bulk(items, force_overwrite=force_overwrite)
 
+    def save_game_rows_bulk(self, rows: list[dict[str, Any]]) -> int:
+        """Insert CSV rows in one statement, preserving existing games."""
+        return self._games_repo.save_game_rows_bulk(rows)
+
     def save_unanalyzed_games_bulk(
         self, games: list[GameAnalysis]
     ) -> tuple[int, int]:
@@ -244,9 +248,11 @@ class GameHistoryManager:
         """Retrieves a single game record as a fully-hydrated GameAnalysis object."""
         return self._games_repo.get_game_analysis(game_id)
 
-    def row_to_game_analysis(self, g_dict: dict[str, Any]) -> GameAnalysis:
+    def row_to_game_analysis(
+        self, g_dict: dict[str, Any], *, for_export: bool = False
+    ) -> GameAnalysis:
         """Hydrates a GameAnalysis object from a database row dictionary."""
-        return self._games_repo.row_to_game_analysis(g_dict)
+        return self._games_repo.row_to_game_analysis(g_dict, for_export=for_export)
 
     _row_to_game_analysis = row_to_game_analysis
 

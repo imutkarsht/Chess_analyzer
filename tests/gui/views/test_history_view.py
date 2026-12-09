@@ -310,6 +310,41 @@ def test_game_import_worker_execution(tmp_path, qtbot):
     assert g1["speed_category"] == "Blitz"
 
 
+def test_csv_import_streams_bounded_chunks(tmp_path):
+    class _Manager:
+        def __init__(self):
+            self.chunks = []
+
+        def save_game_rows_bulk(self, rows):
+            self.chunks.append(len(rows))
+            return len(rows)
+
+    csv_file = tmp_path / "many_games.csv"
+    with open(csv_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=GAME_CSV_COLUMNS)
+        writer.writeheader()
+        for index in range(450):
+            writer.writerow(
+                {
+                    "id": f"game-{index}",
+                    "white": "A",
+                    "black": "B",
+                    "result": "*",
+                    "pgn": "1. e4 e5 *",
+                }
+            )
+
+    manager = _Manager()
+    worker = CsvImportWorker(manager, str(csv_file))
+    result = []
+    worker.finished.connect(lambda imported, skipped: result.append((imported, skipped)))
+
+    worker.run()
+
+    assert manager.chunks == [200, 200, 50]
+    assert result == [(450, 0)]
+
+
 def test_history_view_applies_configured_default_layout(qapp, qtbot):
     view = HistoryView(make_config({"history_view_mode": "detailed"}))
     qtbot.addWidget(view)

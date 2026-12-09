@@ -34,7 +34,10 @@ class BulkGameImportWorker(QThread):
                     skipped += 1
                 else:
                     try:
-                        stub = PGNParser.parse_game_stub(candidate.pgn_text())
+                        pgn_text = candidate.pgn_text()
+                        stub = PGNParser.parse_game_stub(
+                            pgn_text, pgn_content=pgn_text
+                        )
                     except Exception:
                         logger.exception(
                             "Failed to parse import candidate %s",
