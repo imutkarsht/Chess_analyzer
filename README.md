@@ -62,25 +62,17 @@ Every feature is documented in [docs/How_to_use.md](docs/How_to_use.md).
 
 ## Screenshots
 
-| Deep Analysis & Live Lines | Opening Explorer |
+| History | Stats Dashboard |
 | :-: | :-: |
-| ![Analysis View](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-loaded.png) | ![Opening Explorer](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/explorer-engine.png) |
+| ![History](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/history-detailed.png) | ![Stats Dashboard](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/metrics-overview.png) |
 
-| AI Coach Summary | Playable Variations |
+| Opening Explorer | Appearance Settings |
 | :-: | :-: |
-| ![AI Coach Summary](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-tab-coach.png) | ![Variations](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-variation.png) |
+| ![Opening Explorer](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/explorer-engine.png) | ![Appearance Settings](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/settings-appearance-board-pieces.png) |
 
-| Settings — Analysis | Settings — AI Coach |
+| Load Game | Batch Analysis |
 | :-: | :-: |
-| ![Settings Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/settings.analysis.png) | ![Settings AI Coach](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/settings.integrations.png) |
-
-| Game Report | Per-Game Tactics |
-| :-: | :-: |
-| ![Game Report](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-tab-report.png) | ![Per-Game Tactics](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-tab-tactics.png) |
-
-| Batch Analysis Queue | Load Game |
-| :-: | :-: |
-| ![Batch Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/history-batch-running.png) | ![Load Game](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/dialog-load-game-online.png) |
+| ![Load Game](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/dialog-load-game-online.png) | ![Batch Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/history-batch-running.png) |
 
 ## Installation
 
