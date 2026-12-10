@@ -201,9 +201,10 @@ def test_legacy_tactics_backfill(temp_db):
                 "Blitz",
             ),
         )
+        conn.execute("PRAGMA user_version = 9")
         conn.commit()
 
-    # Re-initialize GameHistoryManager to trigger _init_db and _backfill_legacy_tactics
+    # Re-initialize GameHistoryManager to trigger the legacy migration path.
     manager2 = GameHistoryManager(temp_db)
     saved = manager2.get_game("legacy_game_1")
     assert saved is not None
@@ -535,6 +536,17 @@ def test_schema_migration_creates_backup_and_sets_user_version(tmp_path):
     assert game["analysis_status"] == "not_started"
 
 
+def test_tactics_version_changes_require_a_schema_bump():
+    """Tactics backfills only run during migrations, so both versions move together."""
+    from src.backend.analysis.tactics.constants import TACTICS_VERSION
+    from src.backend.storage.schema_constants import CURRENT_SCHEMA_VERSION
+
+    assert (TACTICS_VERSION, CURRENT_SCHEMA_VERSION) == (2, 10), (
+        "Bump CURRENT_SCHEMA_VERSION when TACTICS_VERSION changes so the "
+        "one-time tactics backfill runs."
+    )
+
+
 def test_legacy_tactics_populates_direct_table_columns(temp_db):
     """Test that _backfill_legacy_tactics populates direct table columns as well as summary_json."""
     import json
@@ -564,9 +576,10 @@ def test_legacy_tactics_populates_direct_table_columns(temp_db):
                 "Blitz",
             ),
         )
+        conn.execute("PRAGMA user_version = 9")
         conn.commit()
 
-    # Re-trigger init
+    # Re-trigger the legacy migration path.
     manager2 = GameHistoryManager(temp_db)
     saved = manager2.get_game("legacy_game_cols")
     assert saved is not None
@@ -574,6 +587,96 @@ def test_legacy_tactics_populates_direct_table_columns(temp_db):
     assert saved["white_opening_acc"] is not None
     assert saved["speed_category"] == "Blitz"
     assert "hung_pieces_details" in json.loads(saved["summary_json"])["white"]["tactics"]
+
+
+def test_current_schema_open_skips_migration_backfills(temp_db, monkeypatch):
+    """An up-to-date database must not scan or backfill games on open."""
+    GameHistoryManager(temp_db)
+    import src.backend.storage.migrations as migrations
+
+    calls: list[str] = []
+    monkeypatch.setattr(
+        migrations, "_backfill_legacy_tactics", lambda _cursor: calls.append("tactics")
+    )
+    monkeypatch.setattr(
+        migrations,
+        "_backfill_analysis_status",
+        lambda _cursor: calls.append("status"),
+    )
+    monkeypatch.setattr(migrations, "_quick_check", lambda _cursor: calls.append("check"))
+
+    GameHistoryManager(temp_db)
+
+    assert calls == []
+
+
+def test_current_schema_open_heals_missing_analysis_status(temp_db):
+    import sqlite3
+
+    GameHistoryManager(temp_db)
+    with sqlite3.connect(temp_db) as conn:
+        conn.execute(
+            "INSERT INTO games (id, white, black, result, timestamp, analysis_status) "
+            "VALUES (?, ?, ?, ?, ?, NULL)",
+            ("missing_status", "A", "B", "*", 1.0),
+        )
+        conn.commit()
+
+    manager = GameHistoryManager(temp_db)
+
+    assert manager.get_game("missing_status")["analysis_status"] == "not_started"
+
+
+def test_legacy_termination_backfill_does_not_recompute_san(tmp_path, monkeypatch):
+    import sqlite3
+
+    import chess.pgn
+
+    pgn = (
+        '[Event "Legacy"]\n[Result "1-0"]\n[Termination "Normal"]\n\n'
+        "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0"
+    )
+    db_path = str(tmp_path / "legacy_termination.db")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE games (
+                id TEXT PRIMARY KEY, white TEXT, black TEXT, result TEXT,
+                date TEXT, event TEXT, pgn TEXT, summary_json TEXT, timestamp REAL
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO games (id, white, black, result, pgn, timestamp) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ("legacy_mate", "A", "B", "1-0", pgn, 1.0),
+        )
+        conn.execute("PRAGMA user_version = 9")
+        conn.commit()
+
+    def _fail(_node):
+        raise AssertionError("termination backfill must not recompute SAN")
+
+    monkeypatch.setattr(chess.pgn.ChildNode, "san", _fail)
+
+    manager = GameHistoryManager(db_path)
+
+    saved = manager.get_game("legacy_mate")
+    assert saved["termination_mode"] == "checkmate"
+
+
+def test_checkpoint_does_not_rerun_migrations(temp_db, monkeypatch):
+    manager = GameHistoryManager(temp_db)
+    import src.backend.storage.migrations as migrations
+
+    def _fail(_db_path):
+        raise AssertionError("checkpoint must not initialize the database")
+
+    monkeypatch.setattr(migrations, "init_db", _fail)
+
+    manager.checkpoint()
+
+    assert manager.get_game("missing") is None
 
 
 def test_row_to_game_analysis_preserves_starting_fen_and_metadata(temp_db):

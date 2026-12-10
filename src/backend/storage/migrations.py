@@ -170,16 +170,22 @@ def _backfill_termination_mode(cursor: sqlite3.Cursor) -> None:
     resignation") even after the PGN's final move proved checkmate. They could
     also keep an API/local-book opening that disagreed with the PGN headers.
     The PGN is the shared source used by the analysis panel and History.
+
+    Only rows that are missing normalized metadata are visited, the mainline is
+    replayed once on a single board, and all updates are written in one batch.
     """
     cursor.execute(
         "SELECT id, result, termination, pgn, starting_fen, chess960, "
-        "opening, eco FROM games"
+        "opening, eco FROM games "
+        "WHERE termination_mode IS NULL OR termination_mode = '' "
+        "   OR termination IS NULL OR termination = '' "
+        "   OR opening IS NULL OR eco IS NULL"
     )
     rows_to_migrate = cursor.fetchall()
     if not rows_to_migrate:
         return
 
-    updated = 0
+    updates: list[tuple[str, str, str | None, str | None, str]] = []
     for gid, res, term, pgn_str, s_fen, is_960, stored_opening, stored_eco in rows_to_migrate:
         try:
             headers: dict[str, str] = {
@@ -187,6 +193,7 @@ def _backfill_termination_mode(cursor: sqlite3.Cursor) -> None:
                 "Termination": term or "",
             }
             moves: list[MoveAnalysis] = []
+            final_board = None
             header_term = (term or "").strip().lower()
             pgn_opening = stored_opening
             pgn_eco = stored_eco
@@ -212,8 +219,9 @@ def _backfill_termination_mode(cursor: sqlite3.Cursor) -> None:
                     ):
                         headers["Termination"] = stored_term
 
-                    # Generic headers carry no reason: replay the game so the
-                    # board state can identify mate, stalemate, repetition, etc.
+                    # Generic headers carry no reason: replay the game once so
+                    # the board state can identify mate, stalemate, repetition,
+                    # etc. SAN is not needed for termination detection.
                     if header_term in ("", "normal", "unknown", "?"):
                         game = chess.pgn.read_game(io.StringIO(pgn_str))
                         if game:
@@ -225,16 +233,20 @@ def _backfill_termination_mode(cursor: sqlite3.Cursor) -> None:
                                 "?",
                             ):
                                 headers["Termination"] = stored_term
-                            moves = [
-                                MoveAnalysis(
-                                    move_number=ply_idx // 2 + 1,
-                                    ply=ply_idx + 1,
-                                    san=node.san(),
-                                    uci=node.move.uci(),
-                                    fen_before="",
+                            board = game.board()
+                            for node in game.mainline():
+                                move = node.move
+                                moves.append(
+                                    MoveAnalysis(
+                                        move_number=board.fullmove_number,
+                                        ply=board.ply(),
+                                        san="",
+                                        uci=move.uci(),
+                                        fen_before="",
+                                    )
                                 )
-                                for ply_idx, node in enumerate(game.mainline())
-                            ]
+                                board.push(move)
+                            final_board = board
 
             headers.setdefault("Result", res or "*")
             headers.setdefault("Termination", term or "")
@@ -243,6 +255,7 @@ def _backfill_termination_mode(cursor: sqlite3.Cursor) -> None:
                 moves=moves,
                 starting_fen=s_fen,
                 chess960=bool(is_960),
+                board=final_board,
             )
             stored_term = (term or "").strip()
             clean_term = desc
@@ -258,19 +271,19 @@ def _backfill_termination_mode(cursor: sqlite3.Cursor) -> None:
                 and stored_term.lower() not in ("", "normal", "unknown", "?")
             ):
                 clean_term = stored_term
-            cursor.execute(
-                "UPDATE games SET termination_mode = ?, termination = ?, "
-                "opening = ?, eco = ? WHERE id = ?",
-                (mode, clean_term, pgn_opening, pgn_eco, gid),
-            )
-            updated += 1
+            updates.append((mode, clean_term, pgn_opening, pgn_eco, gid))
         except Exception as e:
             logger.error("Failed to backfill termination for game %s: %s", gid, e)
 
-    if updated:
+    if updates:
+        cursor.executemany(
+            "UPDATE games SET termination_mode = ?, termination = ?, "
+            "opening = ?, eco = ? WHERE id = ?",
+            updates,
+        )
         logger.info(
             "Migrating DB: normalized termination and opening for %d games",
-            updated,
+            len(updates),
         )
 
 
@@ -509,6 +522,28 @@ def _backfill_analysis_status(cursor: sqlite3.Cursor) -> None:
         logger.info("Migrating DB: backfilled analysis status for %d games", len(updates))
 
 
+_UPDATE_BATCH_SIZE = 200
+_TACTICS_UPDATE_SQL = """
+UPDATE games SET
+    summary_json = ?,
+    speed_category = COALESCE(speed_category, ?),
+    book_exit_ply = ?,
+    white_opening_acc = ?,
+    black_opening_acc = ?,
+    white_middlegame_acc = ?,
+    black_middlegame_acc = ?,
+    white_endgame_acc = ?,
+    black_endgame_acc = ?,
+    white_pieces_hung = ?,
+    black_pieces_hung = ?,
+    white_brilliant_count = ?,
+    black_brilliant_count = ?,
+    white_great_count = ?,
+    black_great_count = ?
+WHERE id = ?
+"""
+
+
 def _backfill_legacy_tactics(cursor: sqlite3.Cursor) -> None:
     try:
         cursor.execute(
@@ -527,6 +562,7 @@ def _backfill_legacy_tactics(cursor: sqlite3.Cursor) -> None:
 
         logger.info("Migrating DB: Backfilling legacy tactics for %d games...", len(rows))
 
+        updates: list[tuple] = []
         for gid, m_json, res, speed, s_json in rows:
             try:
                 moves_data = json.loads(m_json)
@@ -548,26 +584,7 @@ def _backfill_legacy_tactics(cursor: sqlite3.Cursor) -> None:
                 )
                 b_exit = tactics_w.get("book_exit_ply")
 
-                cursor.execute(
-                    """
-                    UPDATE games SET
-                        summary_json = ?,
-                        speed_category = COALESCE(speed_category, ?),
-                        book_exit_ply = ?,
-                        white_opening_acc = ?,
-                        black_opening_acc = ?,
-                        white_middlegame_acc = ?,
-                        black_middlegame_acc = ?,
-                        white_endgame_acc = ?,
-                        black_endgame_acc = ?,
-                        white_pieces_hung = ?,
-                        black_pieces_hung = ?,
-                        white_brilliant_count = ?,
-                        black_brilliant_count = ?,
-                        white_great_count = ?,
-                        black_great_count = ?
-                    WHERE id = ?
-                    """,
+                updates.append(
                     (
                         json.dumps(s_dict),
                         s_cat,
@@ -585,10 +602,18 @@ def _backfill_legacy_tactics(cursor: sqlite3.Cursor) -> None:
                         w_counts.get("Great", 0),
                         b_counts.get("Great", 0),
                         gid,
-                    ),
+                    )
                 )
+                # Bound migration memory: summaries can be large on big
+                # libraries, so flush instead of holding every row.
+                if len(updates) >= _UPDATE_BATCH_SIZE:
+                    cursor.executemany(_TACTICS_UPDATE_SQL, updates)
+                    updates.clear()
             except Exception as exc:
                 logger.warning("Failed backfilling tactics for game %s: %s", gid, exc)
+
+        if updates:
+            cursor.executemany(_TACTICS_UPDATE_SQL, updates)
 
         logger.info("DB Migration: Successfully backfilled tactics for %d legacy games.", len(rows))
     except Exception as e:
@@ -686,10 +711,29 @@ def _init_batch_tables(cursor: sqlite3.Cursor) -> None:
     )
 
 
+def _needs_analysis_status_backfill(cursor: sqlite3.Cursor) -> bool:
+    """Cheap indexed check used to heal rows without a stored status."""
+    cursor.execute("SELECT 1 FROM games WHERE analysis_status IS NULL LIMIT 1")
+    return cursor.fetchone() is not None
+
+
+def _quick_check(cursor: sqlite3.Cursor) -> None:
+    """Run an integrity check after a schema change, not on every open."""
+    try:
+        cursor.execute("PRAGMA quick_check(1)")
+        check_res = cursor.fetchone()
+        if check_res and check_res[0] != "ok":
+            logger.warning("Database quick_check warning: %s", check_res[0])
+    except Exception as e:
+        logger.debug("Could not execute PRAGMA quick_check: %s", e)
+
+
 def init_db(db_path: str) -> None:
     """
-    Initializes database tables, executes schema migrations if needed,
-    creates performance indexes, and performs integrity checks.
+    Initializes database tables and applies schema migrations once.
+
+    Opening an up-to-date database must stay flat: the expensive backfills and
+    integrity check are migration steps, not startup steps.
     """
     try:
         with get_db_connection(db_path) as conn:
@@ -717,24 +761,21 @@ def init_db(db_path: str) -> None:
 
             if current_version < CURRENT_SCHEMA_VERSION:
                 _create_pre_migration_backup(conn, db_path)
-                _ensure_tables_and_columns(cursor)
-                _backfill_termination_mode(cursor)
-                _backfill_list_metadata(cursor)
-                _deduplicate_lichess_games(cursor)
-                _create_performance_indexes(cursor)
+                # Version 10 owns the legacy schema normalization. Future
+                # versions (for example a TACTICS_VERSION bump) only run the
+                # one-time data backfills below instead of re-parsing every PGN.
+                if current_version < 10:
+                    _ensure_tables_and_columns(cursor)
+                    _backfill_termination_mode(cursor)
+                    _backfill_list_metadata(cursor)
+                    _deduplicate_lichess_games(cursor)
+                    _create_performance_indexes(cursor)
+                _backfill_legacy_tactics(cursor)
+                _backfill_analysis_status(cursor)
+                _quick_check(cursor)
                 cursor.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
-
-            _backfill_legacy_tactics(cursor)
-            _backfill_analysis_status(cursor)
-
-            # Check database integrity on launch
-            try:
-                cursor.execute("PRAGMA quick_check(1)")
-                check_res = cursor.fetchone()
-                if check_res and check_res[0] != "ok":
-                    logger.warning("Database quick_check warning: %s", check_res[0])
-            except Exception as e:
-                logger.debug("Could not execute PRAGMA quick_check: %s", e)
+            elif _needs_analysis_status_backfill(cursor):
+                _backfill_analysis_status(cursor)
 
             _init_cache_tables(cursor)
             _init_batch_tables(cursor)
