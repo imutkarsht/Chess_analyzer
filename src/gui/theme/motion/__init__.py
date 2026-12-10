@@ -16,7 +16,7 @@ from src.gui.theme.motion.motion import (
     MotionPreset,
     MotionPresets,
 )
-from src.gui.theme.motion.motion_patterns import fade_slide, pulse
+from src.gui.theme.motion.motion_patterns import animate_list_offsets, fade_slide, pulse
 
 __all__ = [
     "Motion",
@@ -27,6 +27,7 @@ __all__ = [
     "MotionMode",
     "MotionPreset",
     "MotionPresets",
+    "animate_list_offsets",
     "fade_slide",
     "pulse",
 ]

@@ -114,4 +114,44 @@ def pulse(
     return group
 
 
-__all__ = ["fade_slide", "pulse"]
+def animate_list_offsets(
+    owner: QObject,
+    start: list[float],
+    targets: list[float],
+    *,
+    on_step: Callable[[list[float]], None],
+    on_finished: Callable[[], None] | None = None,
+    preset: MotionPreset = MotionPresets.STATE,
+) -> QAbstractAnimation | None:
+    """Tween vertical slot offsets during drag-reordering and drop settling."""
+    if start == targets or not Motion.should_animate():
+        on_step(list(targets))
+        if on_finished is not None:
+            on_finished()
+        return None
+
+    def tween(value: Any) -> None:
+        progress = float(value)
+        on_step(
+            [
+                begin + (end - begin) * progress
+                for begin, end in zip(start, targets, strict=True)
+            ]
+        )
+
+    def handle_finished() -> None:
+        on_step(list(targets))
+        if on_finished is not None:
+            on_finished()
+
+    return Motion.animate_value(
+        owner,
+        0.0,
+        1.0,
+        tween,
+        preset=preset,
+        on_finished=handle_finished,
+    )
+
+
+__all__ = ["animate_list_offsets", "fade_slide", "pulse"]

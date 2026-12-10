@@ -38,6 +38,7 @@ from PyQt6.QtWidgets import (
 from src.gui.icons import icon_pixmap
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionInterval, MotionPresets
+from src.gui.theme.motion import animate_list_offsets
 from src.gui.utils.smooth_scroll import SmoothScroll
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole
@@ -435,52 +436,28 @@ class SortableItemList(QListWidget):
             self.offsets_settled.emit()
             return
         start = list(self._offsets)
-        if start == targets:
-            self.viewport().update()
-            self._emit_settled(targets)
-            return
-        if not Motion.should_animate():
-            self._offsets = list(targets)
-            self.viewport().update()
-            self._emit_settled(targets)
-            return
 
-        def tween(value) -> None:
-            progress = float(value)
-            self._offsets = [
-                begin + (end - begin) * progress
-                for begin, end in zip(start, targets, strict=True)
-            ]
+        def _apply(offsets: list[float]) -> None:
+            self._offsets = offsets
             self.viewport().update()
 
-        animation = Motion.animate_value(
+        def _done() -> None:
+            self._offset_animation = None
+            _apply(list(targets))
+            self._emit_settled(targets)
+
+        self._offset_animation = animate_list_offsets(
             self,
-            0.0,
-            1.0,
-            tween,
+            start,
+            targets,
+            on_step=_apply,
+            on_finished=_done,
             preset=preset or MotionPresets.STATE,
-            on_finished=lambda: self._finish_offsets(targets, animation),
         )
-        if animation is None:
-            self._offsets = list(targets)
-            self.viewport().update()
-            self._emit_settled(targets)
-            return
-        self._offset_animation = animation
 
     def _emit_settled(self, targets: list[float]) -> None:
         if all(abs(value) < 0.01 for value in targets):
             self.offsets_settled.emit()
-
-    def _finish_offsets(
-        self, targets: list[float], animation: QAbstractAnimation
-    ) -> None:
-        if self._offset_animation is not animation:
-            return
-        self._offset_animation = None
-        self._offsets = list(targets)
-        self.viewport().update()
-        self._emit_settled(targets)
 
     def _stop_offset_animation(self) -> None:
         animation, self._offset_animation = self._offset_animation, None

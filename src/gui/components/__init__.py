@@ -33,6 +33,13 @@ from src.gui.components.dialogs import (
     show_error_dialog,
 )
 from src.gui.components.display.avatar import Avatar
+from src.gui.components.display.card import (
+    Card,
+    CardGroup,
+    CardSelectionIndicator,
+    CardSize,
+    CardVariant,
+)
 from src.gui.components.display.chip_label import ChipLabel
 from src.gui.components.display.circular_accuracy import CircularAccuracyWidget
 from src.gui.components.display.clock_label import ClockLabel
@@ -80,6 +87,7 @@ from src.gui.components.layout.sidebar import Sidebar
 from src.gui.components.layout.stats_layout import StatsLayout
 from src.gui.components.layout.transition_stack import FadedStackedWidget
 from src.gui.components.layout.welcome_panel import WelcomePanel
+from src.gui.components.lists.card_list import CardList
 from src.gui.components.lists.legend_list import LegendList
 from src.gui.components.lists.list_view import ListView
 from src.gui.components.lists.pagination_bar import (
@@ -120,6 +128,12 @@ __all__ = [
     'ButtonSize',
     'ButtonVariant',
     'BadgeVariant',
+    'Card',
+    'CardGroup',
+    'CardList',
+    'CardSelectionIndicator',
+    'CardSize',
+    'CardVariant',
     'Checkbox',
     'CheckboxVariant',
     'ChipLabel',
