@@ -438,9 +438,10 @@ class MainWindow(
             except Exception as e:
                 logger.error(f"Failed to close explorer view resources: {e}")
 
-        # Checkpoint SQLite database WAL sidecar files on exit
+        # Checkpoint SQLite database WAL sidecar files on exit. Use the live
+        # manager: constructing a new one reruns migrations and backfills.
         try:
-            GameHistoryManager().checkpoint()
+            self.history_manager.checkpoint()
         except Exception as e:
             logger.debug(f"Failed to checkpoint game history on exit: {e}")
 

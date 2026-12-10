@@ -9,6 +9,8 @@
 - **Faster PGN parsing and import**: SAN is generated from the live board, termination reuses the final position, and stored games are no longer re-serialized. Parsing is roughly 5× faster and imports about 2× faster on the 1,000-game benchmark.
 - **Bulk CSV import is bounded and faster**: files are streamed in 200-row chunks, existing rows are checked in bulk instead of one by one, and summary/move JSON is decoded once per game. The 500-row memory spike dropped from ~114 MB to under 10 MB.
 - **Improved export responsiveness**: progress updates every 250 ms and multi-game export no longer competes with the GUI for the GIL.
+- **Flat database startup and shutdown**: up-to-date databases no longer re-scan games or run integrity checks on every open, and exit reuses the live database handle instead of re-running migrations.
+- **Faster legacy migration**: 1,000-game schema upgrades normalize termination with one board replay and batched updates, taking about 0.6 s instead of several seconds.
 
 ## v2.7.0 - 2026-11-29
 
