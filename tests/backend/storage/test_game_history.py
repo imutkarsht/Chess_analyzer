@@ -536,6 +536,17 @@ def test_schema_migration_creates_backup_and_sets_user_version(tmp_path):
     assert game["analysis_status"] == "not_started"
 
 
+def test_tactics_version_changes_require_a_schema_bump():
+    """Tactics backfills only run during migrations, so both versions move together."""
+    from src.backend.analysis.tactics.constants import TACTICS_VERSION
+    from src.backend.storage.schema_constants import CURRENT_SCHEMA_VERSION
+
+    assert (TACTICS_VERSION, CURRENT_SCHEMA_VERSION) == (2, 10), (
+        "Bump CURRENT_SCHEMA_VERSION when TACTICS_VERSION changes so the "
+        "one-time tactics backfill runs."
+    )
+
+
 def test_legacy_tactics_populates_direct_table_columns(temp_db):
     """Test that _backfill_legacy_tactics populates direct table columns as well as summary_json."""
     import json

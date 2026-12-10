@@ -149,4 +149,8 @@ KING_SKEWER_VALUE: Final[int] = 100
 # Development cache epoch. While the app is pre-release we keep this fixed at
 # 2 and clear the local tactics summaries whenever the tactic schema changes.
 # Bump to a monotonically increasing value before shipping to users.
+#
+# Tactics backfills run during schema migrations, not on every open. Whenever
+# this changes, bump CURRENT_SCHEMA_VERSION in src/backend/storage/
+# schema_constants.py so the one-time backfill runs.
 TACTICS_VERSION: Final[int] = 2

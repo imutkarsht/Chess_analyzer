@@ -522,6 +522,28 @@ def _backfill_analysis_status(cursor: sqlite3.Cursor) -> None:
         logger.info("Migrating DB: backfilled analysis status for %d games", len(updates))
 
 
+_UPDATE_BATCH_SIZE = 200
+_TACTICS_UPDATE_SQL = """
+UPDATE games SET
+    summary_json = ?,
+    speed_category = COALESCE(speed_category, ?),
+    book_exit_ply = ?,
+    white_opening_acc = ?,
+    black_opening_acc = ?,
+    white_middlegame_acc = ?,
+    black_middlegame_acc = ?,
+    white_endgame_acc = ?,
+    black_endgame_acc = ?,
+    white_pieces_hung = ?,
+    black_pieces_hung = ?,
+    white_brilliant_count = ?,
+    black_brilliant_count = ?,
+    white_great_count = ?,
+    black_great_count = ?
+WHERE id = ?
+"""
+
+
 def _backfill_legacy_tactics(cursor: sqlite3.Cursor) -> None:
     try:
         cursor.execute(
@@ -582,32 +604,16 @@ def _backfill_legacy_tactics(cursor: sqlite3.Cursor) -> None:
                         gid,
                     )
                 )
+                # Bound migration memory: summaries can be large on big
+                # libraries, so flush instead of holding every row.
+                if len(updates) >= _UPDATE_BATCH_SIZE:
+                    cursor.executemany(_TACTICS_UPDATE_SQL, updates)
+                    updates.clear()
             except Exception as exc:
                 logger.warning("Failed backfilling tactics for game %s: %s", gid, exc)
 
         if updates:
-            cursor.executemany(
-                """
-                UPDATE games SET
-                    summary_json = ?,
-                    speed_category = COALESCE(speed_category, ?),
-                    book_exit_ply = ?,
-                    white_opening_acc = ?,
-                    black_opening_acc = ?,
-                    white_middlegame_acc = ?,
-                    black_middlegame_acc = ?,
-                    white_endgame_acc = ?,
-                    black_endgame_acc = ?,
-                    white_pieces_hung = ?,
-                    black_pieces_hung = ?,
-                    white_brilliant_count = ?,
-                    black_brilliant_count = ?,
-                    white_great_count = ?,
-                    black_great_count = ?
-                WHERE id = ?
-                """,
-                updates,
-            )
+            cursor.executemany(_TACTICS_UPDATE_SQL, updates)
 
         logger.info("DB Migration: Successfully backfilled tactics for %d legacy games.", len(rows))
     except Exception as e:
