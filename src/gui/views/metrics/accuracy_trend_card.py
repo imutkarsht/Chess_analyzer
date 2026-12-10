@@ -146,13 +146,15 @@ class AccuracyTrendCard(MetricCard):
         main_vbox.addLayout(stats_strip)
 
         # 2. Line Chart Canvas
-        fig = create_accuracy_trend_figure(
-            accuracies,
-            figsize=(4.2, 1.8),
-            baseline_acc=baseline,
-            text_color=Styles.COLOR_TEXT_PRIMARY,
+        chart = fig_to_widget(
+            lambda figsize: create_accuracy_trend_figure(
+                accuracies,
+                figsize=figsize,
+                baseline_acc=baseline,
+                text_color=Styles.COLOR_TEXT_PRIMARY,
+            ),
+            initial_figsize=(6.4, 1.85),
         )
-        chart = fig_to_widget(fig)
         main_vbox.addWidget(chart, stretch=1)
 
         self.set_content(self.content_widget)

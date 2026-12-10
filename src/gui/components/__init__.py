@@ -50,7 +50,7 @@ from src.gui.components.display.icon_label import IconLabel
 from src.gui.components.display.label import Label
 from src.gui.components.display.mini_bar import MiniBar
 from src.gui.components.display.rich_text import LinkLabel, RichTextLabel
-from src.gui.components.display.stat_card import SimpleStatCard, StatCard
+from src.gui.components.display.stat_card import StatCard
 from src.gui.components.feedback.empty_state import EmptyState
 from src.gui.components.feedback.engine_score_badge import EngineScoreBadge
 from src.gui.components.feedback.loading_widget import LoadingOverlay
@@ -195,7 +195,6 @@ __all__ = [
     'SmoothScroll',
     'install_smooth_scrolling',
     'StatCard',
-    'SimpleStatCard',
     'StarRatingWidget',
     'StatusBadge',
     'MasonryLayout',

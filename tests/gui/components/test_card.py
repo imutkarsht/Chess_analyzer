@@ -104,6 +104,7 @@ def test_card_slots_header_actions_content_empty_and_footer(qtbot) -> None:
 
     body_lbl = Label("Engine depth 22")
     card.set_content(body_lbl)
+    card.set_content(body_lbl)  # idempotent re-set must keep container alive
     footer_lbl = Label("Stored locally")
     footer_btn = Button("Export")
     card.set_footer(footer_lbl)

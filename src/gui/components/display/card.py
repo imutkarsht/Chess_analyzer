@@ -511,6 +511,8 @@ class Card(QFrame):
 
     def set_content(self, widget: QWidget, *, stretch: int = 1) -> None:
         """Replace the content area with a caller-owned widget."""
+        if widget is self._content_widget:
+            return
         self.clear_content()
         Styles.apply_transparent(widget, borderless=False)
         self._body_layout.addWidget(widget, stretch=stretch)

@@ -66,16 +66,6 @@ QFrame#ReportCard, QFrame[card="true"] {{
     border-radius: 12px;
 }}
 
-QFrame#MetricCard, QFrame[metric_card="true"] {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-
-QFrame#MetricCard:hover, QFrame[metric_card="true"]:hover {{
-    border-color: {ACCENT};
-}}
-
 /* Central Card component (surface & animated hover/selection painted on canvas) */
 QFrame[card="true"][cardVariant] {{
     background: transparent;
@@ -1874,31 +1864,6 @@ QWidget#MoveCell QToolButton:hover {{
 }}
 
 /* Components */
-QFrame#StatCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-QFrame#StatCard:hover {{
-    border-color: {ACCENT};
-    background-color: {SURFACE_LIGHT};
-}}
-QFrame#StatCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-
-QFrame#SimpleStatCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 10px;
-}}
-QFrame#SimpleStatCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-
 QWidget#PaginationBar {{
     background-color: {SURFACE};
     border-top: 1px solid {BORDER};
