@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from src.gui.components import Label, TextRole, TextTone
+from src.gui.components import Card, CardSize, CardVariant, Label, TextRole, TextTone
 from src.gui.styles import Styles
 from src.gui.utils.layout import clear_layout
 from src.gui.views.metrics.lazy_view import LazyRenderView
@@ -59,13 +59,11 @@ class TroubleView(LazyRenderView):
                 description=f"{normal_blunders} errors across {normal_moves} moves",
                 icon_name="shield-alt",
                 icon_color=Styles.COLOR_RESULT_WIN,
-                background=Styles.COLOR_SURFACE_LIGHT,
-                border_color=Styles.COLOR_BORDER,
+                variant=CardVariant.SUBTLE,
                 radius=8,
-                padding="10px",
+                padding=(14, 12),
                 title_size=12,
                 value_size=24,
-                content_margins=(6, 4, 6, 4),
                 spacing=4,
             )
         )
@@ -80,18 +78,15 @@ class TroubleView(LazyRenderView):
                 ),
                 icon_name="tachometer-alt",
                 icon_color=Styles.COLOR_BLUNDER,
-                background=Styles.COLOR_SURFACE_LIGHT,
-                border_color=(
-                    Styles.COLOR_BLUNDER if panic_mult > 1.2 else Styles.COLOR_BORDER
-                ),
+                variant=CardVariant.SUBTLE,
+                border_color=Styles.COLOR_BLUNDER if panic_mult > 1.2 else None,
                 value_tone=(
                     TextTone.BLUNDER if panic_mult > 1.2 else TextTone.BEST
                 ),
                 radius=8,
-                padding="10px",
+                padding=(14, 12),
                 title_size=12,
                 value_size=24,
-                content_margins=(6, 4, 6, 4),
                 spacing=4,
             )
         )
@@ -114,11 +109,17 @@ class TroubleView(LazyRenderView):
         normal_pct: float,
         trouble_moves: int,
         timeouts: int,
-    ) -> QFrame:
-        banner = QFrame()
-        banner.setObjectName("TimeTroubleBanner")
-        layout = QHBoxLayout(banner)
-        layout.setContentsMargins(10, 8, 10, 8)
+    ) -> Card:
+        banner = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.SM,
+            orientation="horizontal",
+            padding=(12, 10),
+            spacing=12,
+            radius=8,
+            object_name="TimeTroubleBanner",
+        )
+        layout = banner.body_layout
         layout.setSpacing(12)
 
         info = QVBoxLayout()
@@ -173,10 +174,15 @@ class TroubleView(LazyRenderView):
         info.addWidget(desc)
         layout.addLayout(info, stretch=1)
 
-        pill = QFrame()
-        pill.setObjectName("to_pill")
-        pill_layout = QVBoxLayout(pill)
-        pill_layout.setContentsMargins(12, 6, 12, 6)
+        pill = Card(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.COMPACT,
+            padding=(12, 6),
+            spacing=2,
+            radius=6,
+            object_name="to_pill",
+        )
+        pill_layout = pill.body_layout
         pill_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         count = Label(

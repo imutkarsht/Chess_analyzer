@@ -10,18 +10,16 @@ from typing import Any
 
 import chess
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from src.gui.board import MiniBoardConfig, MiniBoardWidget
 from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     ElidedLabel,
     Label,
     RichTextLabel,
@@ -44,7 +42,7 @@ def _safe_cp(cp: Any) -> int | None:
     return None if abs(value) >= 90000 else value
 
 
-class DrillDownItemWidget(QFrame):
+class DrillDownItemWidget(Card):
     """
     Card item representing a single tactical/game occurrence for drill-down.
     Clicking anywhere on the card emits position_selected(game_id, move_index).
@@ -53,8 +51,6 @@ class DrillDownItemWidget(QFrame):
     position_selected = pyqtSignal(str, int)  # (game_id, move_index)
 
     def __init__(self, item: dict[str, Any], parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("DrillDownCard")
         self.item = item
         self.game_id: str = item.get("game_id", "")
         # Move drill-down items store the 0-based ply, which already matches the
@@ -67,23 +63,26 @@ class DrillDownItemWidget(QFrame):
             except (TypeError, ValueError):
                 self.move_index = 0
 
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-
+        super().__init__(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.MD,
+            orientation="horizontal",
+            padding=(14, 12, 16, 12),
+            spacing=16,
+            radius=10,
+            clickable=True,
+            object_name="DrillDownCard",
+            on_click=self._trigger_selection,
+            parent=parent,
+        )
         self._build_ui()
-
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._trigger_selection()
-        super().mousePressEvent(event)
 
     def _trigger_selection(self) -> None:
         if self.game_id:
             self.position_selected.emit(self.game_id, self.move_index)
 
     def _build_ui(self) -> None:
-        main_layout = QHBoxLayout(self)
-        main_layout.setContentsMargins(14, 12, 16, 12)
-        main_layout.setSpacing(16)
+        main_layout = self.body_layout
 
         # 1. Left: Mini Board SVG in container
         mini_board = self._create_mini_board()

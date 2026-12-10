@@ -15,6 +15,9 @@ from PyQt6.QtWidgets import (
 )
 
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     IconLabel,
     Label,
     MiniBar,
@@ -167,11 +170,16 @@ class HangingPiecesCard(MetricCard):
         row_category: str,
         row_tooltip_template: str,
         hero_bar: tuple[int, str] | None = None,
-    ) -> QFrame:
-        pillar = QFrame()
-        pillar.setObjectName(object_name)
-        layout = QVBoxLayout(pillar)
-        layout.setContentsMargins(14, 12, 14, 12)
+    ) -> Card:
+        pillar = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.SM,
+            padding=(14, 12),
+            spacing=8,
+            radius=8,
+            object_name=object_name,
+        )
+        layout = pillar.body_layout
         layout.setSpacing(8)
 
         header = QHBoxLayout()
@@ -266,18 +274,20 @@ class HangingPiecesCard(MetricCard):
         category: str,
         piece_key: str,
         tooltip: str,
-    ) -> QFrame:
-        row = QFrame()
-        row.setObjectName("HangingPieceRow")
-        row.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        row.setCursor(Qt.CursorShape.PointingHandCursor)
-        row.setToolTip(tooltip)
-        row.mousePressEvent = lambda _event, key=piece_key: self.drill_down_requested.emit(
-            category, key
+    ) -> Card:
+        row = Card(
+            variant=CardVariant.GHOST,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(4, 2),
+            spacing=6,
+            radius=4,
+            clickable=True,
+            object_name="HangingPieceRow",
+            tooltip=tooltip,
+            on_click=lambda key=piece_key: self.drill_down_requested.emit(category, key),
         )
-
-        row_layout = QHBoxLayout(row)
-        row_layout.setContentsMargins(4, 2, 4, 2)
+        row_layout = row.body_layout
         row_layout.setSpacing(6)
 
         row_layout.addWidget(IconLabel(icon_name, size=12, tone=TextTone.SECONDARY))

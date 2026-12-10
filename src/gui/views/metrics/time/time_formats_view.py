@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     EmptyState,
     Label,
     SegmentedBar,
@@ -64,7 +67,7 @@ class FormatsView(LazyRenderView):
         # Push rows to the top so a single entry is not stretched to fill the card.
         self._layout.addStretch(1)
 
-    def _build_format_row(self, sp: str, f_data: dict) -> QFrame | None:
+    def _build_format_row(self, sp: str, f_data: dict) -> Card | None:
         tot = f_data["games"]
         if tot == 0:
             return None
@@ -78,10 +81,15 @@ class FormatsView(LazyRenderView):
         tl = f_data.get("time_losses", 0)
         icon_name, _ = self.FORMAT_META.get(sp, ("chess-clock", f"{tot} analyzed games"))
 
-        row = QFrame()
-        row.setObjectName("format_row")
-        row_layout = QVBoxLayout(row)
-        row_layout.setContentsMargins(4, 4, 4, 4)
+        row = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            padding=(8, 6),
+            spacing=6,
+            radius=8,
+            object_name="format_row",
+        )
+        row_layout = row.body_layout
         row_layout.setSpacing(6)
 
         top_line = QHBoxLayout()

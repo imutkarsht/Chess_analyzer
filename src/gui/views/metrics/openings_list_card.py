@@ -7,13 +7,15 @@ Automatically harmonizes with the global dashboard color filter.
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
 )
 
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     EmptyState,
     Label,
     PaginationBar,
@@ -204,11 +206,7 @@ class OpeningsListCard(MetricCard):
 
         self.set_content(self.content_widget)
 
-    def _on_opening_clicked(self, event, opening_name: str) -> None:
-        if event is None or event.button() == Qt.MouseButton.LeftButton:
-            self.drill_down_requested.emit("openings", opening_name)
-
-    def _create_opening_row(self, item: dict, show_color_tag: bool = False) -> QFrame:
+    def _create_opening_row(self, item: dict, show_color_tag: bool = False) -> Card:
         """Creates an individual opening card row with stacked W/D/L bar."""
         name = item.get("name", "Unknown Opening")
         eco = item.get("eco", "")
@@ -230,14 +228,18 @@ class OpeningsListCard(MetricCard):
         else:
             wr_tone = TextTone.BLUNDER
 
-        card = QFrame()
-        card.setCursor(Qt.CursorShape.PointingHandCursor)
-        card.setToolTip(f"Show games played in {name}")
-        card.mousePressEvent = lambda e, op_name=name: self._on_opening_clicked(e, op_name)
-        card.setObjectName("opening_item")
-
-        c_layout = QVBoxLayout(card)
-        c_layout.setContentsMargins(12, 10, 12, 10)
+        card = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            padding=(12, 10),
+            spacing=6,
+            radius=8,
+            clickable=True,
+            object_name="opening_item",
+            tooltip=f"Show games played in {name}",
+            on_click=lambda op_name=name: self.drill_down_requested.emit("openings", op_name),
+        )
+        c_layout = card.body_layout
         c_layout.setSpacing(6)
 
         # Line 1: [ECO] Opening Name [Side]  --  Win Rate % (Games)

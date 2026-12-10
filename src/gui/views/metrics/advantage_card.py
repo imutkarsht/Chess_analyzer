@@ -7,13 +7,21 @@ Clean, open design with zero cluttered box-in-a-box frames.
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
 )
 
-from src.gui.components import Label, SegmentedBar, StatusBadge, TextRole, TextTone
+from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
+    Label,
+    SegmentedBar,
+    StatusBadge,
+    TextRole,
+    TextTone,
+)
 from src.gui.styles import Styles
 from src.gui.views.metrics.base_card import MetricCard
 
@@ -78,10 +86,15 @@ class AdvantageConversionCard(MetricCard):
         hero_row.setSpacing(16)
 
         # Panel 1: Decisive Advantage
-        adv_pillar = QFrame()
-        adv_pillar.setObjectName("adv_pillar")
-        adv_vbox = QVBoxLayout(adv_pillar)
-        adv_vbox.setContentsMargins(14, 12, 14, 12)
+        adv_pillar = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.SM,
+            padding=(14, 12),
+            spacing=8,
+            radius=8,
+            object_name="adv_pillar",
+        )
+        adv_vbox = adv_pillar.body_layout
         adv_vbox.setSpacing(8)
 
         adv_title = Label(
@@ -223,10 +236,15 @@ class AdvantageConversionCard(MetricCard):
         hero_row.addWidget(adv_pillar)
 
         # Panel 2: Decisive Deficit & Comeback
-        comeback_pillar = QFrame()
-        comeback_pillar.setObjectName("comeback_pillar")
-        cb_vbox = QVBoxLayout(comeback_pillar)
-        cb_vbox.setContentsMargins(14, 12, 14, 12)
+        comeback_pillar = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.SM,
+            padding=(14, 12),
+            spacing=8,
+            radius=8,
+            object_name="comeback_pillar",
+        )
+        cb_vbox = comeback_pillar.body_layout
         cb_vbox.setSpacing(8)
 
         cb_title = Label(
@@ -318,10 +336,16 @@ class AdvantageConversionCard(MetricCard):
         # ═══════════════════════════════════════════════════════════════
         #  2. BOTTOM INSIGHT BANNER (Clean, non-boxy)
         # ═══════════════════════════════════════════════════════════════
-        insight_frame = QFrame()
-        insight_frame.setObjectName("conversion_insight_frame")
-        ins_layout = QHBoxLayout(insight_frame)
-        ins_layout.setContentsMargins(10, 8, 10, 8)
+        insight_frame = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(12, 10),
+            spacing=10,
+            radius=6,
+            object_name="conversion_insight_frame",
+        )
+        ins_layout = insight_frame.body_layout
         ins_layout.setSpacing(10)
 
         # Formulate insight

@@ -5,11 +5,11 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
-from src.gui.components import IconLabel, Label, TextRole, TextTone
+from src.gui.components import Card, CardSize, CardVariant, IconLabel, Label, TextRole, TextTone
 from src.gui.styles import Styles
 
 
-class IconTile(QFrame):
+class IconTile(Card):
     """Small rounded tile holding a single monochrome icon."""
 
     def __init__(
@@ -22,21 +22,22 @@ class IconTile(QFrame):
         radius: int = 6,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__(parent)
-        self.setFixedSize(size, size)
-        self.setStyleSheet(
-            f"background-color: {Styles.COLOR_SURFACE}; "
-            f"border: 1px solid {Styles.COLOR_BORDER}; border-radius: {radius}px;"
+        super().__init__(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.COMPACT,
+            width=size,
+            height=size,
+            padding=0,
+            spacing=0,
+            radius=radius,
+            object_name="IconTile",
+            parent=parent,
         )
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        pixmap = IconLabel(icon_name, size=icon_size, color=color)
-        layout.addWidget(pixmap)
+        self.body_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.body_layout.addWidget(IconLabel(icon_name, size=icon_size, color=color))
 
 
-class StatPanel(QFrame):
+class StatPanel(Card):
     """Panel with an optional icon/threshold, a hero value and a description."""
 
     def __init__(
@@ -55,70 +56,44 @@ class StatPanel(QFrame):
         value_tone: TextTone = TextTone.PRIMARY,
         value_size: int = 24,
         description_tone: TextTone = TextTone.SECONDARY,
-        background: str = Styles.COLOR_SURFACE_LIGHT,
-        border_color: str = Styles.COLOR_BORDER,
+        variant: CardVariant = CardVariant.SUBTLE,
+        border_color: str | None = None,
         radius: int = 8,
-        padding: str = "10px",
-        content_margins: tuple[int, int, int, int] = (6, 4, 6, 4),
+        padding: tuple[int, int] | tuple[int, int, int, int] = (14, 12),
         spacing: int = 4,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__(parent)
-        self.setObjectName(object_name)
-        self.setStyleSheet(
-            f"""
-            QFrame#{object_name} {{
-                background-color: {background};
-                border: 1px solid {border_color};
-                border-radius: {radius}px;
-                padding: {padding};
-            }}
-            """
+        super().__init__(
+            variant=variant,
+            size=CardSize.SM,
+            padding=padding,
+            spacing=spacing,
+            radius=radius,
+            border_color=border_color,
+            object_name=object_name,
+            parent=parent,
         )
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(*content_margins)
+        layout = self.body_layout
         layout.setSpacing(spacing)
 
         if icon_name is not None or threshold is not None:
             top = QHBoxLayout()
+            top.setContentsMargins(0, 0, 0, 0)
             top.setSpacing(6)
             if icon_name is not None:
-                top.addWidget(
-                    IconLabel(icon_name, size=14, color=icon_color)
-                )
-            title_lbl = self._title_label(title, title_tone, title_size, title_weight)
-            top.addWidget(title_lbl)
+                top.addWidget(IconLabel(icon_name, size=14, color=icon_color))
+            top.addWidget(self._title_label(title, title_tone, title_size, title_weight))
             top.addStretch()
             if threshold is not None:
-                thresh_lbl = Label(
-                    threshold,
-                    role=TextRole.MICRO,
-                    size=9,
-                    tone=TextTone.MUTED,
-                )
-                top.addWidget(thresh_lbl)
+                top.addWidget(Label(threshold, role=TextRole.MICRO, size=9, tone=TextTone.MUTED))
             layout.addLayout(top)
         else:
-            layout.addWidget(
-                self._title_label(title, title_tone, title_size, title_weight)
-            )
+            layout.addWidget(self._title_label(title, title_tone, title_size, title_weight))
 
-        value_lbl = Label(
-            value,
-            role=TextRole.BODY,
-            tone=value_tone,
-            size=value_size,
-            weight=800,
+        layout.addWidget(
+            Label(value, role=TextRole.BODY, tone=value_tone, size=value_size, weight=800)
         )
-        layout.addWidget(value_lbl)
-
-        desc_lbl = Label(
-            description,
-            role=TextRole.MICRO,
-            size=10,
-            tone=description_tone,
-        )
-        layout.addWidget(desc_lbl)
+        layout.addWidget(Label(description, role=TextRole.MICRO, size=10, tone=description_tone))
 
     @staticmethod
     def _title_label(

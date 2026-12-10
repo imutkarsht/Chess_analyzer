@@ -9,13 +9,15 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
 )
 
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     IconLabel,
     Label,
     MiniBar,
@@ -136,10 +138,16 @@ class TacticalThemesCard(MetricCard):
         right_box.setSpacing(2)
         right_box.setAlignment(Qt.AlignmentFlag.AlignRight)
 
-        top_pill = QFrame()
-        top_pill.setObjectName("TacticsTopPill")
-        tp_layout = QHBoxLayout(top_pill)
-        tp_layout.setContentsMargins(8, 4, 8, 4)
+        top_pill = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(8, 4),
+            spacing=6,
+            radius=6,
+            object_name="TacticsTopPill",
+        )
+        tp_layout = top_pill.body_layout
         tp_layout.setSpacing(6)
 
         tp_layout.addWidget(IconLabel(top_icon, size=13, tone=TextTone.BEST))
@@ -212,18 +220,21 @@ class TacticalThemesCard(MetricCard):
             pct = (cnt / total_tactics * 100) if total_tactics > 0 else 0.0
             theme_color = getattr(Styles, color_attr, Styles.COLOR_BEST)
 
-            row = QWidget()
-            row.setObjectName("TacticsRow")
-            row.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-            row.setCursor(Qt.CursorShape.PointingHandCursor)
-            row.mousePressEvent = lambda e, k=key: self.drill_down_requested.emit(
-                "tactical_themes", k
+            row = Card(
+                variant=CardVariant.GHOST,
+                size=CardSize.COMPACT,
+                orientation="horizontal",
+                padding=(6, 4),
+                spacing=10,
+                radius=6,
+                clickable=True,
+                object_name="TacticsRow",
+                tooltip=(
+                    f"{name}: {desc}\nExecuted {cnt} times ({pct:.1f}% of arsenal)\nShow positions"
+                ),
+                on_click=lambda k=key: self.drill_down_requested.emit("tactical_themes", k),
             )
-            row.setToolTip(
-                f"{name}: {desc}\nExecuted {cnt} times ({pct:.1f}% of arsenal)\nShow positions"
-            )
-            row_l = QHBoxLayout(row)
-            row_l.setContentsMargins(6, 4, 8, 4)
+            row_l = row.body_layout
             row_l.setSpacing(10)
 
             # Rank

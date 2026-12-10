@@ -25,6 +25,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     Label,
     PulsingSkeleton,
     RichTextLabel,
@@ -288,9 +291,15 @@ class AICoachCard(MetricCard):
         self._stop_skeleton_anim()
         clear_layout(self.insights_layout)
 
-        err_frame = QFrame()
-        err_frame.setObjectName("CoachErrorFrame")
-        vbox = QVBoxLayout(err_frame)
+        err_frame = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.SM,
+            padding=14,
+            spacing=10,
+            radius=8,
+            object_name="CoachErrorFrame",
+        )
+        vbox = err_frame.body_layout
         vbox.setSpacing(10)
 
         lbl_title = Label(

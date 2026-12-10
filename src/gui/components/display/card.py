@@ -157,6 +157,7 @@ class Card(QFrame):
         padding: int | tuple[int, int] | tuple[int, int, int, int] | None = None,
         spacing: int | None = None,
         radius: int | None = None,
+        border_color: str | None = None,
         tooltip: str | None = None,
         accessible_name: str | None = None,
         object_name: str | None = None,
@@ -182,6 +183,7 @@ class Card(QFrame):
         self._padding_override = padding
         self._spacing_override = spacing
         self._radius_override = radius
+        self._border_color = border_color
         self._hovered = False
         self._pressed = False
         self._hover_progress = 0.0
@@ -876,10 +878,10 @@ class Card(QFrame):
         return surface, _mix_colors(surface, surface_light, 0.65)
 
     def _border_style(self, accent: QColor) -> tuple[QColor, float]:
-        base = QColor(Styles.COLOR_BORDER)
-        hover = QColor(Styles.COLOR_BORDER_LIGHT)
+        base = QColor(self._border_color or Styles.COLOR_BORDER)
+        hover = QColor(self._border_color or Styles.COLOR_BORDER_LIGHT)
         if not self.isEnabled():
-            return _alpha_color(Styles.COLOR_BORDER, 0.5), 1.0
+            return _alpha_color(self._border_color or Styles.COLOR_BORDER, 0.5), 1.0
         if self._selected:
             if self._selection_indicator == CardSelectionIndicator.RING:
                 return accent, 1.75

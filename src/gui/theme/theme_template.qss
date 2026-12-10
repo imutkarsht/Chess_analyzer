@@ -1277,63 +1277,7 @@ QLabel#PresetCustomBadge {{
 /* Metric card chrome is defined above; its children inherit the card
    surface because they carry no background of their own. */
 
-/* Metric card internal frames */
-QFrame#opening_item,
-QFrame#brilliancy_row,
-QFrame#HangingPieceRow,
-QFrame#format_row,
-QFrame#TacticsRow {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#opening_item:hover,
-QFrame#brilliancy_row:hover,
-QFrame#HangingPieceRow:hover,
-QFrame#format_row:hover,
-QFrame#TacticsRow:hover {{
-    border-color: {ACCENT};
-}}
-
-QFrame#opening_item {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#opening_item:hover {{
-    border-color: {ACCENT};
-}}
-
-QFrame#brilliancy_row {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#brilliancy_row:hover {{
-    background-color: {SURFACE};
-    border-color: {BRILLIANT};
-}}
-
-QFrame#phase_pillar,
-QFrame#leak_pillar,
-QFrame#vigilance_pillar,
-QFrame#adv_pillar,
-QFrame#comeback_pillar {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-
-QFrame#phase_pillar {{
-    border-radius: 10px;
-}}
-
-QFrame#conversion_insight_frame {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    padding: 10px 14px;
-}}
+/* Metric card internal badges & rows (card/sub-card chrome owned by Card) */
 
 QFrame#AccuracyBadge,
 QFrame#MomentumBadge {{
@@ -1346,12 +1290,6 @@ QFrame#AccuracyBadge QLabel,
 QFrame#MomentumBadge QLabel {{
     background: transparent;
     border: none;
-}}
-
-QFrame#TacticsTopPill {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
 }}
 
 QFrame#TacticRow {{
@@ -1372,23 +1310,6 @@ QFrame#TacticRow:focus {{
     border-left: 2px solid {ACCENT};
 }}
 
-QWidget#TacticsRow:hover {{
-    background-color: {SURFACE_LIGHT};
-    border-radius: 6px;
-}}
-
-QFrame#HangingPieceRow {{
-    background: transparent;
-    border-radius: 4px;
-}}
-QFrame#HangingPieceRow QLabel {{
-    background: transparent;
-    border: none;
-}}
-QFrame#HangingPieceRow:hover {{
-    background-color: {SURFACE};
-}}
-
 QWidget#AdvantageStat {{
     background: transparent;
     border-radius: 4px;
@@ -1398,32 +1319,6 @@ QWidget#AdvantageStat QLabel {{
     border: none;
 }}
 
-QFrame#to_pill {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-}}
-QFrame#dq_card {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 10px 12px;
-}}
-QFrame#CoachErrorFrame {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-
-QFrame#DrillDownCard {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#DrillDownCard:hover {{
-    background-color: {SURFACE};
-    border-color: {ACCENT};
-}}
 QFrame#DrillDownSeparator {{
     background-color: {BORDER};
     border: none;
@@ -1439,19 +1334,10 @@ QFrame#ProfilePreview QLabel {{
     border: none;
 }}
 
-QFrame#PhaseIconTile,
-QFrame#IconTile,
-QFrame#StatPanel,
 QFrame#NoClockBanner {{
     background-color: {SURFACE};
     border: 1px solid {BORDER};
     border-radius: 8px;
-}}
-QFrame#TimeTroubleBanner {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 10px 12px;
 }}
 
 /* Import Workspace */
