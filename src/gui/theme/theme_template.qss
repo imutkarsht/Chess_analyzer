@@ -76,6 +76,24 @@ QFrame#MetricCard:hover, QFrame[metric_card="true"]:hover {{
     border-color: {ACCENT};
 }}
 
+/* Central Card component (surface & animated hover/selection painted on canvas) */
+QFrame[card="true"][cardVariant] {{
+    background: transparent;
+    border: none;
+}}
+
+QWidget#CardHeader,
+QWidget#CardContent,
+QWidget#CardFooter {{
+    background: transparent;
+    border: none;
+}}
+
+QFrame[card="true"][cardVariant] QWidget#CardDragHandle {{
+    background: transparent;
+    border: none;
+}}
+
 /* No bare "QWidget inside a card" transparency rule: it also strips the
    background from buttons, inputs, and badges. Children have no background
    of their own now, so the card surface shows through naturally. */
