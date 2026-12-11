@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 from src.constants import DEFAULT_BOARD_THEME
 from src.gui.components import (
     Button,
+    ButtonSize,
     ButtonVariant,
     Card,
     CardGroup,
@@ -30,6 +31,7 @@ from src.gui.components import (
     TextRole,
     TextTone,
     ToastManager,
+    confirm_dialog,
 )
 from src.gui.styles import Styles
 from src.gui.theme.palette import BOARD_THEMES
@@ -43,6 +45,8 @@ from src.gui.views.settings.components import SettingsBinder, SettingsForm
 
 class PieceThemeCard(Card):
     """Selectable card previewing one chess piece set."""
+
+    delete_requested = pyqtSignal(str)
 
     def __init__(self, name: str, preview, parent=None) -> None:
         super().__init__(
@@ -71,6 +75,31 @@ class PieceThemeCard(Card):
         label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.body_layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
         self.body_layout.addWidget(label, 0, Qt.AlignmentFlag.AlignHCenter)
+
+        self.delete_button: Button | None = None
+        if name != "Standard":
+            self.delete_button = Button(
+                variant=ButtonVariant.GHOST,
+                size=ButtonSize.XS,
+                icon="trash-alt",
+                icon_position="only",
+                danger=True,
+                tooltip=f'Delete the "{name}" piece theme',
+                on_click=lambda: self.delete_requested.emit(name),
+                parent=self,
+            )
+            self.delete_button.setFixedSize(22, 22)
+            self._position_delete_button()
+            self.delete_button.raise_()
+
+    def _position_delete_button(self) -> None:
+        if self.delete_button is None:
+            return
+        self.delete_button.move(self.width() - 28, 6)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._position_delete_button()
 
 
 class BoardPiecesSettings(QGroupBox):
@@ -186,6 +215,7 @@ class BoardPiecesSettings(QGroupBox):
             card = PieceThemeCard(
                 name, piece_theme_preview(name, board_theme), self
             )
+            card.delete_requested.connect(self._delete_theme)
             self.piece_group.add_card(card, name)
             self.piece_buttons[name] = card
 
@@ -249,6 +279,35 @@ class BoardPiecesSettings(QGroupBox):
         self._render_gallery()
         self._sync_theme_selection()
         self.theme_refreshed.emit()
+
+    def _delete_theme(self, name: str) -> None:
+        if name == "Standard":
+            return
+        if not confirm_dialog(
+            self,
+            "Delete Piece Theme",
+            f'Delete "{name}"? This cannot be undone.',
+            confirm_label="Delete",
+            danger=True,
+        ):
+            return
+
+        from src.gui.board.piece_themes import delete_theme
+
+        if not delete_theme(name):
+            ToastManager.error(self, f'Could not delete theme "{name}".')
+            return
+
+        was_active = self.config_manager.piece_theme == name
+        if was_active:
+            self.config_manager.set("piece_theme", "Standard")
+
+        self._build_piece_buttons()
+        self._render_gallery()
+        self._sync_theme_selection()
+        if was_active:
+            self.theme_refreshed.emit()
+        ToastManager.success(self, f'Deleted piece theme "{name}".')
 
     def _sync_theme_selection(self) -> None:
         board_theme = self.config_manager.board_theme

@@ -232,6 +232,33 @@ def import_theme_from_folder(folder_path: str) -> str | None:
     return final_name
 
 
+def delete_theme(theme_name: str) -> bool:
+    """Delete one user-imported theme folder.
+
+    The built-in ``Standard`` theme is never removable, and the target must be
+    a direct child of the user theme directory.
+    """
+    if theme_name == "Standard" or theme_name not in PIECE_THEMES:
+        return False
+
+    themes_dir = Path(get_user_themes_dir()).resolve()
+    theme_dir = (themes_dir / theme_name).resolve()
+    if theme_dir.parent != themes_dir or not theme_dir.is_dir():
+        logger.error(f"Refusing to delete unsafe theme path: {theme_dir}")
+        return False
+
+    try:
+        shutil.rmtree(theme_dir)
+    except OSError as exc:
+        logger.error(f"Failed to delete piece theme {theme_name!r}: {exc}")
+        return False
+
+    scan_user_themes()
+    clear_theme_cache()
+    logger.info(f"Deleted piece theme {theme_name!r}")
+    return True
+
+
 def _unique_theme_name(base_name: str) -> str:
     """Return *base_name* if unused, otherwise append a counter suffix."""
     if base_name not in PIECE_THEMES:

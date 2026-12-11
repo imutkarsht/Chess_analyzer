@@ -14,6 +14,7 @@ from src.gui.board.piece_themes import (
     _load_theme_cached,
     _resolve_theme_files,
     clear_theme_cache,
+    delete_theme,
     get_piece_theme_names,
     get_user_themes_dir,
     import_theme_from_folder,
@@ -177,6 +178,42 @@ def test_import_theme_from_folder_copies_and_registers(
     assert theme_name is not None
     assert theme_name in get_piece_theme_names()
     assert (Path(get_user_themes_dir()) / theme_name).is_dir()
+
+
+def test_delete_theme_removes_user_theme(qapp, tmp_path, restore_piece_themes):
+    """Deleting a user theme removes its folder and registry entry."""
+    source = tmp_path / "DeleteMe"
+    _write_theme(source)
+    theme_name = import_theme_from_folder(str(source))
+    assert theme_name is not None
+
+    assert delete_theme(theme_name) is True
+    assert theme_name not in get_piece_theme_names()
+    assert not (Path(get_user_themes_dir()) / theme_name).exists()
+
+
+def test_standard_theme_cannot_be_deleted(restore_piece_themes):
+    assert delete_theme("Standard") is False
+    assert "Standard" in get_piece_theme_names()
+
+
+def test_piece_theme_card_exposes_delete_only_for_custom_themes(qapp):
+    from PyQt6.QtGui import QPixmap
+
+    from src.gui.views.settings.board_pieces_settings import PieceThemeCard
+
+    standard = PieceThemeCard("Standard", QPixmap(10, 10))
+    custom = PieceThemeCard("Custom", QPixmap(10, 10))
+    requested: list[str] = []
+    custom.delete_requested.connect(requested.append)
+
+    assert standard.delete_button is None
+    assert custom.delete_button is not None
+
+    custom.delete_button.click()
+    assert requested == ["Custom"]
+    standard.deleteLater()
+    custom.deleteLater()
 
 
 def test_cached_piece_pixmap_renders_source_svg_bounded(
