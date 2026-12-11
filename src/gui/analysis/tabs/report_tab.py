@@ -19,6 +19,9 @@ from src.constants import CLASSIFICATION_ORDER
 from src.gui.components import (
     Button,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     CircularAccuracyWidget,
     IconLabel,
     Label,
@@ -52,12 +55,17 @@ class ReportTab(QWidget):
         tab_layout.setContentsMargins(0, 0, 0, 0)
         tab_layout.setSpacing(0)
 
-        self.report_card = QFrame()
-        self.report_card.setObjectName("ReportCard")
+        self.report_card = Card(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.MD,
+            padding=12,
+            spacing=10,
+            radius=12,
+            object_name="ReportCard",
+        )
         tab_layout.addWidget(self.report_card)
 
-        self.report_layout = QVBoxLayout(self.report_card)
-        self.report_layout.setContentsMargins(12, 12, 12, 12)
+        self.report_layout = self.report_card.body_layout
         self.report_layout.setSpacing(10)
 
         result_header = QHBoxLayout()

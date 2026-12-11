@@ -59,13 +59,6 @@ QMainWindow, QDialog {{
     background-color: {BACKGROUND};
 }}
 
-/* Card Containers */
-QFrame#ReportCard, QFrame[card="true"] {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-
 /* Central Card component (surface & animated hover/selection painted on canvas) */
 QFrame[card="true"][cardVariant] {{
     background: transparent;
@@ -1292,24 +1285,6 @@ QFrame#MomentumBadge QLabel {{
     border: none;
 }}
 
-QFrame#TacticRow {{
-    background: transparent;
-    border: 1px solid transparent;
-    border-left: 2px solid transparent;
-    border-radius: 6px;
-}}
-QFrame#TacticRow:hover {{
-    background-color: {SURFACE_LIGHT};
-}}
-QFrame#TacticRow[active="true"] {{
-    background-color: {ACCENT_SUBTLE};
-    border-left: 2px solid {ACCENT};
-}}
-QFrame#TacticRow:focus {{
-    border: 1px solid {ACCENT};
-    border-left: 2px solid {ACCENT};
-}}
-
 QWidget#AdvantageStat {{
     background: transparent;
     border-radius: 4px;
@@ -1598,17 +1573,6 @@ QFrame#BranchChip QToolButton {{
 QFrame#BranchChip QToolButton:hover {{
     color: {TEXT_PRIMARY};
 }}
-QFrame#CoachCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-
-QFrame#EngineLinesPanel {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
 QWidget#EngineLineRow {{
     background-color: transparent;
     border: none;
@@ -1627,11 +1591,6 @@ QLabel#EngineLinesEmpty {{
 }}
 
 /* Move list */
-QFrame#MoveListCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
 QTableWidget#MoveListTable {{
     background: transparent;
     border: none;

@@ -23,6 +23,9 @@ from PyQt6.QtWidgets import (
 
 from src.backend.analysis.engine_line import EngineLine
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     EngineScoreBadge,
     Label,
     RichTextLabel,
@@ -199,34 +202,34 @@ class EngineLineRow(QWidget):
         super().mousePressEvent(event)
 
 
-class EngineLinesWidget(QFrame):
+class EngineLinesWidget(Card):
     """Scrollable list of engine lines, sized to its content."""
 
     line_clicked = pyqtSignal(str)
 
     def __init__(self, config: EngineLinesConfig | None = None, parent=None):
-        super().__init__(parent)
         self.config = config or EngineLinesConfig()
         self._empty_text = self.config.empty_text
         self._lines: list[EngineLine] = []
         self._style_revision = ThemeManager.style_revision()
+        super().__init__(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.SM,
+            padding=8,
+            spacing=0,
+            radius=10,
+            object_name="EngineLinesPanel",
+            parent=parent,
+        )
 
-        self.setObjectName("EngineLinesPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._build_ui()
         self._apply_styles()
         self.clear()
 
-        theme_mgr = ThemeManager.instance()
-        theme_mgr.theme_changed.connect(self._on_theme_changed)
-        theme_mgr.accent_changed.connect(self._on_theme_changed)
-
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
-        root.setSpacing(0)
+        root = self.body_layout
 
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
@@ -271,17 +274,7 @@ class EngineLinesWidget(QFrame):
         root.addWidget(self._scroll)
 
     def _apply_styles(self) -> None:
-        """Apply live palette tokens to the panel surface and candidate rows."""
-        palette = ThemeManager.palette()
-        self.setStyleSheet(
-            f"""
-            QFrame#EngineLinesPanel {{
-                background-color: {palette.surface};
-                border: 1px solid {palette.border};
-                border-radius: 10px;
-            }}
-            """
-        )
+        """Apply live palette tokens to candidate engine rows."""
         for row in self._rows:
             row.refresh_styles()
 
@@ -334,6 +327,7 @@ class EngineLinesWidget(QFrame):
             self.refresh_styles()
 
     def refresh_styles(self) -> None:
+        super().refresh_styles()
         self._style_revision = ThemeManager.style_revision()
         self._apply_styles()
         for widget in (self, self._scroll, self._scroll.viewport(), self._body, self._empty):

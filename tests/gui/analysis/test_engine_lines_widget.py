@@ -94,6 +94,8 @@ def test_panel_refreshes_styles_when_hidden_then_shown(qtbot, monkeypatch):
         widget.show()
         assert calls == [True]
         assert widget._scroll.viewport().autoFillBackground() is False
-        assert ThemeManager.palette().surface in widget.styleSheet()
+        assert widget.styleSheet() == ""
+        surface, _ = widget._surface_colors()  # noqa: SLF001 - resolved Card surface color
+        assert surface.name().upper() == ThemeManager.palette().surface.upper()
     finally:
         ThemeManager.set_theme_mode(previous)

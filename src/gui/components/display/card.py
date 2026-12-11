@@ -139,6 +139,7 @@ class Card(QFrame):
         badge: QWidget | str | None = None,
         clickable: bool = False,
         selectable: bool = False,
+        hoverable: bool | None = None,
         selected: bool = False,
         selection_indicator: CardSelectionIndicator | str = CardSelectionIndicator.RING,
         draggable: bool = False,
@@ -171,6 +172,7 @@ class Card(QFrame):
         self._size = CardSize(size)
         self._clickable = bool(clickable or on_click is not None)
         self._selectable = bool(selectable)
+        self._hoverable_override = None if hoverable is None else bool(hoverable)
         self._selected = bool(selected)
         self._selection_indicator = CardSelectionIndicator(selection_indicator)
         self._draggable = bool(draggable)
@@ -425,6 +427,18 @@ class Card(QFrame):
     def set_elevation(self, elevation: int) -> None:
         self._elevation = max(0, int(elevation))
         self._apply_elevation()
+
+    def set_hoverable(self, hoverable: bool | None) -> None:
+        self._hoverable_override = None if hoverable is None else bool(hoverable)
+        if not self._is_hoverable() and self._hover_progress > 0.0:
+            self._hovered = False
+            Motion.animate(self, b"hoverProgress", 0.0, preset=MotionPresets.STATE)
+        self.update()
+
+    def _is_hoverable(self) -> bool:
+        if self._hoverable_override is not None:
+            return self._hoverable_override
+        return self._clickable or self._selectable
 
     # ------------------------------------------------------------------
     # Composable Header / Body / Footer Slots
@@ -708,7 +722,7 @@ class Card(QFrame):
         if hovered == self._hovered:
             return
         self._hovered = hovered
-        target = 1.0 if hovered and self.isEnabled() else 0.0
+        target = 1.0 if hovered and self.isEnabled() and self._is_hoverable() else 0.0
         Motion.animate(
             self, b"hoverProgress", target, start=self._hover_progress, preset=MotionPresets.STATE
         )

@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.gui.analysis.moves.cell import MoveCellWidget
+from src.gui.components import Card, CardSize, CardVariant
 from src.gui.resources import ResourceManager
 from src.gui.styles import Styles
 
@@ -80,15 +81,17 @@ class MoveListView(QWidget):
 
         self.table = self._build_table()
         self.table.setObjectName("MoveListTable" if self._rich else "ExplorerMoveTable")
-        self.card: QFrame | None = None
+        self.card: Card | None = None
         if self._rich:
-            self.card = QFrame()
-            self.card.setObjectName("MoveListCard")
-            self.card.setFrameShape(QFrame.Shape.NoFrame)
-            card_layout = QVBoxLayout(self.card)
-            card_layout.setContentsMargins(0, 0, 0, 0)
-            card_layout.setSpacing(0)
-            card_layout.addWidget(self.table)
+            self.card = Card(
+                variant=CardVariant.DEFAULT,
+                size=CardSize.MD,
+                padding=0,
+                spacing=0,
+                radius=12,
+                object_name="MoveListCard",
+            )
+            self.card.body_layout.addWidget(self.table)
             layout.addWidget(self.card)
         else:
             layout.addWidget(self.table)

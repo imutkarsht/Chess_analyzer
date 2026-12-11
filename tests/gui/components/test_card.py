@@ -143,6 +143,10 @@ def test_card_hover_animation_property_and_disabled_suppression(qtbot) -> None:
     card.enterEvent(enter)
     assert card.hoverProgress == pytest.approx(0.0)
 
+    static_card = _make_card(qtbot)
+    static_card.enterEvent(enter)
+    assert static_card.hoverProgress == pytest.approx(0.0)
+
 
 def test_card_click_double_click_context_menu_and_keyboard(qtbot) -> None:
     clicks: list[str] = []
