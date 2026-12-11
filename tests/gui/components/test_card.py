@@ -4,6 +4,7 @@
 import pytest
 from PyQt6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt
 from PyQt6.QtGui import (
+    QColor,
     QContextMenuEvent,
     QDragEnterEvent,
     QDragLeaveEvent,
@@ -25,6 +26,7 @@ from src.gui.components import (
     Label,
 )
 from src.gui.components.display.card import CARD_DRAG_MIME
+from src.gui.styles import Styles
 from src.gui.theme import Motion, ThemeManager
 
 
@@ -413,3 +415,37 @@ def test_card_refresh_styles_across_theme_switch(qtbot) -> None:
         assert light_surface != dark_surface
     finally:
         ThemeManager.set_mode(previous_mode)
+
+
+def test_card_click_selection_color_and_focus_border(qtbot, monkeypatch) -> None:
+    clicks: list[bool] = []
+    toggled: list[bool] = []
+    card = _make_card(
+        qtbot,
+        title="CustomTint",
+        clickable=True,
+        selectable=True,
+        selection_color="#22C55E",
+        on_click=lambda: clicks.append(True),
+        on_select=toggled.append,
+    )
+    card.resize(200, 72)
+    card.show()
+
+    monkeypatch.setattr(card, "hasFocus", lambda: True)
+    focus_color, focus_width = card._border_style(QColor("#F59E0B"))  # noqa: SLF001 - inspect border token
+    card.repaint()
+    assert focus_width == 1.75
+    assert focus_color.name().lower() == QColor(Styles.COLOR_TEXT_PRIMARY).name().lower()
+    monkeypatch.undo()
+
+    card.click()
+    assert clicks == [True]
+    assert toggled == [True]
+    assert card.isChecked() is True
+    sel_color, _ = card._border_style(QColor("#F59E0B"))  # noqa: SLF001 - inspect border token
+    assert sel_color.name().lower() == "#22c55e"
+
+    card.set_selection_color("#A855F7")
+    updated_color, _ = card._border_style(QColor("#F59E0B"))  # noqa: SLF001 - inspect border token
+    assert updated_color.name().lower() == "#a855f7"

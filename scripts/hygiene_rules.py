@@ -104,3 +104,7 @@ RAW_INPUT_CLASSES = frozenset(
 RAW_CONTROL_CLASSES = (
     RAW_PUSH_TOOL_CLASSES | RAW_FORM_CONTROLS | RAW_INPUT_CLASSES | RAW_LABEL_CLASSES
 )
+
+CARD_COMPONENT = "src/gui/components/display/card.py"
+AD_HOC_CARD_BASES = frozenset({"QFrame", "QPushButton", "QToolButton", "Button"})
+AD_HOC_CARD_QSS = re.compile(r"(?:QPushButton|QToolButton)#[A-Za-z0-9_]*Card\b")

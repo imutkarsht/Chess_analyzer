@@ -159,6 +159,7 @@ class Card(QFrame):
         spacing: int | None = None,
         radius: int | None = None,
         border_color: str | None = None,
+        selection_color: str | None = None,
         tooltip: str | None = None,
         accessible_name: str | None = None,
         object_name: str | None = None,
@@ -188,6 +189,7 @@ class Card(QFrame):
         self._spacing_override = spacing
         self._radius_override = radius
         self._border_color = border_color
+        self._selection_color = selection_color
         self._hovered = False
         self._pressed = False
         self._hover_progress = 0.0
@@ -397,10 +399,16 @@ class Card(QFrame):
         self._selected = next_state
         self._sync_properties()
         self._sync_chrome()
+        if changed:
+            self._on_selected_changed(next_state)
         self.update()
         if changed and emit:
             self.toggled.emit(next_state)
             self.selection_changed.emit(next_state)
+
+    def _on_selected_changed(self, selected: bool) -> None:
+        """Hook for subclasses to sync internal badges/a11y even when ``emit=False``."""
+        del selected
 
     def set_active(self, active: bool) -> None:
         next_state = bool(active)
@@ -429,6 +437,15 @@ class Card(QFrame):
         self._accent_stripe = bool(enabled)
         self._sync_properties()
         self.update()
+
+    def set_selection_color(self, color: str | None) -> None:
+        """Override the selection border/tint color (or ``None`` for theme accent)."""
+        self._selection_color = color
+        self.update()
+
+    def click(self) -> None:
+        """Programmatically activate the card (keyboard/test parity with buttons)."""
+        self._activate()
 
     def set_elevation(self, elevation: int) -> None:
         self._elevation = max(0, int(elevation))
@@ -748,6 +765,14 @@ class Card(QFrame):
         self._animate_hover(False)
         super().leaveEvent(event)
 
+    def focusInEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self.update()
+        super().focusOutEvent(event)
+
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().changeEvent(event)
         if event.type() == event.Type.EnabledChange and not self.isEnabled():
@@ -778,10 +803,10 @@ class Card(QFrame):
     def _activate(self) -> None:
         if not self.isEnabled():
             return
-        if self._clickable:
-            self.clicked.emit()
         if self._selectable:
             self.set_selected(not self._selected, emit=True)
+        if self._clickable:
+            self.clicked.emit()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
         if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
@@ -908,19 +933,24 @@ class Card(QFrame):
     def _border_style(self, accent: QColor) -> tuple[QColor, float]:
         base = QColor(self._border_color or Styles.COLOR_BORDER)
         hover = QColor(self._border_color or Styles.COLOR_BORDER_LIGHT)
+        selected_accent = (
+            QColor(self._selection_color) if self._selection_color else accent
+        )
         if not self.isEnabled():
             return _alpha_color(self._border_color or Styles.COLOR_BORDER, 0.5), 1.0
         if self._selected:
             if self._selection_indicator == CardSelectionIndicator.RING:
-                return accent, 1.75
+                return selected_accent, 1.75
             if self._selection_indicator in (
                 CardSelectionIndicator.CHECKBOX,
                 CardSelectionIndicator.CHECK_BADGE,
             ):
-                return _mix_colors(hover, accent, 0.55), 1.25
+                return _mix_colors(hover, selected_accent, 0.55), 1.25
             return _mix_colors(base, hover, 0.75), 1.0
         if self._active:
             return accent, 1.5
+        if self.hasFocus() and (self._clickable or self._selectable):
+            return QColor(Styles.COLOR_TEXT_PRIMARY), 1.75
         if self._variant == CardVariant.GHOST and self._hover_progress <= 0.01:
             return QColor(0, 0, 0, 0), 0.0
         return _mix_colors(base, hover, self._hover_progress), 1.0
@@ -939,8 +969,13 @@ class Card(QFrame):
 
             accent = QColor(Styles.COLOR_ACCENT)
             if self._selected or self._active:
+                fill_tint = (
+                    QColor(self._selection_color)
+                    if self._selected and self._selection_color
+                    else accent
+                )
                 anchor = fill if fill.alpha() > 0 else QColor(Styles.COLOR_SURFACE)
-                fill = _mix_colors(anchor, accent, 0.08 if self._selected else 0.06)
+                fill = _mix_colors(anchor, fill_tint, 0.08 if self._selected else 0.06)
 
             if self._drag_in_flight:
                 painter.setOpacity(0.45)

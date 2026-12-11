@@ -11,6 +11,8 @@ import ast
 from pathlib import Path
 
 from scripts.hygiene_rules import (
+    AD_HOC_CARD_BASES,
+    AD_HOC_CARD_QSS,
     BUTTON_COMPONENT,
     RAW_BUTTON_ALLOWLIST,
     RAW_FORM_CONTROLS,
@@ -151,5 +153,49 @@ def test_central_buttons_are_not_restyled_or_reiconed_manually():
                 offenders.append(
                     f"{relative}:{node.lineno} calls {node.func.attr} on a Button"
                 )
+
+    assert offenders == []
+
+
+def test_no_ad_hoc_card_widgets_or_button_card_qss_outside_components():
+    """Selectable and surface cards outside components must build on Card."""
+    offenders = []
+    for path in GUI.rglob("*.py"):
+        relative = path.relative_to(ROOT).as_posix()
+        if relative.startswith("src/gui/components/"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.ClassDef)
+                and node.name.endswith("Card")
+                and any(
+                    ast.unparse(base).split(".")[-1] in AD_HOC_CARD_BASES
+                    for base in node.bases
+                )
+            ):
+                offenders.append(
+                    f"{relative}:{node.lineno} defines ad-hoc {node.name}"
+                )
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "setObjectName"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and node.args[0].value.endswith("Card")
+            ):
+                offenders.append(
+                    f"{relative}:{node.lineno} sets ad-hoc card objectName {node.args[0].value!r}"
+                )
+
+    theme_files = [GUI / "theme" / "theme_template.qss", *(GUI / "theme" / "bundles").glob("*.py")]
+    for theme_file in theme_files:
+        text = theme_file.read_text(encoding="utf-8")
+        for match in AD_HOC_CARD_QSS.finditer(text):
+            offenders.append(
+                f"{theme_file.relative_to(ROOT).as_posix()} defines legacy selector {match.group(0)}"
+            )
 
     assert offenders == []
