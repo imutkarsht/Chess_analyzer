@@ -1179,7 +1179,8 @@ QTableView#ImportTable {{
     border: none;
     gridline-color: transparent;
     font-size: 13px;
-    selection-background-color: {ACCENT_SUBTLE};
+    outline: none;
+    selection-background-color: transparent;
     selection-color: {TEXT_PRIMARY};
 }}
 QTableView#ImportTable QWidget#qt_scrollarea_viewport {{
@@ -1187,13 +1188,14 @@ QTableView#ImportTable QWidget#qt_scrollarea_viewport {{
 }}
 QTableView#ImportTable::item {{
     padding: 0 10px;
-    border-bottom: 1px solid {BORDER};
+    border: none;
+    background-color: transparent;
 }}
 QTableView#ImportTable::item:hover {{
-    background-color: {SURFACE_LIGHT};
+    background-color: transparent;
 }}
 QTableView#ImportTable::item:selected {{
-    background-color: {ACCENT_SUBTLE};
+    background-color: transparent;
     color: {TEXT_PRIMARY};
 }}
 QTableView#ImportTable QHeaderView::section {{

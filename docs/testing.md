@@ -169,7 +169,7 @@ docstring if useful.
 - Every protected algorithm has committed golden files.
 
 `tests/architecture/test_widget_ownership.py` owns the cross-GUI widget,
-thread, and message-box rules. Component tests stay focused on behaviour.
+`Card`, card-QSS, thread, and message-box rules. Component tests stay focused on behaviour.
 
 ---
 
