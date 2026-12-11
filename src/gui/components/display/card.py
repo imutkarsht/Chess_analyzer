@@ -183,6 +183,7 @@ class Card(QFrame):
         self._active = bool(active)
         self._accent_stripe = bool(accent_stripe)
         self._elevation = max(0, int(elevation))
+        self._owns_elevation = False
         self._padding_override = padding
         self._spacing_override = spacing
         self._radius_override = radius
@@ -666,9 +667,12 @@ class Card(QFrame):
 
     def _apply_elevation(self) -> None:
         if self._elevation > 0:
+            self._owns_elevation = True
             ThemeManager.apply_elevation(self, elevation=self._elevation)
-        elif self.graphicsEffect() is not None:
-            self.setGraphicsEffect(None)
+        elif self._owns_elevation:
+            self._owns_elevation = False
+            if self.graphicsEffect() is not None:
+                self.setGraphicsEffect(None)
 
     def _ensure_header_strip(self) -> QHBoxLayout:
         if self._header_widget is not None and isinstance(self._header_widget.layout(), QHBoxLayout):

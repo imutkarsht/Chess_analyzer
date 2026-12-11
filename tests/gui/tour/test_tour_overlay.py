@@ -352,9 +352,13 @@ def test_bubble_receives_stylesheet_under_scoped_host(host, qtbot) -> None:
     target.show()
 
     ThemeManager.register_scoped_host(host)
+    Motion.set_enabled(True)
     try:
+        overlay.bubble.refresh_styles()
         assert _show(overlay, target) is True
         assert len(overlay.bubble.styleSheet()) > 50
+        assert overlay.bubble._opacity.parent() is overlay.bubble
     finally:
+        Motion.set_enabled(None)
         ThemeManager.unregister_scoped_host(host)
         ThemeManager.apply_app_stylesheet()

@@ -1076,14 +1076,6 @@ QFrame#WelcomeDivider {{
     max-height: 1px;
     border: none;
 }}
-QFrame#EmptyStateCTA {{
-    background-color: transparent;
-    border: none;
-    border-radius: 8px;
-}}
-QFrame#EmptyStateCTA[dropHighlight="true"] {{
-    border: 1px solid {ACCENT};
-}}
 
 /* Settings Cards */
 QGroupBox[settingsCard="true"] {{
@@ -1271,16 +1263,6 @@ QWidget#AdvantageStat QLabel {{
 
 QFrame#DrillDownSeparator {{
     background-color: {BORDER};
-    border: none;
-}}
-
-QFrame#ProfilePreview {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#ProfilePreview QLabel {{
-    background: transparent;
     border: none;
 }}
 
@@ -1837,15 +1819,6 @@ QWidget#WizardNavBar {{
 SetupWizard, QWidget#wizardPage, QStackedWidget#wizardStack {{
     background-color: {BACKGROUND};
 }}
-QFrame#profileCard,
-QFrame#appearanceCard,
-QFrame#stockfishCard,
-QFrame#llmCard,
-QFrame#summaryCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
 
 QWidget#updateHeader,
 QWidget#FeedbackHeader {{
@@ -1865,11 +1838,6 @@ QWidget#LoadGameFooter {{
 QWidget#LoadGameTabsBar {{
     border-bottom: 1px solid {BORDER};
     background: transparent;
-}}
-QFrame#FetchCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
 }}
 QFrame#InlineState {{
     background: transparent;
@@ -1899,22 +1867,6 @@ QTextEdit#changelogText {{
     border: 1px solid {BORDER};
     border-radius: 8px;
     padding: 12px;
-}}
-QFrame#ShortcutRow {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-}}
-QFrame#ShortcutRow:hover {{
-    border-color: {ACCENT};
-}}
-QFrame#TourBubble {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 14px;
-}}
-QFrame#TourBubble QLabel {{
-    background: transparent;
 }}
 
 /* === Historic Bar === */

@@ -29,6 +29,9 @@ from src.gui.components import (
     BadgeVariant,
     Button,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     FadedStackedWidget,
     Label,
     LoadingOverlay,
@@ -643,12 +646,16 @@ class MainWindow(
         )
 
         # Hero empty-state CTA card placed prominently above the board
-        # (chrome owned by the global QSS template via #EmptyStateCTA and
-        # the dropHighlight property)
-        self.empty_state_cta = QFrame()
-        self.empty_state_cta.setObjectName("EmptyStateCTA")
-        cta_layout = QVBoxLayout(self.empty_state_cta)
-        cta_layout.setContentsMargins(14, 6, 14, 6)
+        # (chrome owned by Card, with active dropHighlight accent on drag).
+        self.empty_state_cta = Card(
+            variant=CardVariant.GHOST,
+            size=CardSize.COMPACT,
+            padding=(14, 6),
+            spacing=8,
+            radius=8,
+            object_name="EmptyStateCTA",
+        )
+        cta_layout = self.empty_state_cta.body_layout
         cta_layout.setSpacing(8)
 
         hero_actions = QHBoxLayout()

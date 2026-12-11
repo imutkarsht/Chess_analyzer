@@ -18,6 +18,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     DatePicker,
     FormField,
     IconLabel,
@@ -222,11 +225,16 @@ class OnlineFetchPanel(QWidget):
         controls.addLayout(toolbar)
 
         # Form card, capped and centered.
-        self.form_card = QFrame()
-        self.form_card.setObjectName("FetchCard")
-        self.form_card.setFixedWidth(520)
-        card = QVBoxLayout(self.form_card)
-        card.setContentsMargins(20, 20, 20, 20)
+        self.form_card = Card(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.MD,
+            padding=20,
+            spacing=16,
+            radius=12,
+            width=520,
+            object_name="FetchCard",
+        )
+        card = self.form_card.body_layout
         card.setSpacing(16)
 
         self.username_input = Input(

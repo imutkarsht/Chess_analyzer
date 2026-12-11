@@ -28,6 +28,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     Label,
     TextRole,
     TextTone,
@@ -100,14 +103,21 @@ class _TourCaret(QWidget):
         painter.drawPath(edge)
 
 
-class TourBubble(QFrame):
+class TourBubble(Card):
     """The tour card itself. Placement and caret live in the overlay."""
 
     def __init__(self, parent: QWidget, overlay: TourOverlay) -> None:
-        super().__init__(parent)
+        super().__init__(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.MD,
+            padding=(22, 18),
+            spacing=10,
+            radius=14,
+            width=BUBBLE_WIDTH,
+            object_name="TourBubble",
+            parent=parent,
+        )
         self._overlay = overlay
-        self.setObjectName("TourBubble")
-        self.setFixedWidth(BUBBLE_WIDTH)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("Guided tour")
         self._opacity = QGraphicsOpacityEffect(self)
@@ -116,8 +126,7 @@ class TourBubble(QFrame):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout = self.body_layout
         layout.setSpacing(10)
 
         top = QHBoxLayout()
