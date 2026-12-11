@@ -11,7 +11,6 @@ from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
-    QFrame,
     QHBoxLayout,
     QSizePolicy,
     QVBoxLayout,
@@ -30,6 +29,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     ElidedLabel,
     IconLabel,
     Label,
@@ -58,7 +60,7 @@ class UpNextEntry:
 _ENTRY_ROLE = Qt.ItemDataRole.UserRole + 10
 
 
-class BatchSelectionBar(QFrame):
+class BatchSelectionBar(Card):
     """Selection count and page/clear actions shown in History bulk mode."""
 
     select_page_requested = pyqtSignal()
@@ -66,10 +68,18 @@ class BatchSelectionBar(QFrame):
     exit_requested = pyqtSignal()
 
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("BatchSelectionBar")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 8, 14, 8)
+        super().__init__(
+            variant=CardVariant.ELEVATED,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(14, 8),
+            spacing=10,
+            radius=10,
+            object_name="BatchSelectionBar",
+            parent=parent,
+        )
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        layout = self.body_layout
         layout.setSpacing(10)
 
         self.count_label = Label("0 selected", role=TextRole.BODY_STRONG, weight=600)
@@ -118,9 +128,8 @@ class BatchSelectionBar(QFrame):
         self.btn_select_page.setEnabled(bool(available))
 
     def refresh_styles(self) -> None:
-        """Selection-bar chrome is global; buttons self-refresh."""
-        self.style().unpolish(self)
-        self.style().polish(self)
+        """Selection-bar chrome is owned by Card; repaint cleans live tokens."""
+        super().refresh_styles()
 
 
 class _QueueRow(QWidget):
@@ -429,7 +438,7 @@ class _ReorderList(SortableItemList):
         painter.restore()
 
 
-class BatchQueueCard(QFrame):
+class BatchQueueCard(Card):
     """Polished status card for the one persisted batch-analysis queue."""
 
     pause_requested = pyqtSignal()
@@ -442,9 +451,17 @@ class BatchQueueCard(QFrame):
     up_next_refresh_requested = pyqtSignal()
 
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("BatchQueueCard")
-        self.setMaximumWidth(980)
+        super().__init__(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.LG,
+            padding=(20, 16),
+            spacing=14,
+            radius=12,
+            max_width=760,
+            accent_stripe=True,
+            object_name="BatchQueueCard",
+            parent=parent,
+        )
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._active_label = ""
         self._move_current = 0
@@ -460,8 +477,7 @@ class BatchQueueCard(QFrame):
         self._pending_up_next: list[UpNextEntry] | None = None
         self._up_next_dirty = False
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 16, 20, 16)
+        root = self.body_layout
         root.setSpacing(14)
 
         # Header: status dot, title, state, actions.
@@ -556,10 +572,16 @@ class BatchQueueCard(QFrame):
         root.addWidget(self.overall_bar)
 
         # Current game panel.
-        self.current_panel = QFrame()
-        self.current_panel.setObjectName("BatchCurrentGame")
-        current_layout = QVBoxLayout(self.current_panel)
-        current_layout.setContentsMargins(14, 12, 14, 12)
+        self.current_panel = Card(
+            variant=CardVariant.ELEVATED,
+            size=CardSize.SM,
+            padding=(14, 12),
+            spacing=8,
+            radius=10,
+            active=True,
+            object_name="BatchCurrentGame",
+        )
+        current_layout = self.current_panel.body_layout
         current_layout.setSpacing(8)
 
         current_head = QHBoxLayout()
@@ -576,8 +598,10 @@ class BatchQueueCard(QFrame):
         move_head = QHBoxLayout()
         move_head.setSpacing(8)
         self.move_label = Label("", role=TextRole.CAPTION, tone=TextTone.SECONDARY)
-        move_head.addWidget(self.move_label)
-        move_head.addStretch()
+        self.move_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed
+        )
+        move_head.addWidget(self.move_label, 1)
         self.move_percent = Label("", role=TextRole.CAPTION, tone=TextTone.SECONDARY)
         move_head.addWidget(self.move_percent)
         current_layout.addLayout(move_head)
@@ -586,8 +610,10 @@ class BatchQueueCard(QFrame):
         self.move_bar.setAccessibleName("Current game move progress")
         current_layout.addWidget(self.move_bar)
 
-        self.game_meta = Label("", role=TextRole.MICRO, tone=TextTone.MUTED)
-        self.game_meta.setWordWrap(True)
+        self.game_meta = ElidedLabel("", role=TextRole.MICRO, tone=TextTone.MUTED)
+        self.game_meta.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed
+        )
         current_layout.addWidget(self.game_meta)
         root.addWidget(self.current_panel)
 
@@ -633,15 +659,21 @@ class BatchQueueCard(QFrame):
 
     @staticmethod
     def _add_stat_tile(layout: QHBoxLayout, caption: str) -> Label:
-        tile = QFrame()
-        tile.setObjectName("BatchStatTile")
-        tile_layout = QVBoxLayout(tile)
-        tile_layout.setContentsMargins(12, 8, 12, 8)
+        tile = Card(
+            variant=CardVariant.ELEVATED,
+            size=CardSize.COMPACT,
+            padding=(12, 8),
+            spacing=1,
+            radius=8,
+            object_name="BatchStatTile",
+        )
+        tile_layout = tile.body_layout
         tile_layout.setSpacing(1)
         tile_layout.addWidget(
             Label(caption, role=TextRole.MICRO, tone=TextTone.SECONDARY)
         )
         value = Label("", role=TextRole.STAT, weight=700)
+        value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         tile_layout.addWidget(value)
         layout.addWidget(tile, 1)
         return value
@@ -693,7 +725,8 @@ class BatchQueueCard(QFrame):
         self.set_up_next([])
 
     def refresh_styles(self) -> None:
-        """Card chrome is global; only the data-driven mini bars need repainting."""
+        """Card chrome is central; repaint data-driven mini bars on theme switch."""
+        super().refresh_styles()
         for bar in (self.overall_bar, self.move_bar):
             bar.set_color(Styles.COLOR_ACCENT)
             bar.set_track_color(Styles.COLOR_BORDER)
@@ -752,6 +785,8 @@ class BatchQueueCard(QFrame):
             self._rebuild_up_next()
             return
         self.up_next_list.remove_entry(game_id)
+        rows = min(3, max(1, len(self._up_next)))
+        self.up_next_list.setFixedHeight(42 * rows + 2)
         numbers = sorted(entry.number for entry in self._up_next if entry.number)
         if len(numbers) != len(self._up_next):
             numbers = list(range(1, len(self._up_next) + 1))
@@ -862,28 +897,31 @@ class BatchQueueCard(QFrame):
     def _update_stats(self) -> None:
         total = max(0, getattr(self, "_summary_total", 0))
         processed = min(getattr(self, "_summary_processed", 0), total)
-        self.progress_value.setText(f"{processed} / {total}")
-        self.elapsed_value.setText(
-            format_clock(self._elapsed_seconds, pad_minutes=True, round_seconds=True)
+        _set_label_text(self.progress_value, f"{processed} / {total}")
+        _set_label_text(
+            self.elapsed_value,
+            format_clock(self._elapsed_seconds, pad_minutes=True, round_seconds=True),
         )
-        self.eta_value.setText(
+        _set_label_text(
+            self.eta_value,
             f"~{format_clock(self._eta_seconds, pad_minutes=True, round_seconds=True)}"
             if self._eta_seconds is not None
-            else "—"
+            else "—",
         )
         if self._eta_seconds is not None:
             finish = datetime.now() + timedelta(seconds=max(0, self._eta_seconds))
-            self.finish_value.setText(finish.strftime("%I:%M %p").lstrip("0"))
+            _set_label_text(self.finish_value, finish.strftime("%I:%M %p").lstrip("0"))
         else:
-            self.finish_value.setText("—")
+            _set_label_text(self.finish_value, "—")
 
     def _update_overall(self, summary) -> None:
         self._summary_total = summary.total
         self._summary_processed = min(summary.processed, summary.total)
         total = max(1, summary.total)
         percent = round(100 * self._summary_processed / total)
-        self.overall_bar.setValue(percent)
-        self.overall_percent.setText(f"{percent}%")
+        if self.overall_bar.value() != percent:
+            self.overall_bar.setValue(percent)
+        _set_label_text(self.overall_percent, f"{percent}%")
         self._update_stats()
 
     def _update_current_panel(self) -> None:
@@ -891,9 +929,10 @@ class BatchQueueCard(QFrame):
         percent = (
             round(100 * current / self._move_total) if self._move_total else 0
         )
-        self.move_label.setText(f"Move {current} / {self._move_total}")
-        self.move_percent.setText(f"{percent}%")
-        self.move_bar.setValue(percent)
+        _set_label_text(self.move_label, f"Move {current} / {self._move_total}")
+        _set_label_text(self.move_percent, f"{percent}%")
+        if self.move_bar.value() != percent:
+            self.move_bar.setValue(percent)
 
         parts = []
         if self._game_elapsed_seconds > 0:
@@ -909,8 +948,9 @@ class BatchQueueCard(QFrame):
             parts.append(f"Speed {speed:.1f} moves/s")
         if self._depth is not None:
             parts.append(f"Depth {self._depth}")
-        self.game_meta.setText("   ·   ".join(parts))
-        self.game_meta.setVisible(bool(parts))
+        # Keep game_meta visible with fixed height so starting a new game
+        # doesn't bounce BatchQueueCard height by one line between move 0 and 1.
+        _set_label_text(self.game_meta, "   ·   ".join(parts))
 
     def _on_rows_moved(self, *_args) -> None:
         if self._populating_up_next or sip.isdeleted(self.up_next_list):
@@ -972,6 +1012,12 @@ class BatchQueueCard(QFrame):
         self.btn_resume.setVisible(False)
         self.btn_dismiss.setVisible(True)
         self.btn_cancel.setVisible(False)
+
+
+def _set_label_text(label: Label, text: str) -> None:
+    """Skip no-op label updates so high-frequency progress ticks don't dirty layouts."""
+    if label.text() != text:
+        label.setText(text)
 
 
 def _summary_text(summary) -> str:

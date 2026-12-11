@@ -162,6 +162,7 @@ class Card(QFrame):
         tooltip: str | None = None,
         accessible_name: str | None = None,
         object_name: str | None = None,
+        subscribe_theme: bool = True,
         on_click: Callable[[], None] | None = None,
         on_select: Callable[[bool], None] | None = None,
         parent: QWidget | None = None,
@@ -230,7 +231,10 @@ class Card(QFrame):
             max_height=max_height,
         )
         self._apply_density()
-        self._sync_properties()
+        self.setProperty("cardVariant", self._variant.value)
+        self.setProperty("cardSize", self._size.value)
+        if self._selected or self._active or self._accent_stripe:
+            self._sync_properties()
         self._apply_interaction_chrome()
         self._apply_elevation()
 
@@ -244,9 +248,10 @@ class Card(QFrame):
         if on_select is not None:
             self.toggled.connect(on_select)
 
-        tm = ThemeManager.instance()
-        tm.theme_changed.connect(self._on_theme_changed)
-        tm.accent_changed.connect(self._on_theme_changed)
+        if subscribe_theme:
+            tm = ThemeManager.instance()
+            tm.theme_changed.connect(self._on_theme_changed)
+            tm.accent_changed.connect(self._on_theme_changed)
 
     # ------------------------------------------------------------------
     # Properties & Configuration Setters
@@ -723,6 +728,8 @@ class Card(QFrame):
             return
         self._hovered = hovered
         target = 1.0 if hovered and self.isEnabled() and self._is_hoverable() else 0.0
+        if target == 0.0 and self._hover_progress <= 0.0:
+            return
         Motion.animate(
             self, b"hoverProgress", target, start=self._hover_progress, preset=MotionPresets.STATE
         )
@@ -782,8 +789,11 @@ class Card(QFrame):
             if self._clickable or self._selectable:
                 self._pressed = True
                 self.update()
-            event.accept()
-            return
+                event.accept()
+                return
+            if self._drag_start_pos is not None:
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override

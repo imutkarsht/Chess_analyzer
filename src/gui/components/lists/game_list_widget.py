@@ -59,6 +59,11 @@ class GameListWidget(QWidget):
         self._batch_active_id: str | None = None
         self._batch_locked = False
         self._theme_dirty = False
+        self._materializing = False
+        self._fill_timer = QTimer(self)
+        self._fill_timer.setSingleShot(True)
+        self._fill_timer.setInterval(0)
+        self._fill_timer.timeout.connect(self._fill_if_needed)
 
         from src.gui.theme import ThemeManager
 
@@ -129,7 +134,7 @@ class GameListWidget(QWidget):
         SmoothScroll(self.list_widget)
         self.list_widget.itemClicked.connect(self._on_item_clicked)
         self.list_widget.installEventFilter(self)
-        self.list_widget.verticalScrollBar().valueChanged.connect(self._maybe_request_page)
+        self.list_widget.verticalScrollBar().valueChanged.connect(self._on_scroll_changed)
 
         # Filtered/empty results replace the rows but keep the count header and
         # view toggles visible, so people can recover without losing context.
@@ -193,7 +198,7 @@ class GameListWidget(QWidget):
         self._update_count()
         # If the page does not fill the viewport there is no scrollbar event to
         # ask for more, so check once the layout has settled.
-        QTimer.singleShot(0, self._fill_if_needed)
+        self._fill_timer.start()
 
     def show_empty(
         self,
@@ -235,10 +240,11 @@ class GameListWidget(QWidget):
             item = self.list_widget.item(row)
             if item is None:
                 return
-            widget = self._build_item_widget(game)
-            self.list_widget.setItemWidget(item, widget)
-            self._sync_row_size_hint(item, widget)
             self._all_games[row] = game
+            if self.list_widget.itemWidget(item) is not None:
+                widget = self._build_item_widget(game)
+                self.list_widget.setItemWidget(item, widget)
+                self._sync_row_size_hint(item, widget)
             return
 
     def remove_row(self, game_id: str) -> bool:
@@ -289,6 +295,7 @@ class GameListWidget(QWidget):
                 self.list_widget.scrollToItem(
                     item, QAbstractItemView.ScrollHint.PositionAtTop
                 )
+                self._materialize_visible()
             return True
         return False
 
@@ -417,21 +424,72 @@ class GameListWidget(QWidget):
             widget.layout().activate()
         item.setSizeHint(widget.sizeHint())
 
+    _EAGER_MATERIALIZE_CAP = 30
+
     def _render_from(self, start: int):
         """Render stored rows from ``start`` to the end of the list."""
         self.list_widget.setUpdatesEnabled(False)
+        total = len(self._all_games)
+        eager = total <= self._EAGER_MATERIALIZE_CAP
+        uniform_hint = (
+            self.list_widget.item(0).sizeHint()
+            if start > 0 and self.list_widget.count() > 0
+            else None
+        )
         try:
-            for index in range(start, len(self._all_games)):
-                game = self._all_games[index]
-                widget = self._build_item_widget(game)
+            for index in range(start, total):
                 item = QListWidgetItem()
                 self.list_widget.addItem(item)
-                self.list_widget.setItemWidget(item, widget)
-                self._sync_row_size_hint(item, widget)
+                if uniform_hint is None or eager:
+                    widget = self._build_item_widget(self._all_games[index])
+                    self.list_widget.setItemWidget(item, widget)
+                    if uniform_hint is None:
+                        self._sync_row_size_hint(item, widget)
+                        uniform_hint = item.sizeHint()
+                    else:
+                        item.setSizeHint(uniform_hint)
+                else:
+                    item.setSizeHint(uniform_hint)
+            if not eager:
+                self._materialize_visible()
         finally:
             self.list_widget.setUpdatesEnabled(True)
             self.list_widget.viewport().update()
-        self._rendered = len(self._all_games)
+        self._rendered = total
+
+    def _materialize_visible(self) -> None:
+        """Build widgets only for rows currently inside (or near) the viewport."""
+        if self._materializing:
+            return
+        count = self.list_widget.count()
+        if count == 0 or not self._all_games or self.list_widget.viewport().height() <= 0:
+            return
+        self._materializing = True
+        try:
+            first_item = self.list_widget.item(0)
+            row_h = max(1, first_item.sizeHint().height() if first_item else 56)
+            vp_h = max(row_h * 12, self.list_widget.viewport().height())
+            top_index = self.list_widget.indexAt(QPoint(10, 8))
+            if not top_index.isValid():
+                scroll_val = self.list_widget.verticalScrollBar().value()
+                first_vis = min(count - 1, max(0, scroll_val // row_h))
+            else:
+                first_vis = top_index.row()
+            vis_rows = (vp_h // row_h) + 6
+            lo = max(0, first_vis - 4)
+            hi = min(count, len(self._all_games), first_vis + vis_rows)
+            for row in range(lo, hi):
+                item = self.list_widget.item(row)
+                if item is not None and self.list_widget.itemWidget(item) is None:
+                    self.list_widget.setItemWidget(
+                        item, self._build_item_widget(self._all_games[row])
+                    )
+        finally:
+            self._materializing = False
+
+    def _on_scroll_changed(self, value: int) -> None:
+        self._materialize_visible()
+        self._maybe_request_page(value)
 
     def _trim_retained_rows(self) -> None:
         """Drop the oldest rendered rows beyond the retention cap."""
@@ -522,22 +580,38 @@ class GameListWidget(QWidget):
 
     def sync_item_size_hints(self) -> None:
         """Recompute item size hints after a stylesheet or font change."""
-        for row in range(self.list_widget.count()):
-            item = self.list_widget.item(row)
-            if item is None:
-                continue
-            widget = self.list_widget.itemWidget(item)
+        count = self.list_widget.count()
+        if count == 0:
+            return
+        first = self.list_widget.item(0)
+        if first is not None:
+            widget = self.list_widget.itemWidget(first)
+            if widget is None and self._all_games:
+                widget = self._build_item_widget(self._all_games[0])
+                self.list_widget.setItemWidget(first, widget)
             if widget is not None:
-                self._sync_row_size_hint(item, widget)
+                self._sync_row_size_hint(first, widget)
+                hint = first.sizeHint()
+                for row in range(1, count):
+                    item = self.list_widget.item(row)
+                    if item is not None:
+                        item.setSizeHint(hint)
         self.list_widget.doItemsLayout()
+        self._materialize_visible()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if self._all_games:
+            self._materialize_visible()
 
     def showEvent(self, event):  # noqa: N802 - Qt override
         super().showEvent(event)
         if self._theme_dirty:
             self._theme_dirty = False
             self.refresh_styles()
+        self._materialize_visible()
         # The first page loads while the page is hidden, so top up on reveal.
-        QTimer.singleShot(0, self._fill_if_needed)
+        self._fill_timer.start()
 
     def _update_count(self):
         self.title_lbl.setText(f"{self._total:,} game{'' if self._total == 1 else 's'}")

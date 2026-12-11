@@ -5,7 +5,6 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QFrame,
     QGraphicsOpacityEffect,
     QGridLayout,
     QHBoxLayout,
@@ -28,6 +27,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     FilterChip,
     Input,
     InputSize,
@@ -143,14 +145,19 @@ class HistoryFilterBar(QWidget):
         self._token_hide_pending = False
 
     def _build_panel(self) -> None:
-        self.panel = QFrame()
-        self.panel.setObjectName("HistoryFilterPanel")
+        self.panel = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.MD,
+            padding=(16, 14),
+            spacing=12,
+            radius=10,
+            min_width=680,
+            max_width=760,
+            object_name="HistoryFilterPanel",
+        )
         # A full-width panel turns compact filters into a wall of empty space.
         # Keep the disclosure region tied to the search/filter group instead.
-        self.panel.setMinimumWidth(680)
-        self.panel.setMaximumWidth(760)
-        layout = QVBoxLayout(self.panel)
-        layout.setContentsMargins(16, 14, 16, 14)
+        layout = self.panel.body_layout
         layout.setSpacing(12)
 
         header = QHBoxLayout()

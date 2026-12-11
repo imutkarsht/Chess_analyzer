@@ -81,31 +81,6 @@ QFrame[card="true"][cardVariant] QWidget#CardDragHandle {{
    background from buttons, inputs, and badges. Children have no background
    of their own now, so the card surface shows through naturally. */
 
-QFrame#GameCard {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-    padding: 8px 14px;
-}}
-QFrame#GameCard:hover {{
-    border-color: {ACCENT};
-}}
-QFrame#GameCard[compact="true"] {{
-    border-radius: 6px;
-    padding: 10px 14px;
-}}
-QFrame#GameCard[compact="true"]:hover {{
-    background-color: {SURFACE};
-}}
-QFrame#GameCard[selected="true"] {{
-    background-color: {SURFACE_LIGHT};
-    border-color: {ACCENT};
-}}
-QFrame#GameCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-
 QFrame#HeroCard, QFrame[hero="true"] {{
     background-color: transparent;
     border: none;
@@ -1379,39 +1354,6 @@ QTableView#ImportTable QScrollBar::sub-page:vertical {{
 }}
 
 /* History / Batch */
-QFrame#HistoryFilterPanel {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#HistoryFilterPanel QLabel {{
-    background: transparent;
-    border: none;
-}}
-QFrame#BatchSelectionBar {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#BatchQueueCard {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-left: 3px solid {ACCENT};
-    border-radius: 12px;
-}}
-QFrame#BatchQueueCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-QFrame#BatchCurrentGame {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {ACCENT};
-    border-radius: 10px;
-}}
-QFrame#BatchCurrentGame QLabel {{
-    background: transparent;
-    border: none;
-}}
 QListWidget#SortableItemList {{
     background: transparent;
     border: none;
@@ -1435,15 +1377,6 @@ QListWidget#BatchUpNextList::item {{
 QListWidget#BatchUpNextList::item:selected,
 QListWidget#BatchUpNextList::item:hover {{
     background-color: {SURFACE};
-}}
-QFrame#BatchStatTile {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#BatchStatTile QLabel {{
-    background: transparent;
-    border: none;
 }}
 
 /* Explorer */

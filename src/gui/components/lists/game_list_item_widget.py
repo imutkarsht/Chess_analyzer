@@ -11,7 +11,6 @@ import chess
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
@@ -21,6 +20,7 @@ from src.backend.analysis.chess_utils import is_chess960_variant, requires_chess
 from src.gui.board import MiniBoardConfig, MiniBoardWidget
 from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.controls.checkbox import Checkbox, CheckboxVariant
+from src.gui.components.display.card import Card, CardSize, CardVariant
 from src.gui.components.display.elided_label import ElidedLabel
 from src.gui.components.display.icon_label import IconLabel
 from src.gui.components.display.label import Label
@@ -69,8 +69,18 @@ class GameListItemWidget(QWidget):
         )
         root_layout.setSpacing(0)
 
-        self.card_frame = QFrame()
-        self.card_frame.setObjectName("GameCard")
+        is_compact = view_mode == "compact"
+        self.card_frame = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT if is_compact else CardSize.SM,
+            orientation="horizontal",
+            padding=(16, 12) if is_compact else (18, 12),
+            spacing=8 if is_compact else 14,
+            radius=6 if is_compact else 10,
+            hoverable=True,
+            object_name="GameCard",
+            subscribe_theme=False,
+        )
 
         if view_mode == "compact":
             self._build_compact_ui(game, usernames, root_layout)
@@ -94,8 +104,7 @@ class GameListItemWidget(QWidget):
         """Build compact single-row list item layout (Lichess/Chess.com table style)."""
         self.card_frame.setProperty("compact", True)
 
-        card_layout = QHBoxLayout(self.card_frame)
-        card_layout.setContentsMargins(12, 8, 12, 8)
+        card_layout = self.card_frame.body_layout
         card_layout.setSpacing(8)
         self._card_layout = card_layout
 
@@ -238,8 +247,7 @@ class GameListItemWidget(QWidget):
         """Build detailed card layout with mini board thumbnail."""
         self.card_frame.setProperty("compact", False)
 
-        card_layout = QHBoxLayout(self.card_frame)
-        card_layout.setContentsMargins(12, 10, 12, 10)
+        card_layout = self.card_frame.body_layout
         card_layout.setSpacing(14)
         self._card_layout = card_layout
 
@@ -515,11 +523,8 @@ class GameListItemWidget(QWidget):
         self._apply_card_state(selected)
 
     def _apply_card_state(self, selected: bool) -> None:
-        """Card chrome is global; flip the selected property and repolish."""
-        self.card_frame.setProperty("selected", bool(selected))
-        style = self.card_frame.style()
-        style.unpolish(self.card_frame)
-        style.polish(self.card_frame)
+        """Delegate selected card styling to the central Card primitive."""
+        self.card_frame.set_selected(bool(selected), emit=False)
 
     def set_batch_state(
         self,
