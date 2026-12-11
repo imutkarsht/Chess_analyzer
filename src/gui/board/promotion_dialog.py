@@ -1,9 +1,8 @@
 """Promotion piece picker shared by every board instance."""
 
 import chess
-from PyQt6.QtCore import QByteArray, Qt
-from PyQt6.QtGui import QCursor, QGuiApplication, QIcon, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QCursor, QGuiApplication, QIcon
 from PyQt6.QtWidgets import QDialog, QHBoxLayout
 
 from src.gui.components import Button, ButtonVariant
@@ -24,9 +23,11 @@ class PromotionDialog(QDialog):
         layout.setSpacing(8)
         layout.setContentsMargins(12, 12, 12, 12)
 
-        from src.gui.board.piece_themes import _load_theme_cached, get_current_theme_name
+        from src.gui.board.canvas import cached_piece_pixmap
+        from src.gui.board.piece_themes import get_current_theme_name
 
-        pieces_svg = _load_theme_cached(get_current_theme_name())
+        theme_name = get_current_theme_name()
+        dpr = max(1.0, float(self.devicePixelRatioF()))
 
         piece_map = {
             chess.QUEEN: "Q" if color == chess.WHITE else "q",
@@ -45,15 +46,13 @@ class PromotionDialog(QDialog):
             )
             btn.setFixedSize(52, 52)
             btn.setAccessibleName(f"Promote to {piece_label}")
-            g_content = pieces_svg.get(symbol, "")
-            if g_content:
-                svg_str = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">{g_content}</svg>'
-                renderer = QSvgRenderer(QByteArray(svg_str.encode("utf-8")))
-                pixmap = QPixmap(42, 42)
-                pixmap.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(pixmap)
-                renderer.render(painter)
-                painter.end()
+            pixmap = cached_piece_pixmap(
+                theme_name,
+                symbol,
+                max(1, round(42 * dpr)),
+                dpr=dpr,
+            )
+            if not pixmap.isNull():
                 btn.set_icon_spec(QIcon(pixmap))
             btn.clicked.connect(lambda _, pt=piece_type: self.select_piece(pt))
             layout.addWidget(btn)

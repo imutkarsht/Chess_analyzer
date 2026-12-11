@@ -137,4 +137,3 @@ Extend the canonical module before adding a private helper.
 | Themed dialogs and launchers | `src/gui/components/dialogs.py` |
 | Motif metadata and classification tones | `src/gui/tactics_meta.py` |
 | Lazy metric sub-view rendering | `src/gui/views/metrics/lazy_view.py` |
-| Board SVG primitives | `src/gui/board/svg_board.py` |

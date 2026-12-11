@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 import math
-import zlib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import chess
-from PyQt6.QtCore import QByteArray, QPointF, QRect, QRectF, Qt
+from PyQt6.QtCore import QPointF, QRect, QRectF, Qt
 from PyQt6.QtGui import (
     QColor,
     QFont,
@@ -22,6 +22,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QWidget
 
 from src.gui.styles import Styles
+from src.utils.logger import logger
 
 if TYPE_CHECKING:
     from src.gui.board.board import Board
@@ -39,29 +40,47 @@ def cached_piece_pixmap(
     *,
     dpr: float = 2.0,
 ) -> QPixmap:
-    """Render and cache one piece glyph into Qt's global pixmap cache."""
-    from src.gui.board.piece_themes import _collect_theme_defs_cached, _load_theme_cached
+    """Render one source SVG into an exact-size square pixmap.
 
-    pieces = _load_theme_cached(theme_name)
-    g_content = pieces.get(symbol, "")
-    if not g_content:
+    The pixmap is the clipping boundary: Qt maps the source ``viewBox`` into
+    the square, so artwork outside the viewBox can never spill into a
+    neighbouring board square.
+    """
+    from src.gui.board.piece_themes import _load_theme_cached
+
+    try:
+        piece_paths = _load_theme_cached(theme_name)
+    except (OSError, TypeError, ValueError) as exc:
+        logger.error(f"Failed to load piece theme {theme_name!r}: {exc}")
         return QPixmap()
 
-    defs_block = _collect_theme_defs_cached(theme_name)
-    # Hash SVG payload so custom theme re-imports or cache clears invalidate cleanly.
-    payload = f"{defs_block}{g_content}"
-    digest = zlib.adler32(payload.encode("utf-8"))
+    file_path = piece_paths.get(symbol)
+    if not file_path:
+        return QPixmap()
+
+    source = Path(file_path)
+    try:
+        stat = source.stat()
+    except OSError as exc:
+        logger.error(f"Piece SVG is missing for {theme_name!r}/{symbol!r}: {exc}")
+        return QPixmap()
+
     size = max(1, int(pixel_size))
-    key = f"board-piece-v2|{theme_name}|{symbol}|{size}|{dpr:.2f}|{digest}"
+    key = (
+        f"board-piece-v3|{theme_name}|{symbol}|{size}|{dpr:.2f}|"
+        f"{stat.st_mtime_ns}|{stat.st_size}"
+    )
     cached = QPixmapCache.find(key)
     if cached is not None and not cached.isNull():
         return cached
 
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">'
-        f"<defs>{defs_block}</defs>{g_content}</svg>"
-    )
-    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    renderer = QSvgRenderer(str(source))
+    if not renderer.isValid():
+        logger.error(f"Piece SVG is not renderable: {source}")
+        return QPixmap()
+
+    # Keep non-square canvases letterboxed instead of distorting them.
+    renderer.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
