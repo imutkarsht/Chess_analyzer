@@ -78,12 +78,6 @@ QCheckBox::indicator,
 QRadioButton::indicator {
     border-width: 2px;
 }
-QPushButton#ThemeCard,
-QPushButton#ThemeCard:hover,
-QPushButton#ThemeCard:focus,
-QPushButton#ThemeCard:checked {
-    border-width: 2px;
-}
 QLineEdit:focus,
 QTextEdit:focus,
 QSpinBox:focus,

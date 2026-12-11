@@ -251,6 +251,32 @@ def test_unchanged_legacy_violations_are_ignored(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize(
+    ("relative", "source", "blocked"),
+    [
+        ("src/gui/views/foo.py", "class CustomCard(QFrame): pass\n", True),
+        ("src/gui/views/foo.py", "class CustomCard(QWidget): pass\n", True),
+        ("src/gui/views/foo.py", "class CustomCard(Button): pass\n", True),
+        ("src/gui/views/foo.py", "class CustomCard(Card): pass\n", False),
+        ("src/gui/components/foo.py", "class CustomCard(QFrame): pass\n", False),
+        ("src/gui/views/foo.py", 'widget.setObjectName("FooCard")\n', True),
+        ("src/gui/components/foo.py", 'widget.setObjectName("FooCard")\n', False),
+        ("src/gui/views/foo.py", 'widget.setProperty("selected", True)\n', True),
+        ("src/gui/components/display/card.py", 'self.setProperty("selected", True)\n', False),
+        ("src/gui/theme/theme_template.qss", "QFrame#CustomCard {\n  border: none;\n}\n", True),
+        ("src/gui/theme/theme_template.qss", "/* QFrame#CustomCard */\n", False),
+        ("src/gui/theme/theme_template.qss", "QFrame#WelcomeCard {\n  border: none;\n}\n", False),
+        ("src/gui/theme/bundles/custom.py", 'QSS = "QToolButton#PieceThemeCard {}"\n', True),
+    ],
+)
+def test_card_rules_enforce_central_card_ownership(
+    relative: str, source: str, blocked: bool
+) -> None:
+    violations = hygiene.check_added_lines(relative, source, {1})
+
+    assert bool(violations) is blocked
+
+
 @requires_git
 def test_allowlisted_raw_editor_passes(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path)
@@ -266,3 +292,17 @@ def test_allowlisted_raw_editor_passes(tmp_path: Path) -> None:
     result = _run_script(repo)
 
     assert result.returncode == 0, result.stderr
+
+
+@requires_git
+def test_changed_qss_rejects_ad_hoc_card_selector(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path)
+    _write(repo, "src/gui/theme/theme_template.qss", "/* base */\n")
+    _commit(repo, "theme base")
+    _write(repo, "src/gui/theme/theme_template.qss", "/* base */\nQFrame#CustomCard {}\n")
+    _commit(repo, "add ad-hoc card qss")
+
+    result = _run_script(repo)
+
+    assert result.returncode == 1, result.stderr
+    assert "CustomCard" in result.stderr

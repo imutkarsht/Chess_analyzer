@@ -2,6 +2,11 @@
 
 ## v2.8.0 - Unreleased
 
+### Improvements
+
+- **Centralized card system (`Card`, `CardGroup`, `CardList`)**: unified dashboard metric cards, history/drill-down rows, batch cards, engine lines, coach cards, tactic rows, tour bubbles, theme gallery cards, analysis presets, and piece-theme cards onto one central `Card` primitive and `CardGroup` selection coordinator with consistent animated hover and selection styling.
+- **Unified import table selection**: clicking anywhere on a selectable import row or pressing `Space` toggles its selection, and every checked row highlights across all columns to match History's bulk-selection experience while keeping `QTableView` delegates virtualized.
+
 ### Bug Fixes
 
 - **Annotated PGN export no longer freezes the UI**: rendering runs in a separate process, so the window stays responsive with visible progress and working cancellation. Export now scales linearly with move count instead of replaying the game for every ply.
@@ -11,6 +16,10 @@
 - **Improved export responsiveness**: progress updates every 250 ms and multi-game export no longer competes with the GUI for the GIL.
 - **Flat database startup and shutdown**: up-to-date databases no longer re-scan games or run integrity checks on every open, and exit reuses the live database handle instead of re-running migrations.
 - **Faster legacy migration**: 1,000-game schema upgrades normalize termination with one board replay and batched updates, taking about 0.6 s instead of several seconds.
+
+### Under the Hood
+
+- Removed duplicated per-card button/frame QSS chrome rules and added architecture and changed-line hygiene guardrails (`tests/architecture/test_widget_ownership.py` and `scripts/check_changed_hygiene.py`) enforcing central `Card` ownership, card object names, `selected`/`card*` properties, and `#*Card` QSS selectors.
 
 ## v2.7.0 - 2026-11-29
 

@@ -13,6 +13,8 @@ Checks:
 - Added raw Font Awesome names outside the icon layer/allowlist fail.
 - Added raw Qt control constructors outside the shared-component/allowlist
   rules fail.
+- Added ad-hoc card widgets, card object names, manual Card properties, or
+  ad-hoc ``#...Card`` theme selectors fail.
 """
 
 from __future__ import annotations
@@ -42,6 +44,8 @@ if __package__:
         RAW_LABEL_CLASSES,
         RAW_PUSH_TOOL_CLASSES,
         SPDX_HEADER,
+        find_card_ast_violations,
+        find_card_qss_violations,
     )
 else:
     from hygiene_rules import (
@@ -57,6 +61,8 @@ else:
         RAW_LABEL_CLASSES,
         RAW_PUSH_TOOL_CLASSES,
         SPDX_HEADER,
+        find_card_ast_violations,
+        find_card_qss_violations,
     )
 
 NOQA_RE = re.compile(
@@ -189,8 +195,10 @@ def added_lines(base: str, relative: str) -> set[int]:
     return _parse_added_lines(diff)
 
 
-def changed_python_files(base: str, *, added_only: bool = False) -> list[str]:
-    """Return changed (or newly added) Python paths under the repository."""
+def changed_files(
+    base: str, *, suffixes: tuple[str, ...], added_only: bool = False
+) -> list[str]:
+    """Return changed (or newly added) files matching *suffixes*."""
     diff_filter = "A" if added_only else "AMR"
     output = _git_output(
         [
@@ -203,8 +211,13 @@ def changed_python_files(base: str, *, added_only: bool = False) -> list[str]:
         ]
     )
     return sorted(
-        path for path in output.split("\0") if path.endswith(".py")
+        path for path in output.split("\0") if path.endswith(suffixes)
     )
+
+
+def changed_python_files(base: str, *, added_only: bool = False) -> list[str]:
+    """Return changed (or newly added) Python paths under the repository."""
+    return changed_files(base, suffixes=(".py",), added_only=added_only)
 
 
 def spdx_violation(relative: str, text: str) -> str | None:
@@ -310,10 +323,29 @@ def _comment_violations(
     return violations
 
 
+def _card_qss_line_violations(
+    relative: str, text: str, added: set[int]
+) -> list[Violation]:
+    if not relative.startswith("src/gui/theme/"):
+        return []
+    return [
+        (
+            relative,
+            lineno,
+            f"use Card/theme [card='true'] rules instead of ad-hoc selector {selector!r}",
+        )
+        for lineno, selector in find_card_qss_violations(text)
+        if lineno in added
+    ]
+
+
 def check_added_lines(
     relative: str, text: str, added: set[int]
 ) -> list[Violation]:
-    """Check one changed Python file at the supplied added line numbers."""
+    """Check one changed file at the supplied added line numbers."""
+    if relative.endswith(".qss"):
+        return _card_qss_line_violations(relative, text, added)
+
     violations = _comment_violations(text, relative, added)
     if not relative.startswith("src/"):
         return violations
@@ -328,6 +360,9 @@ def check_added_lines(
 
     if tree is not None:
         violations.extend(_os_path_violations(tree, relative, added))
+        for lineno, message in find_card_ast_violations(relative, tree):
+            if lineno in added:
+                violations.append((relative, lineno, message))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -348,6 +383,8 @@ def check_added_lines(
                         f"use src.gui.components instead of {name}()",
                     )
                 )
+
+    violations.extend(_card_qss_line_violations(relative, text, added))
 
     if not relative.startswith("src/gui/icons/") and relative not in RAW_FONT_ALLOWLIST:
         lines = text.splitlines()
@@ -416,6 +453,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         changed = changed_python_files(base)
+        changed_theme_qss = [
+            path
+            for path in changed_files(base, suffixes=(".qss",))
+            if path.startswith("src/gui/theme/")
+        ]
         new_files = changed_python_files(base, added_only=True)
     except HygieneError as error:
         _fail(f"Changed-file hygiene could not diff against {base}: {error}")
@@ -424,7 +466,8 @@ def main(argv: list[str] | None = None) -> int:
     violations: list[Violation] = []
     violations.extend(check_new_files(root, new_files))
 
-    for relative in changed:
+    targets = changed + changed_theme_qss
+    for relative in targets:
         path = root / relative
         if not path.is_file():
             continue
@@ -440,8 +483,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         violations.extend(check_added_lines(relative, text, lines))
 
-    if not changed:
-        _emit(f"Changed-file hygiene: no Python changes against {base}.")
+    if not targets:
+        _emit(f"Changed-file hygiene: no Python/QSS changes against {base}.")
         return 0
 
     if violations:
@@ -453,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     _emit(
-        f"Changed-file hygiene: {len(changed)} changed Python file(s) "
+        f"Changed-file hygiene: {len(targets)} changed file(s) "
         f"clean against {base}."
     )
     return 0

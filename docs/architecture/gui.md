@@ -24,11 +24,17 @@ actions; workflows live in controllers, and background work lives in
 
 ## Components
 
-Use the shared controls for every UI control: `Button`, `Checkbox`, `Input`,
-`TextArea`, `Select`, `PathField`, `RadioChoice`, `SliderCounter`,
-`ProgressBar`, `Tabs`, `DatePicker`, `ListView`, `Toast`, `PaginationBar`,
-`EmptyState`, `StatusBadge`, `SegmentedControl`, `MiniBar`, `SegmentedBar`,
-`Icon`, `IconLabel`, and `ElidedLabel`.
+Use the shared controls for every UI control: `Card`, `CardGroup`, `Button`,
+`Checkbox`, `Input`, `TextArea`, `Select`, `PathField`, `RadioChoice`,
+`SliderCounter`, `ProgressBar`, `Tabs`, `DatePicker`, `ListView`, `Toast`,
+`PaginationBar`, `EmptyState`, `StatusBadge`, `SegmentedControl`, `MiniBar`,
+`SegmentedBar`, `Icon`, `IconLabel`, and `ElidedLabel`.
+
+All selectable and surface cards outside `src/gui/components/` build on `Card`
+and `CardGroup` instead of custom `QFrame`/`QWidget`/`Button`/`QToolButton`
+cards or card-specific `#*Card` QSS. Settings sections remain `QGroupBox`
+containers with `settingsCard="true"`, and large tables (`GameImportView`,
+`SortableItemList`) stay delegate-driven for scrolling performance.
 
 Settings booleans use the animated `CheckboxVariant.SWITCH`; analysis/explorer
 filters and table selection keep the checkbox variants. The switch is

@@ -6,7 +6,6 @@ from __future__ import annotations
 from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
-    QButtonGroup,
     QGroupBox,
     QHBoxLayout,
     QSizePolicy,
@@ -21,9 +20,11 @@ from src.config.analysis_presets import (
     spec_items,
 )
 from src.gui.components import (
-    Button,
-    ButtonSize,
-    ButtonVariant,
+    Card,
+    CardGroup,
+    CardSelectionIndicator,
+    CardSize,
+    CardVariant,
     IconLabel,
     Label,
     TextRole,
@@ -83,37 +84,43 @@ class _PresetMeter(QWidget):
         painter.end()
 
 
-class AnalysisPresetCard(Button):
+class AnalysisPresetCard(Card):
     """One selectable preset card."""
 
     def __init__(self, preset, parent=None):
-        super().__init__(
-            "",
-            ButtonVariant.GHOST,
-            ButtonSize.SM,
-            checkable=True,
-            parent=parent,
-        )
-        self.preset = preset
-        self._group: QButtonGroup | None = None
-        self._tint_name = preset.tint
-        self._tint = _tint_color(preset.tint)
-        self.setObjectName("AnalysisPresetCard")
-        self.setProperty("presetTint", preset.tint)
-        self.setMinimumHeight(72)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName(f"{preset.title} preset")
-
+        tint = _tint_color(preset.tint)
         details = "\n".join(
             f"{label}: {value}" for label, value in spec_items(preset.key)
         )
+        super().__init__(
+            card_id=preset.key,
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            padding=(14, 12),
+            spacing=6,
+            radius=10,
+            clickable=True,
+            selectable=True,
+            selection_indicator=CardSelectionIndicator.RING,
+            selection_color=tint,
+            min_height=72,
+            max_width=220,
+            tooltip=f"{preset.title} preset\n{details}",
+            accessible_name=f"{preset.title} preset",
+            object_name="AnalysisPresetCard",
+            parent=parent,
+        )
+        self.preset = preset
+        self._group: CardGroup | None = None
+        self._tint_name = preset.tint
+        self._tint = tint
+        self.setProperty("presetTint", preset.tint)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
         self._base_description = f"{preset.tagline}. {details.replace(chr(10), '. ')}."
         self.setAccessibleDescription(self._base_description)
-        self.setToolTip(f"{preset.title} preset\n{details}")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
+        layout = self.body_layout
         layout.setSpacing(6)
 
         header = QHBoxLayout()
@@ -175,10 +182,11 @@ class AnalysisPresetCard(Button):
             )
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        self.toggled.connect(self._sync_selected)
-
-    def set_group(self, group: QButtonGroup) -> None:
+    def set_group(self, group: CardGroup) -> None:
         self._group = group
+
+    def _on_selected_changed(self, selected: bool) -> None:
+        self._sync_selected(selected)
 
     def _sync_selected(self, checked: bool) -> None:
         self.check.setVisible(bool(checked))
@@ -190,10 +198,10 @@ class AnalysisPresetCard(Button):
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
         key = event.key()
         if key in _ARROW_KEYS and self._group is not None:
-            buttons = list(self._group.buttons())
-            if self in buttons:
+            cards = self._group.cards()
+            if self in cards:
                 step = -1 if key in (Qt.Key.Key_Left, Qt.Key.Key_Up) else 1
-                target = buttons[(buttons.index(self) + step) % len(buttons)]
+                target = cards[(cards.index(self) + step) % len(cards)]
                 target.setFocus()
                 target.click()
                 event.accept()
@@ -205,6 +213,7 @@ class AnalysisPresetCard(Button):
         if not hasattr(self, "_tint_name"):
             return
         self._tint = _tint_color(self._tint_name)
+        self.set_selection_color(self._tint)
         self.meter.set_color(self._tint)
 
     def sizeHint(self):  # noqa: N802 - Qt override
@@ -225,8 +234,8 @@ class AnalysisPresetSettings(QGroupBox):
         super().__init__("Analysis Preset", parent)
         self.setProperty("settingsCard", True)
         self._cards: dict[str, AnalysisPresetCard] = {}
-        self._group = QButtonGroup(self)
-        self._group.setExclusive(True)
+        self._group = CardGroup(mode="single", parent=self)
+        self._group.card_clicked.connect(self._on_card_clicked)
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -249,16 +258,10 @@ class AnalysisPresetSettings(QGroupBox):
         cards.setSpacing(10)
         for preset in PRESETS:
             card = AnalysisPresetCard(preset, self)
-            card.setMaximumWidth(220)
             card.set_group(self._group)
-            self._group.addButton(card)
+            self._group.add_card(card, preset.key)
             self._cards[preset.key] = card
             cards.addWidget(card, 1)
-            card.clicked.connect(
-                lambda checked=False, key=preset.key: self._on_card_clicked(
-                    key, checked
-                )
-            )
         cards.addStretch(1)
         outer.addLayout(cards)
 
@@ -285,8 +288,8 @@ class AnalysisPresetSettings(QGroupBox):
 
         self.set_preset("light")
 
-    def _on_card_clicked(self, key: str, checked: bool) -> None:
-        if checked:
+    def _on_card_clicked(self, key: str) -> None:
+        if key in self._cards:
             self.preset_selected.emit(key)
 
     def set_preset(self, key: str) -> None:
@@ -294,18 +297,15 @@ class AnalysisPresetSettings(QGroupBox):
         if key not in PRESET_BY_KEY:
             key = CUSTOM_PRESET
 
-        self._group.setExclusive(False)
-        for card_key, card in self._cards.items():
-            card.setChecked(card_key == key)
-        self._group.setExclusive(True)
-
         if key == CUSTOM_PRESET:
+            self._group.clear_selection(emit=False)
             for card in self._cards.values():
                 card.clearFocus()
             self.custom_badge.setVisible(True)
             self.status_label.setVisible(True)
             return
 
+        self._group.set_selected_ids([key], emit=False)
         self.custom_badge.setVisible(False)
         self.status_label.setVisible(False)
 

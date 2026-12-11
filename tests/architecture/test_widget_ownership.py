@@ -18,6 +18,8 @@ from scripts.hygiene_rules import (
     RAW_INPUT_CLASSES,
     RAW_LABEL_ALLOWLIST,
     RAW_PUSH_TOOL_CLASSES,
+    find_card_ast_violations,
+    find_card_qss_violations,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -151,5 +153,27 @@ def test_central_buttons_are_not_restyled_or_reiconed_manually():
                 offenders.append(
                     f"{relative}:{node.lineno} calls {node.func.attr} on a Button"
                 )
+
+    assert offenders == []
+
+
+def test_no_ad_hoc_card_widgets_properties_or_qss():
+    """Cards outside components must build on Card and omit ad-hoc card QSS."""
+    offenders: list[str] = []
+    for path in GUI.rglob("*.py"):
+        relative = path.relative_to(ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for lineno, message in find_card_ast_violations(relative, tree):
+            offenders.append(f"{relative}:{lineno} {message}")
+
+    theme_files = [
+        GUI / "theme" / "theme_template.qss",
+        *(GUI / "theme" / "bundles").glob("*.py"),
+    ]
+    for theme_file in theme_files:
+        relative = theme_file.relative_to(ROOT).as_posix()
+        text = theme_file.read_text(encoding="utf-8")
+        for lineno, selector in find_card_qss_violations(text):
+            offenders.append(f"{relative}:{lineno} defines legacy selector {selector}")
 
     assert offenders == []

@@ -5,14 +5,12 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QAbstractButton,
-    QButtonGroup,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
 )
 
-from src.gui.components import Label, TextRole, ThemeCard
+from src.gui.components import CardGroup, Label, TextRole, ThemeCard
 from src.gui.theme import DARK, LIGHT, ThemeManager, ThemePalette
 
 _SYSTEM_THEME = "system"
@@ -151,9 +149,8 @@ class ThemeGallery(QWidget):
         self.config_manager = config_manager
         self.cards: dict[str, ThemeCard] = {}
         self.sections: dict[str, _ThemeSection] = {}
-        self._group = QButtonGroup(self)
-        self._group.setExclusive(True)
-        self._group.buttonClicked.connect(self._on_card_clicked)
+        self._group = CardGroup(mode="single", parent=self)
+        self._group.card_clicked.connect(self._on_card_clicked)
         self._build_gallery()
 
         manager = ThemeManager.instance()
@@ -233,7 +230,7 @@ class ThemeGallery(QWidget):
             self,
         )
         self.cards[value] = card
-        self._group.addButton(card)
+        self._group.add_card(card, value)
         return card
 
     # ------------------------------------------------------------------
@@ -273,10 +270,9 @@ class ThemeGallery(QWidget):
                 return value
         return _SYSTEM_THEME
 
-    def _on_card_clicked(self, button: QAbstractButton) -> None:
-        if not isinstance(button, ThemeCard):
+    def _on_card_clicked(self, mode: str) -> None:
+        if mode not in self.cards:
             return
-        mode = button.value
         current = str(self.config_manager.get("theme_mode", _SYSTEM_THEME))
         if mode != current:
             self.config_manager.set("theme_mode", mode)
@@ -289,10 +285,7 @@ class ThemeGallery(QWidget):
         if mode not in self.cards:
             mode = _SYSTEM_THEME
 
-        self._group.setExclusive(False)
-        for value, card in self.cards.items():
-            card.setChecked(value == mode)
-        self._group.setExclusive(True)
+        self._group.set_selected_ids([mode], emit=False)
 
     # ------------------------------------------------------------------
     # Live updates

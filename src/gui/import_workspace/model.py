@@ -25,6 +25,7 @@ COL_MOVES = 7
 COL_DETAILS = 8
 COL_TERMINATION = 9
 COL_STATUS = 10
+ROLE_ROW_CHECKED = Qt.ItemDataRole.UserRole + 2
 
 
 class GameImportTableModel(QAbstractTableModel):
@@ -98,9 +99,13 @@ class GameImportTableModel(QAbstractTableModel):
             self._checked.difference_update(candidate_ids)
         if self._candidates:
             top = self.index(0, COL_CHECK)
-            bottom = self.index(len(self._candidates) - 1, COL_CHECK)
+            bottom = self.index(
+                len(self._candidates) - 1, len(self.HEADERS) - 1
+            )
             self.dataChanged.emit(
-                top, bottom, [Qt.ItemDataRole.CheckStateRole]
+                top,
+                bottom,
+                [Qt.ItemDataRole.CheckStateRole, ROLE_ROW_CHECKED],
             )
         self.selection_changed.emit(self.checked_count())
 
@@ -123,13 +128,18 @@ class GameImportTableModel(QAbstractTableModel):
                 candidate.in_history = True
         self._checked.difference_update(ids)
         if self._candidates:
-            top = self.index(0, COL_STATUS)
-            bottom = self.index(len(self._candidates) - 1, COL_STATUS)
-            self.dataChanged.emit(top, bottom, [Qt.ItemDataRole.DisplayRole])
-            check_top = self.index(0, COL_CHECK)
-            check_bottom = self.index(len(self._candidates) - 1, COL_CHECK)
+            top = self.index(0, COL_CHECK)
+            bottom = self.index(
+                len(self._candidates) - 1, len(self.HEADERS) - 1
+            )
             self.dataChanged.emit(
-                check_top, check_bottom, [Qt.ItemDataRole.CheckStateRole]
+                top,
+                bottom,
+                [
+                    Qt.ItemDataRole.DisplayRole,
+                    Qt.ItemDataRole.CheckStateRole,
+                    ROLE_ROW_CHECKED,
+                ],
             )
         self.selection_changed.emit(self.checked_count())
 
@@ -182,6 +192,11 @@ class GameImportTableModel(QAbstractTableModel):
             return candidate
         if role == Qt.ItemDataRole.UserRole + 1:
             return self._sort_key(candidate, column)
+        if role == ROLE_ROW_CHECKED:
+            return (
+                not candidate.in_history
+                and candidate.candidate_id in self._checked
+            )
         if role == Qt.ItemDataRole.CheckStateRole and column == COL_CHECK:
             if candidate.in_history:
                 return None

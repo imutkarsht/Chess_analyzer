@@ -10,7 +10,6 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QPushButton,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -19,6 +18,12 @@ from src.constants import DEFAULT_BOARD_THEME
 from src.gui.components import (
     Button,
     ButtonVariant,
+    Card,
+    CardGroup,
+    CardSelectionIndicator,
+    CardSize,
+    CardVariant,
+    IconLabel,
     Label,
     Tabs,
     TabVariant,
@@ -36,6 +41,38 @@ from src.gui.views.settings.board_preview import (
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
 
 
+class PieceThemeCard(Card):
+    """Selectable card previewing one chess piece set."""
+
+    def __init__(self, name: str, preview, parent=None) -> None:
+        super().__init__(
+            card_id=name,
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            padding=(8, 8),
+            spacing=4,
+            radius=10,
+            width=150,
+            height=126,
+            clickable=True,
+            selectable=True,
+            selection_indicator=CardSelectionIndicator.RING,
+            tooltip=f"Switch to the {name} piece set",
+            accessible_name=f"{name} piece theme",
+            object_name="PieceThemeCard",
+            parent=parent,
+        )
+        icon = IconLabel(preview, size=84, parent=self)
+        icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        label = Label(name, role=TextRole.MICRO, weight=600, parent=self)
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.body_layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.body_layout.addWidget(label, 0, Qt.AlignmentFlag.AlignHCenter)
+
+
 class BoardPiecesSettings(QGroupBox):
     """Board colours, pieces, and annotation overlays."""
 
@@ -46,11 +83,11 @@ class BoardPiecesSettings(QGroupBox):
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.board_buttons: dict[str, QPushButton] = {}
-        self.piece_buttons: dict[str, QToolButton] = {}
+        self.piece_buttons: dict[str, PieceThemeCard] = {}
         self.board_group = QButtonGroup(self)
         self.board_group.setExclusive(True)
-        self.piece_group = QButtonGroup(self)
-        self.piece_group.setExclusive(True)
+        self.piece_group = CardGroup(mode="single", parent=self)
+        self.piece_group.card_clicked.connect(self._select_piece)
         self.setup_ui()
 
     def setup_ui(self):
@@ -139,30 +176,18 @@ class BoardPiecesSettings(QGroupBox):
     def _build_piece_buttons(self) -> None:
         from src.gui.board.piece_themes import get_piece_theme_names
 
+        self.piece_group.clear()
         for button in self.piece_buttons.values():
             button.setParent(None)
             button.deleteLater()
-        self.piece_group.deleteLater()
-        self.piece_group = QButtonGroup(self)
-        self.piece_group.setExclusive(True)
         self.piece_buttons = {}
         board_theme = self.config_manager.board_theme
         for name in get_piece_theme_names():
-            button = QToolButton()
-            button.setObjectName("PieceThemeCard")
-            button.setCheckable(True)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            button.setIcon(QIcon(piece_theme_preview(name, board_theme)))
-            button.setIconSize(QSize(84, 84))
-            button.setText(name)
-            button.setFixedSize(150, 126)
-            button.setToolTip(f"Switch to the {name} piece set")
-            button.setAccessibleName(f"{name} piece theme")
-            button.clicked.connect(
-                lambda _checked=False, n=name: self._select_piece(n)
+            card = PieceThemeCard(
+                name, piece_theme_preview(name, board_theme), self
             )
-            self.piece_group.addButton(button)
-            self.piece_buttons[name] = button
+            self.piece_group.add_card(card, name)
+            self.piece_buttons[name] = card
 
     def _render_gallery(self) -> None:
         while self.gallery_layout.count():
@@ -195,10 +220,12 @@ class BoardPiecesSettings(QGroupBox):
         self._apply_button_styles()
 
     def _apply_button_styles(self) -> None:
-        """Swatch/card chrome is global; they repolish when re-shown."""
-        for button in (*self.board_buttons.values(), *self.piece_buttons.values()):
+        """Board swatches use QSS chrome; PieceThemeCard owns Card rendering."""
+        for button in self.board_buttons.values():
             button.style().unpolish(button)
             button.style().polish(button)
+        for card in self.piece_buttons.values():
+            card.refresh_styles()
 
     def _on_tab_changed(self, _index: int) -> None:
         self._render_gallery()
@@ -233,8 +260,7 @@ class BoardPiecesSettings(QGroupBox):
         piece_theme = self.config_manager.piece_theme
         if piece_theme not in self.piece_buttons:
             piece_theme = "Standard"
-        for name, button in self.piece_buttons.items():
-            button.setChecked(name == piece_theme)
+        self.piece_group.set_selected_ids([piece_theme], emit=False)
 
         self.preview.set_themes(board_theme, piece_theme)
 

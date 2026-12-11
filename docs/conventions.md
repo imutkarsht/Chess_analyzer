@@ -47,6 +47,11 @@ Patterns and rules for changing the codebase. For layer edges, see
 ## Components and settings
 
 - Use the shared component facade for every control.
+- Build surface and selectable cards on `Card` and manage single/multi selection
+  groups through `CardGroup` from `src.gui.components`; do not create ad-hoc
+  `QFrame`/`QWidget`/`Button`/`QToolButton` card subclasses, `#*Card` theme
+  selectors, or manual `setProperty("selected", ...)` styling outside
+  `src/gui/components/display/card.py`.
 - Boolean settings rows use the animated `CheckboxVariant.SWITCH`; inline
   filters, bulk selection, and log/consent toggles keep the checkbox variants.
   The switch stays in the existing control column, so settings rows keep their

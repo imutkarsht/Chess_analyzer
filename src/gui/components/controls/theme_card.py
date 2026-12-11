@@ -12,10 +12,16 @@ from collections.abc import Sequence
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
-from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
+from src.gui.components.display.card import (
+    Card,
+    CardSelectionIndicator,
+    CardSize,
+    CardVariant,
+)
 from src.gui.components.display.label import Label
+from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
 
@@ -96,7 +102,7 @@ class _SelectedBadge(QWidget):
         painter.end()
 
 
-class ThemeCard(Button):
+class ThemeCard(Card):
     """One selectable theme card in the Appearance gallery."""
 
     def __init__(
@@ -109,10 +115,19 @@ class ThemeCard(Button):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
-            "",
-            ButtonVariant.GHOST,
-            ButtonSize.SM,
-            checkable=True,
+            card_id=value,
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(8, 6),
+            spacing=8,
+            radius=10,
+            clickable=True,
+            selectable=True,
+            selection_indicator=CardSelectionIndicator.RING,
+            min_height=56,
+            accessible_name=f"{title} theme",
+            object_name="ThemeCard",
             parent=parent,
         )
         self._value = value
@@ -120,19 +135,9 @@ class ThemeCard(Button):
         self._mode_label = mode_label
         self._description = description
         self._cached_size_hint: QSize | None = None
-
-        self.setObjectName("ThemeCard")
-        self.setAutoDefault(False)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        # Button(size=SM) sets an explicit 28 px minimum, which overrides
-        # minimumSizeHint() and lets tight settings layouts crush the card.
-        self.setMinimumHeight(56)
-        self.setAccessibleName(f"{title} theme")
         self.setAccessibleDescription(description)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
+        layout = self.body_layout
         layout.setSpacing(8)
 
         self.swatch = _ThemeSwatch(swatches, self)
@@ -154,6 +159,7 @@ class ThemeCard(Button):
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         text_host = QWidget(self)
+        Styles.apply_transparent(text_host)
         text = QVBoxLayout(text_host)
         text.setContentsMargins(0, 0, 0, 0)
         text.setSpacing(2)
@@ -167,7 +173,6 @@ class ThemeCard(Button):
         self.badge.hide()
         self.badge.raise_()
 
-        self.toggled.connect(self._sync_selected_state)
         self._sync_selected_state(False)
 
     @property
@@ -188,6 +193,9 @@ class ThemeCard(Button):
 
     def set_swatches(self, colors: Sequence[str]) -> None:
         self.swatch.set_colors(colors)
+
+    def _on_selected_changed(self, selected: bool) -> None:
+        self._sync_selected_state(selected)
 
     def _sync_selected_state(self, checked: bool) -> None:
         self.badge.setVisible(bool(checked))
@@ -218,13 +226,6 @@ class ThemeCard(Button):
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
         self._sync_selected_state(self.isChecked())
-
-    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.click()
-            event.accept()
-            return
-        super().keyPressEvent(event)
 
     def refresh_styles(self) -> None:
         """Repolish chrome and repaint previews after a theme/accent change."""

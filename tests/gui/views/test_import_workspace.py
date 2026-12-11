@@ -1,6 +1,7 @@
 """Import workspace batch and table behaviour."""
 
 import chess
+import pytest
 from PyQt6.QtCore import Qt
 
 from src.backend.models.game_info import GameInfo
@@ -10,9 +11,12 @@ from src.backend.storage.pgn_parser import PGNParser
 from src.gui.import_workspace import GameBatch, GameImportView
 from src.gui.import_workspace.model import (
     COL_BOARD,
+    COL_CHECK,
     COL_DETAILS,
     COL_MOVES,
     COL_TERMINATION,
+    COL_WHITE,
+    ROLE_ROW_CHECKED,
 )
 from src.gui.views.history_view import HistoryView
 from src.workers.imports import MiniBoardFenWorker
@@ -307,3 +311,60 @@ def test_history_hosts_and_closes_the_import_workspace(qtbot):
     view.close_import_workspace()
 
     assert view.page_stack.currentWidget() is view.history_page
+
+
+def _proxy_row_for(view: GameImportView, *, in_history: bool) -> int:
+    for row in range(view.proxy.rowCount()):
+        source_row = view.proxy.mapToSource(view.proxy.index(row, 0)).row()
+        candidate = view.model.candidate_at(source_row)
+        if candidate is not None and candidate.in_history is in_history:
+            return row
+    raise AssertionError(f"Expected row with in_history={in_history}")
+
+
+@pytest.mark.parametrize(
+    ("column", "in_history", "expected_count"),
+    [
+        (COL_WHITE, False, 1),
+        (COL_CHECK, False, 1),
+        (COL_WHITE, True, 0),
+    ],
+)
+def test_clicking_row_cell_toggles_only_new_games(
+    qtbot, column: int, in_history: bool, expected_count: int
+):
+    view = GameImportView()
+    qtbot.addWidget(view)
+    view.resize(960, 420)
+    view.set_batch(_batch())
+    view.show()
+
+    row = _proxy_row_for(view, in_history=in_history)
+    index = view.proxy.index(row, column)
+    center = view.table.visualRect(index).center()
+    qtbot.mouseMove(view.table.viewport(), pos=center)
+    assert view.table.property("hoveredRow") == row
+    qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=center)
+
+    assert view.model.checked_count() == expected_count
+    assert bool(view.proxy.index(row, COL_WHITE).data(ROLE_ROW_CHECKED)) is (
+        expected_count == 1
+    )
+
+
+def test_spacebar_toggles_selection_and_double_click_opens(qtbot):
+    view = GameImportView()
+    qtbot.addWidget(view)
+    view.set_batch(_batch())
+
+    row = _proxy_row_for(view, in_history=False)
+    index = view.proxy.index(row, COL_WHITE)
+    view.table.setCurrentIndex(index)
+
+    qtbot.keyClick(view.table, Qt.Key.Key_Space)
+    assert view.model.checked_count() == 1
+
+    opened = []
+    view.open_game_requested.connect(lambda pgn, _src: opened.append(pgn))
+    view.table.doubleClicked.emit(index)
+    assert len(opened) == 1

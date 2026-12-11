@@ -3,13 +3,102 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QEvent, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QHeaderView, QStyledItemDelegate
+from PyQt6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPixmap
+from PyQt6.QtWidgets import (
+    QHeaderView,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+)
 
 from src.backend.models.import_candidates import GameCandidate
 from src.gui.board import MiniBoardConfig, render_mini_board_pixmap
+from src.gui.import_workspace.model import ROLE_ROW_CHECKED
 from src.gui.styles import Styles
 from src.gui.theme.typography import TextTone
+
+
+def _visible_row_edges(option: QStyleOptionViewItem, column: int) -> tuple[bool, bool]:
+    table = option.widget
+    if table is None or not hasattr(table, "horizontalHeader"):
+        return True, True
+    header = table.horizontalHeader()
+    visual = header.visualIndex(column)
+    if visual < 0:
+        return True, True
+    count = header.count()
+    is_first = not any(
+        not header.isSectionHidden(header.logicalIndex(idx))
+        for idx in range(visual)
+    )
+    is_last = not any(
+        not header.isSectionHidden(header.logicalIndex(idx))
+        for idx in range(visual + 1, count)
+    )
+    return is_first, is_last
+
+
+class ImportRowDelegate(QStyledItemDelegate):
+    """Paints compact card-like rows with History-style selection chrome."""
+
+    def _paint_row_surface(
+        self, painter: QPainter, option: QStyleOptionViewItem, index
+    ) -> None:
+        checked = bool(index.data(ROLE_ROW_CHECKED))
+        hovered_row = (
+            option.widget.property("hoveredRow")
+            if option.widget is not None
+            else -1
+        )
+        hovered = hovered_row == index.row()
+        is_first, is_last = _visible_row_edges(option, index.column())
+
+        row_rect = QRectF(option.rect).adjusted(
+            4.0 if is_first else -8.0,
+            2.0,
+            -4.0 if is_last else 8.0,
+            -2.0,
+        )
+        if checked:
+            fill = QColor(
+                Styles.blend_hex(
+                    Styles.COLOR_SURFACE,
+                    Styles.COLOR_ACCENT,
+                    0.11 if hovered else 0.08,
+                )
+            )
+            border = QColor(Styles.COLOR_ACCENT)
+            border_width = 1.2
+        elif hovered:
+            fill = QColor(Styles.COLOR_SURFACE_LIGHT)
+            border = QColor(Styles.COLOR_TEXT_MUTED)
+            border_width = 1.0
+        else:
+            fill = QColor(Styles.COLOR_SURFACE)
+            border = QColor(Styles.COLOR_BORDER)
+            border_width = 1.0
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setClipRect(option.rect)
+        painter.setPen(QPen(border, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(row_rect.adjusted(0.6, 0.6, -0.6, -0.6), 6.0, 6.0)
+        painter.restore()
+
+    def paint(self, painter, option, index):
+        self._paint_row_surface(painter, option, index)
+        opt = QStyleOptionViewItem(option)
+        opt.state &= ~(
+            QStyle.StateFlag.State_Selected
+            | QStyle.StateFlag.State_HasFocus
+            | QStyle.StateFlag.State_MouseOver
+        )
+        opt.palette.setColor(
+            QPalette.ColorRole.HighlightedText,
+            QColor(Styles.COLOR_TEXT_PRIMARY),
+        )
+        super().paint(painter, opt, index)
 
 
 def _paint_checkbox(
@@ -74,10 +163,11 @@ def _paint_checkbox(
         )
 
 
-class CheckboxDelegate(QStyledItemDelegate):
+class CheckboxDelegate(ImportRowDelegate):
     """Paints a compact rounded checkbox and toggles it on click."""
 
     def paint(self, painter, option, index):
+        self._paint_row_surface(painter, option, index)
         candidate: GameCandidate | None = index.data(
             Qt.ItemDataRole.UserRole
         )
@@ -153,10 +243,11 @@ class CheckboxHeader(QHeaderView):
         super().mousePressEvent(event)
 
 
-class StatusPillDelegate(QStyledItemDelegate):
+class StatusPillDelegate(ImportRowDelegate):
     """Paints Saved/New as a compact semantic pill."""
 
     def paint(self, painter, option, index):
+        self._paint_row_surface(painter, option, index)
         candidate: GameCandidate | None = index.data(
             Qt.ItemDataRole.UserRole
         )
@@ -191,7 +282,7 @@ class StatusPillDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class BoardDelegate(QStyledItemDelegate):
+class BoardDelegate(ImportRowDelegate):
     """Paints a cached board thumb; never creates one widget per row."""
 
     def __init__(self, parent=None, size: int = 72):
@@ -199,6 +290,7 @@ class BoardDelegate(QStyledItemDelegate):
         self._size = size
 
     def paint(self, painter, option, index):
+        self._paint_row_surface(painter, option, index)
         candidate: GameCandidate | None = index.data(
             Qt.ItemDataRole.UserRole
         )

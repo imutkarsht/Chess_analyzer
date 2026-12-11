@@ -100,3 +100,10 @@ def test_preset_cards_support_arrow_key_radio_navigation(qtbot):
 
     assert widget._cards["balanced"].isChecked() is True
     assert selected == ["balanced"]
+    assert widget._cards["balanced"].check.isVisible() is True
+    assert widget._cards["light"].check.isVisible() is False
+
+    widget.set_preset("custom")
+    assert widget.current_preset() == "custom"
+    assert widget.custom_badge.isVisible() is True
+    assert all(not card.isChecked() for card in widget._cards.values())

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -20,11 +20,13 @@ from src.gui.import_workspace.delegates import (
     BoardDelegate,
     CheckboxDelegate,
     CheckboxHeader,
+    ImportRowDelegate,
     StatusPillDelegate,
 )
 from src.gui.import_workspace.header import ImportHeader
 from src.gui.import_workspace.model import (
     COL_BOARD,
+    COL_CHECK,
     COL_DETAILS,
     COL_MOVES,
     COL_STATUS,
@@ -150,7 +152,14 @@ class GameImportView(QWidget):
         )
         self.table.setSortingEnabled(True)
         self.table.sortByColumn(2, Qt.SortOrder.DescendingOrder)
+        self.table.setMouseTracking(True)
+        self.table.viewport().setMouseTracking(True)
+        self.table.setProperty("hoveredRow", -1)
+        self.table.installEventFilter(self)
+        self.table.viewport().installEventFilter(self)
+        self.table.clicked.connect(self._on_row_clicked)
         self.table.doubleClicked.connect(self._on_double_clicked)
+        self.table.setItemDelegate(ImportRowDelegate(self.table))
         self.table.setItemDelegateForColumn(0, CheckboxDelegate(self.table))
         self.table.setItemDelegateForColumn(1, BoardDelegate(self.table))
         self.table.setItemDelegateForColumn(
@@ -190,7 +199,9 @@ class GameImportView(QWidget):
             lambda *_args: self._fen_timer.start()
         )
         self.proxy.modelReset.connect(lambda: self._fen_timer.start())
+        self.proxy.modelReset.connect(lambda: self._set_hovered_row(-1))
         self.proxy.layoutChanged.connect(lambda: self._fen_timer.start())
+        self.proxy.layoutChanged.connect(lambda: self._set_hovered_row(-1))
         self.header_view.sortIndicatorChanged.connect(
             lambda *_args: self._fen_timer.start()
         )
@@ -476,6 +487,53 @@ class GameImportView(QWidget):
         self.btn_clear_filters.setEnabled(True)
         self.table.setEnabled(True)
         self._on_selection_changed(self.model.checked_count())
+
+    def _on_row_clicked(self, proxy_index) -> None:
+        if not proxy_index.isValid() or proxy_index.column() == COL_CHECK:
+            return
+        self._toggle_proxy_row(proxy_index.row())
+
+    def _toggle_proxy_row(self, proxy_row: int) -> None:
+        if not 0 <= proxy_row < self.proxy.rowCount():
+            return
+        source_index = self.proxy.mapToSource(self.proxy.index(proxy_row, 0))
+        candidate = self.model.candidate_at(source_index.row())
+        if candidate is not None and not candidate.in_history:
+            self.model.toggle_check(source_index.row())
+
+    def _set_hovered_row(self, row: int) -> None:
+        previous = self.table.property("hoveredRow")
+        old_row = previous if isinstance(previous, int) else -1
+        if row == old_row:
+            return
+        self.table.setProperty("hoveredRow", row)
+        self._repaint_proxy_row(old_row)
+        self._repaint_proxy_row(row)
+
+    def _repaint_proxy_row(self, row: int) -> None:
+        if not 0 <= row < self.proxy.rowCount():
+            return
+        y = self.table.rowViewportPosition(row)
+        height = self.table.rowHeight(row)
+        viewport = self.table.viewport()
+        viewport.update(QRect(0, y, viewport.width(), height))
+
+    def eventFilter(self, obj, event):  # noqa: N802 - Qt override
+        if obj is self.table.viewport():
+            if event.type() == QEvent.Type.MouseMove:
+                self._set_hovered_row(self.table.rowAt(int(event.position().y())))
+            elif event.type() == QEvent.Type.Leave:
+                self._set_hovered_row(-1)
+        elif (
+            obj is self.table
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Space
+        ):
+            current = self.table.currentIndex()
+            if current.isValid():
+                self._toggle_proxy_row(current.row())
+                return True
+        return super().eventFilter(obj, event)
 
     def _on_double_clicked(self, proxy_index) -> None:
         source_index = self.proxy.mapToSource(proxy_index)
