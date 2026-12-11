@@ -83,10 +83,10 @@ durations, easings, and visual loop intervals inside `theme/motion/`;
 `tests/architecture/test_theme_guardrails.py` and `test_theme_tokens.py` protect
 theming; `tests/architecture/test_icon_guardrails.py` protects the central icon
 layer; `tests/architecture/test_widget_ownership.py` protects shared controls,
-worker placement, and dialog ownership; `tests/architecture/test_test_hygiene.py`
+`Card` ownership, worker placement, and dialog ownership; `tests/architecture/test_test_hygiene.py`
 enforces assertions, shared helpers, and protected-algorithm goldens.
 `scripts/check_changed_hygiene.py` enforces SPDX, reasoned `# noqa`, typed
-`# type: ignore`, `pathlib`, and changed-line icon/control rules.
+`# type: ignore`, `pathlib`, and changed-line icon/control/card rules.
 
 ## Code rules
 
@@ -94,6 +94,9 @@ enforces assertions, shared helpers, and protected-algorithm goldens.
 - Use `from src.utils.logger import logger`; never `print()`.
 - Use `src.gui.components` for every control. Do not use raw Qt widgets or
   `create_button` / `create_icon_button` factories.
+- Build card surfaces and selectable cards on `Card` / `CardGroup` from
+  `src.gui.components` instead of ad-hoc `QFrame`/`Button`/`QToolButton` cards,
+  custom `#*Card` QSS selectors, or manual `selected` property toggling.
 - Add settings through `src/config/settings_schema.py` and read them through
   typed `ConfigManager` properties.
 - Static styling belongs in `theme_template.qss` through object names and

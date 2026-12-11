@@ -7,6 +7,7 @@ import these values so a documented exception cannot drift between the two.
 
 from __future__ import annotations
 
+import ast
 import re
 
 SPDX_HEADER = "# SPDX-License-Identifier: GPL-3.0-only"
@@ -106,5 +107,80 @@ RAW_CONTROL_CLASSES = (
 )
 
 CARD_COMPONENT = "src/gui/components/display/card.py"
-AD_HOC_CARD_BASES = frozenset({"QFrame", "QPushButton", "QToolButton", "Button"})
-AD_HOC_CARD_QSS = re.compile(r"(?:QPushButton|QToolButton)#[A-Za-z0-9_]*Card\b")
+AD_HOC_CARD_BASES = frozenset(
+    {"QFrame", "QWidget", "QPushButton", "QToolButton", "Button"}
+)
+CARD_OWNED_PROPERTIES = frozenset({"card", "cardVariant", "cardSize", "selected"})
+CARD_QSS_ALLOWLIST = frozenset({"HeroCard", "WelcomeCard", "OverlayCard"})
+AD_HOC_CARD_QSS = re.compile(r"(?:[A-Za-z0-9_]+)?#([A-Za-z0-9_]+Card)\b")
+_QSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+
+
+def find_card_ast_violations(
+    relative: str, tree: ast.AST
+) -> list[tuple[int, str]]:
+    """Return ``(lineno, message)`` pairs for ad-hoc card patterns in *tree*."""
+    if not relative.startswith("src/gui/"):
+        return []
+    violations: list[tuple[int, str]] = []
+    outside_components = not relative.startswith("src/gui/components/")
+    for node in ast.walk(tree):
+        if (
+            outside_components
+            and isinstance(node, ast.ClassDef)
+            and node.name.endswith("Card")
+            and any(
+                ast.unparse(base).split(".")[-1] in AD_HOC_CARD_BASES
+                for base in node.bases
+            )
+        ):
+            violations.append(
+                (
+                    node.lineno,
+                    f"use Card from src.gui.components instead of ad-hoc {node.name}",
+                )
+            )
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            if (
+                outside_components
+                and node.func.attr == "setObjectName"
+                and node.args[0].value.endswith("Card")
+            ):
+                violations.append(
+                    (
+                        node.lineno,
+                        f"use Card from src.gui.components instead of ad-hoc card objectName {node.args[0].value!r}",
+                    )
+                )
+            elif (
+                relative != CARD_COMPONENT
+                and node.func.attr == "setProperty"
+                and node.args[0].value in CARD_OWNED_PROPERTIES
+            ):
+                violations.append(
+                    (
+                        node.lineno,
+                        f"use Card methods/CardGroup instead of manual setProperty({node.args[0].value!r}, ...)",
+                    )
+                )
+    return violations
+
+
+def find_card_qss_violations(text: str) -> list[tuple[int, str]]:
+    """Return ``(lineno, selector)`` pairs for ad-hoc ``#...Card`` selectors."""
+    cleaned = _QSS_COMMENT.sub(
+        lambda match: "\n" * match.group(0).count("\n"), text
+    )
+    violations: list[tuple[int, str]] = []
+    for match in AD_HOC_CARD_QSS.finditer(cleaned):
+        if match.group(1) in CARD_QSS_ALLOWLIST:
+            continue
+        lineno = cleaned.count("\n", 0, match.start()) + 1
+        violations.append((lineno, match.group(0)))
+    return violations
