@@ -1,11 +1,10 @@
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QVBoxLayout,
-)
+from PyQt6.QtWidgets import QHBoxLayout
 
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     IconLabel,
     Label,
     MiniBar,
@@ -78,21 +77,32 @@ class PhasePerformanceCard(MetricCard):
             else:
                 bar_color = Styles.COLOR_BLUNDER
 
-            pillar = QFrame()
-            pillar.setObjectName("phase_pillar")
-            p_layout = QVBoxLayout(pillar)
-            p_layout.setContentsMargins(14, 14, 14, 14)
+            pillar = Card(
+                variant=CardVariant.SUBTLE,
+                size=CardSize.SM,
+                padding=14,
+                spacing=8,
+                radius=10,
+                object_name="phase_pillar",
+            )
+            p_layout = pillar.body_layout
             p_layout.setSpacing(8)
 
             # Top Line: Monochrome Icon badge
             top_line = QHBoxLayout()
             top_line.setContentsMargins(0, 0, 0, 0)
 
-            tile = QFrame()
-            tile.setObjectName("PhaseIconTile")
-            tile.setFixedSize(30, 30)
-            t_layout = QVBoxLayout(tile)
-            t_layout.setContentsMargins(0, 0, 0, 0)
+            tile = Card(
+                variant=CardVariant.DEFAULT,
+                size=CardSize.COMPACT,
+                width=30,
+                height=30,
+                padding=0,
+                spacing=0,
+                radius=8,
+                object_name="PhaseIconTile",
+            )
+            t_layout = tile.body_layout
             t_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             t_layout.addWidget(

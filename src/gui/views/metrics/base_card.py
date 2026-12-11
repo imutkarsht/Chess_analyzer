@@ -1,82 +1,48 @@
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+# SPDX-License-Identifier: GPL-3.0-only
+"""Base dashboard metric card built on the central Card primitive."""
 
-from src.gui.components import EmptyState, Label, TextRole
-from src.gui.styles import Styles
+from __future__ import annotations
+
+from PyQt6.QtWidgets import QWidget
+
+from src.gui.components import Card, CardSize, CardVariant
 
 
-class MetricCard(QFrame):
-    def __init__(self, title, parent=None, max_height=None, min_height=None, action_widget=None):
-        super().__init__(parent)
-        self.content_widget: QWidget | None = None
-        self.setObjectName("MetricCard")
+class MetricCard(Card):
+    """Shared base container for all Performance Dashboard chart and stat cards."""
+
+    def __init__(
+        self,
+        title: str | None,
+        parent: QWidget | None = None,
+        max_height: int | None = None,
+        min_height: int | None = None,
+        action_widget: QWidget | None = None,
+    ) -> None:
+        super().__init__(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.LG,
+            padding=(24, 20),
+            spacing=16,
+            max_height=max_height,
+            min_height=min_height,
+            object_name="MetricCard",
+            parent=parent,
+        )
         self.setProperty("metric_card", "true")
-        # Card chrome (surface, border, hover accent) is owned by the global
-        # QSS template; no per-widget sheet is needed here.
+        self.stats: dict = {}
+        if title or action_widget:
+            self.set_header(title, actions=[action_widget] if action_widget else ())
+            if self._header_title is not None:
+                self.lbl_title = self._header_title
 
-        if max_height is not None:
-            self.setMaximumHeight(max_height)
-        if min_height is not None:
-            self.setMinimumHeight(min_height)
-
-        self.card_layout = QVBoxLayout(self)
-        self.card_layout.setContentsMargins(24, 20, 24, 20)
-        self.card_layout.setSpacing(16)
-
-        if title:
-            header_layout = QHBoxLayout()
-            self.lbl_title = Label(title, role=TextRole.CARD_TITLE)
-            header_layout.addWidget(self.lbl_title)
-            header_layout.addStretch()
-            if action_widget:
-                header_layout.addWidget(action_widget, alignment=Qt.AlignmentFlag.AlignVCenter)
-            self.card_layout.addLayout(header_layout)
-
-    def refresh_styles(self):
-        """Re-render data-driven content after a theme change.
-
-        Card chrome is owned by the global QSS template, so only charts,
-        mini-boards, and other painted content need an explicit redraw.
-        """
+    def refresh_styles(self) -> None:
+        """Re-render data-driven content and card chrome after a theme change."""
+        super().refresh_styles()
         if getattr(self, "stats", None) and hasattr(self, "_render_view"):
             self._render_view()
 
-    def set_stats(self, stats):
+    def set_stats(self, stats) -> None:
         """Store the latest stats and render the card."""
         self.stats = stats or {}
         self._render_view()
-
-    def set_content(self, widget):
-        Styles.apply_transparent(widget, borderless=False)
-        self.card_layout.addWidget(widget, stretch=1)
-        self.content_widget = widget
-
-    def clear_content(self) -> None:
-        """Remove and dispose of the current content widget, if any."""
-        if self.content_widget is None:
-            return
-        self.card_layout.removeWidget(self.content_widget)
-        self.content_widget.setParent(None)
-        self.content_widget.deleteLater()
-        self.content_widget = None
-
-    def new_content(self, spacing: int = 6) -> QWidget:
-        """Replace the content area with a fresh transparent widget.
-
-        Returns the widget (already stored as ``content_widget``) with an empty
-        zero-margin vertical layout using ``spacing``.
-        """
-        self.clear_content()
-        widget = QWidget()
-        Styles.apply_transparent(widget, borderless=False)
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(spacing)
-        self.content_widget = widget
-        return widget
-
-    def show_empty(self, message: str, stretch: int = 0) -> None:
-        """Replace the content area with a centered shared empty state."""
-        widget = self.new_content()
-        widget.layout().addWidget(EmptyState(message), stretch=stretch)
-        self.set_content(widget)

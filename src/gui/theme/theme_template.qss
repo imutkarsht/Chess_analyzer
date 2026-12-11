@@ -59,23 +59,6 @@ QMainWindow, QDialog {{
     background-color: {BACKGROUND};
 }}
 
-/* Card Containers */
-QFrame#ReportCard, QFrame[card="true"] {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-
-QFrame#MetricCard, QFrame[metric_card="true"] {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-
-QFrame#MetricCard:hover, QFrame[metric_card="true"]:hover {{
-    border-color: {ACCENT};
-}}
-
 /* Central Card component (surface & animated hover/selection painted on canvas) */
 QFrame[card="true"][cardVariant] {{
     background: transparent;
@@ -97,31 +80,6 @@ QFrame[card="true"][cardVariant] QWidget#CardDragHandle {{
 /* No bare "QWidget inside a card" transparency rule: it also strips the
    background from buttons, inputs, and badges. Children have no background
    of their own now, so the card surface shows through naturally. */
-
-QFrame#GameCard {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-    padding: 8px 14px;
-}}
-QFrame#GameCard:hover {{
-    border-color: {ACCENT};
-}}
-QFrame#GameCard[compact="true"] {{
-    border-radius: 6px;
-    padding: 10px 14px;
-}}
-QFrame#GameCard[compact="true"]:hover {{
-    background-color: {SURFACE};
-}}
-QFrame#GameCard[selected="true"] {{
-    background-color: {SURFACE_LIGHT};
-    border-color: {ACCENT};
-}}
-QFrame#GameCard QLabel {{
-    background: transparent;
-    border: none;
-}}
 
 QFrame#HeroCard, QFrame[hero="true"] {{
     background-color: transparent;
@@ -1118,14 +1076,6 @@ QFrame#WelcomeDivider {{
     max-height: 1px;
     border: none;
 }}
-QFrame#EmptyStateCTA {{
-    background-color: transparent;
-    border: none;
-    border-radius: 8px;
-}}
-QFrame#EmptyStateCTA[dropHighlight="true"] {{
-    border: 1px solid {ACCENT};
-}}
 
 /* Settings Cards */
 QGroupBox[settingsCard="true"] {{
@@ -1287,63 +1237,7 @@ QLabel#PresetCustomBadge {{
 /* Metric card chrome is defined above; its children inherit the card
    surface because they carry no background of their own. */
 
-/* Metric card internal frames */
-QFrame#opening_item,
-QFrame#brilliancy_row,
-QFrame#HangingPieceRow,
-QFrame#format_row,
-QFrame#TacticsRow {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#opening_item:hover,
-QFrame#brilliancy_row:hover,
-QFrame#HangingPieceRow:hover,
-QFrame#format_row:hover,
-QFrame#TacticsRow:hover {{
-    border-color: {ACCENT};
-}}
-
-QFrame#opening_item {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#opening_item:hover {{
-    border-color: {ACCENT};
-}}
-
-QFrame#brilliancy_row {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#brilliancy_row:hover {{
-    background-color: {SURFACE};
-    border-color: {BRILLIANT};
-}}
-
-QFrame#phase_pillar,
-QFrame#leak_pillar,
-QFrame#vigilance_pillar,
-QFrame#adv_pillar,
-QFrame#comeback_pillar {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-
-QFrame#phase_pillar {{
-    border-radius: 10px;
-}}
-
-QFrame#conversion_insight_frame {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    padding: 10px 14px;
-}}
+/* Metric card internal badges & rows (card/sub-card chrome owned by Card) */
 
 QFrame#AccuracyBadge,
 QFrame#MomentumBadge {{
@@ -1358,47 +1252,6 @@ QFrame#MomentumBadge QLabel {{
     border: none;
 }}
 
-QFrame#TacticsTopPill {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-}}
-
-QFrame#TacticRow {{
-    background: transparent;
-    border: 1px solid transparent;
-    border-left: 2px solid transparent;
-    border-radius: 6px;
-}}
-QFrame#TacticRow:hover {{
-    background-color: {SURFACE_LIGHT};
-}}
-QFrame#TacticRow[active="true"] {{
-    background-color: {ACCENT_SUBTLE};
-    border-left: 2px solid {ACCENT};
-}}
-QFrame#TacticRow:focus {{
-    border: 1px solid {ACCENT};
-    border-left: 2px solid {ACCENT};
-}}
-
-QWidget#TacticsRow:hover {{
-    background-color: {SURFACE_LIGHT};
-    border-radius: 6px;
-}}
-
-QFrame#HangingPieceRow {{
-    background: transparent;
-    border-radius: 4px;
-}}
-QFrame#HangingPieceRow QLabel {{
-    background: transparent;
-    border: none;
-}}
-QFrame#HangingPieceRow:hover {{
-    background-color: {SURFACE};
-}}
-
 QWidget#AdvantageStat {{
     background: transparent;
     border-radius: 4px;
@@ -1408,60 +1261,15 @@ QWidget#AdvantageStat QLabel {{
     border: none;
 }}
 
-QFrame#to_pill {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-}}
-QFrame#dq_card {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 10px 12px;
-}}
-QFrame#CoachErrorFrame {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-
-QFrame#DrillDownCard {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#DrillDownCard:hover {{
-    background-color: {SURFACE};
-    border-color: {ACCENT};
-}}
 QFrame#DrillDownSeparator {{
     background-color: {BORDER};
     border: none;
 }}
 
-QFrame#ProfilePreview {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#ProfilePreview QLabel {{
-    background: transparent;
-    border: none;
-}}
-
-QFrame#PhaseIconTile,
-QFrame#IconTile,
-QFrame#StatPanel,
 QFrame#NoClockBanner {{
     background-color: {SURFACE};
     border: 1px solid {BORDER};
     border-radius: 8px;
-}}
-QFrame#TimeTroubleBanner {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 10px 12px;
 }}
 
 /* Import Workspace */
@@ -1528,39 +1336,6 @@ QTableView#ImportTable QScrollBar::sub-page:vertical {{
 }}
 
 /* History / Batch */
-QFrame#HistoryFilterPanel {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#HistoryFilterPanel QLabel {{
-    background: transparent;
-    border: none;
-}}
-QFrame#BatchSelectionBar {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
-QFrame#BatchQueueCard {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-left: 3px solid {ACCENT};
-    border-radius: 12px;
-}}
-QFrame#BatchQueueCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-QFrame#BatchCurrentGame {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {ACCENT};
-    border-radius: 10px;
-}}
-QFrame#BatchCurrentGame QLabel {{
-    background: transparent;
-    border: none;
-}}
 QListWidget#SortableItemList {{
     background: transparent;
     border: none;
@@ -1584,15 +1359,6 @@ QListWidget#BatchUpNextList::item {{
 QListWidget#BatchUpNextList::item:selected,
 QListWidget#BatchUpNextList::item:hover {{
     background-color: {SURFACE};
-}}
-QFrame#BatchStatTile {{
-    background-color: {SURFACE_LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-}}
-QFrame#BatchStatTile QLabel {{
-    background: transparent;
-    border: none;
 }}
 
 /* Explorer */
@@ -1722,17 +1488,6 @@ QFrame#BranchChip QToolButton {{
 QFrame#BranchChip QToolButton:hover {{
     color: {TEXT_PRIMARY};
 }}
-QFrame#CoachCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-
-QFrame#EngineLinesPanel {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
 QWidget#EngineLineRow {{
     background-color: transparent;
     border: none;
@@ -1751,11 +1506,6 @@ QLabel#EngineLinesEmpty {{
 }}
 
 /* Move list */
-QFrame#MoveListCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
 QTableWidget#MoveListTable {{
     background: transparent;
     border: none;
@@ -1874,31 +1624,6 @@ QWidget#MoveCell QToolButton:hover {{
 }}
 
 /* Components */
-QFrame#StatCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
-}}
-QFrame#StatCard:hover {{
-    border-color: {ACCENT};
-    background-color: {SURFACE_LIGHT};
-}}
-QFrame#StatCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-
-QFrame#SimpleStatCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 10px;
-}}
-QFrame#SimpleStatCard QLabel {{
-    background: transparent;
-    border: none;
-}}
-
 QWidget#PaginationBar {{
     background-color: {SURFACE};
     border-top: 1px solid {BORDER};
@@ -2094,15 +1819,6 @@ QWidget#WizardNavBar {{
 SetupWizard, QWidget#wizardPage, QStackedWidget#wizardStack {{
     background-color: {BACKGROUND};
 }}
-QFrame#profileCard,
-QFrame#appearanceCard,
-QFrame#stockfishCard,
-QFrame#llmCard,
-QFrame#summaryCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-}}
 
 QWidget#updateHeader,
 QWidget#FeedbackHeader {{
@@ -2122,11 +1838,6 @@ QWidget#LoadGameFooter {{
 QWidget#LoadGameTabsBar {{
     border-bottom: 1px solid {BORDER};
     background: transparent;
-}}
-QFrame#FetchCard {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 12px;
 }}
 QFrame#InlineState {{
     background: transparent;
@@ -2156,22 +1867,6 @@ QTextEdit#changelogText {{
     border: 1px solid {BORDER};
     border-radius: 8px;
     padding: 12px;
-}}
-QFrame#ShortcutRow {{
-    background-color: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-}}
-QFrame#ShortcutRow:hover {{
-    border-color: {ACCENT};
-}}
-QFrame#TourBubble {{
-    background-color: {SURFACE_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 14px;
-}}
-QFrame#TourBubble QLabel {{
-    background: transparent;
 }}
 
 /* === Historic Bar === */

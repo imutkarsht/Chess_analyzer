@@ -1,75 +1,66 @@
-"""
-Shared StatCard component for dashboard widgets.
-"""
+# SPDX-License-Identifier: GPL-3.0-only
+"""Shared StatCard component built on the central Card primitive."""
 
-import os
+from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from pathlib import Path
+
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
+from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
+from src.gui.components.display.card import Card, CardSize, CardVariant
 from src.gui.components.display.icon_label import IconLabel
 from src.gui.components.display.label import Label
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.utils.assets import resolve_asset
 
 
-class StatCard(QFrame):
-    """
-    A reusable stat card for dashboards, showing title, value, optional subtitle and icon.
+class StatCard(Card):
+    """Dashboard stat tile displaying title, primary figure, subtitle, and icon."""
 
-    Args:
-        title: Header text for the card
-        value: Main display value
-        subtitle: Optional secondary text below the value
-        icon: Optional icon name (without extension) to display
-        color: Optional color for the value text
-        clickable: Optional boolean to enable pointing cursor and click interactions
-    """
-
-    clicked = pyqtSignal()
-
-    def __init__(self, title, value, subtitle=None, icon=None, color=None, clickable=False):
-        super().__init__()
-
+    def __init__(
+        self,
+        title: str,
+        value: object,
+        subtitle: str | None = None,
+        icon: str | None = None,
+        color: str | None = None,
+        clickable: bool = False,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.LG,
+            padding=(24, 20),
+            spacing=8,
+            clickable=clickable,
+            elevation=1,
+            object_name="StatCard",
+            parent=parent,
+        )
         self.clickable = clickable
-        if clickable:
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.body_layout.setSpacing(8)
 
-        self.setObjectName("StatCard")
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(8)
-
-        # Header (Title + Icon)
         header_layout = QHBoxLayout()
-
+        header_layout.setContentsMargins(0, 0, 0, 0)
         self.lbl_title = Label(title, role=TextRole.CARD_TITLE)
         header_layout.addWidget(self.lbl_title)
-
         if icon:
             self._add_icon(header_layout, icon)
         else:
             header_layout.addStretch()
-
-        layout.addLayout(header_layout)
-        layout.addSpacing(4)
-
-        # Value - Large, bold, eye-catching
-        value_tone = Styles.get_tone_for_color(color)
+        self.body_layout.addLayout(header_layout)
+        self.body_layout.addSpacing(4)
 
         self.lbl_value = Label(
             str(value),
             role=TextRole.STAT_LARGE,
-            tone=value_tone,
+            tone=Styles.get_tone_for_color(color),
         )
-        layout.addWidget(self.lbl_value)
+        self.body_layout.addWidget(self.lbl_value)
 
-        # Subtitle - Subtle, informative
-        self.lbl_sub = None
+        self.lbl_sub: Label | None = None
         if subtitle:
             self.lbl_sub = Label(
                 subtitle,
@@ -78,83 +69,19 @@ class StatCard(QFrame):
                 tone=TextTone.SECONDARY,
                 wrap=True,
             )
-            layout.addWidget(self.lbl_sub)
+            self.body_layout.addWidget(self.lbl_sub)
 
-        ThemeManager.apply_elevation(self, elevation=1)
-
-    def refresh_styles(self):
-        """Card chrome is global; repolish keeps the widget coherent."""
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def _add_icon(self, layout, icon):
-        """Add icon to the header layout."""
-        # Try to find icon file
+    def _add_icon(self, layout: QHBoxLayout, icon: str) -> None:
+        """Append an SVG/PNG asset icon (or fallback text) to the header strip."""
         if not icon.endswith((".png", ".svg")):
-            icon_path = resolve_asset(f"{icon}.svg")
-            if not icon_path:
-                icon_path = resolve_asset(f"{icon}.png")
+            icon_path = resolve_asset(f"{icon}.svg") or resolve_asset(f"{icon}.png")
         else:
             icon_path = resolve_asset(icon)
 
         layout.addStretch()
-
-        if icon_path and os.path.exists(icon_path):
+        if icon_path and Path(icon_path).exists():
             pixmap = QPixmap(icon_path)
             if not pixmap.isNull():
                 layout.addWidget(IconLabel(pixmap, size=48))
                 return
-
-        # Fallback: show icon name as text
-        layout.addWidget(
-            IconLabel(None, size=48, fallback=icon, tone=TextTone.ACCENT)
-        )
-
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
-
-
-class SimpleStatCard(QFrame):
-    """
-    A simpler stat card variant for compact displays (e.g., analysis report).
-
-    Args:
-        title: Header text
-        value: Display value
-        color: Optional value color
-    """
-
-    def __init__(self, title, value, color=None):
-        super().__init__()
-
-        self.setObjectName("SimpleStatCard")
-        self.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Raised)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(5, 5, 5, 5)
-
-        self.lbl_title = Label(title, role=TextRole.CAPTION, tone=TextTone.SECONDARY)
-        self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        value_tone = Styles.get_tone_for_color(color)
-
-        self.lbl_value = Label(
-            str(value),
-            role=TextRole.BODY,
-            size=18,
-            weight=700,
-            tone=value_tone,
-        )
-        self.lbl_value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        layout.addWidget(self.lbl_title)
-        layout.addWidget(self.lbl_value)
-
-        ThemeManager.apply_elevation(self, elevation=1)
-
-    def refresh_styles(self):
-        """Card chrome is global; repolish keeps the widget coherent."""
-        self.style().unpolish(self)
-        self.style().polish(self)
+        layout.addWidget(IconLabel(None, size=48, fallback=icon, tone=TextTone.ACCENT))

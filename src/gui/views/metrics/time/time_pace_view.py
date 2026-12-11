@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
-from src.gui.components import Label, TextRole, TextTone
-from src.gui.styles import Styles
+from src.gui.components import Card, CardSize, CardVariant, Label, TextRole, TextTone
 from src.gui.utils.layout import clear_layout
 from src.gui.views.metrics.lazy_view import LazyRenderView
 from src.gui.views.metrics.time.panels import NoClockBanner, StatPanel
@@ -53,20 +52,18 @@ class PaceView(LazyRenderView):
                     value=f"{avg_t:.1f}s",
                     description=f"{moves} moves • {move_range}",
                     icon_name=icon_name,
-                    background=Styles.COLOR_SURFACE_LIGHT,
-                    border_color=Styles.COLOR_BORDER,
+                    variant=CardVariant.SUBTLE,
                     radius=8,
-                    padding="8px 10px",
                     title_size=13,
                     value_size=24,
-                    content_margins=(6, 4, 6, 4),
+                    padding=(14, 10),
                     spacing=3,
                 )
             )
         self._layout.addLayout(pillars_row)
         self._layout.addWidget(self._build_decision_quality())
 
-    def _build_decision_quality(self) -> QFrame:
+    def _build_decision_quality(self) -> Card:
         quality_pace = self._time_data.get("quality_pace", {})
         best_info = quality_pace.get("best", {})
         blunder_info = quality_pace.get("blunder", {})
@@ -76,10 +73,15 @@ class PaceView(LazyRenderView):
         blund_t = blunder_info.get("avg_time", 0.0)
         blund_m = blunder_info.get("moves_count", 0)
 
-        card = QFrame()
-        card.setObjectName("dq_card")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(10, 8, 10, 8)
+        card = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.SM,
+            padding=(12, 10),
+            spacing=8,
+            radius=8,
+            object_name="dq_card",
+        )
+        layout = card.body_layout
         layout.setSpacing(8)
 
         title = Label(
@@ -102,11 +104,9 @@ class PaceView(LazyRenderView):
                 title_weight=600,
                 value_size=20,
                 description_tone=TextTone.MUTED,
-                background=Styles.COLOR_SURFACE,
-                border_color=Styles.COLOR_BORDER,
+                variant=CardVariant.DEFAULT,
                 radius=6,
-                padding="0px",
-                content_margins=(12, 8, 12, 8),
+                padding=(12, 8),
                 spacing=3,
             )
         )
@@ -121,11 +121,9 @@ class PaceView(LazyRenderView):
                 title_weight=600,
                 value_size=20,
                 description_tone=TextTone.MUTED,
-                background=Styles.COLOR_SURFACE,
-                border_color=Styles.COLOR_BORDER,
+                variant=CardVariant.DEFAULT,
                 radius=6,
-                padding="0px",
-                content_margins=(12, 8, 12, 8),
+                padding=(12, 8),
                 spacing=3,
             )
         )

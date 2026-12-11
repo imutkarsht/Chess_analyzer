@@ -104,6 +104,7 @@ def test_card_slots_header_actions_content_empty_and_footer(qtbot) -> None:
 
     body_lbl = Label("Engine depth 22")
     card.set_content(body_lbl)
+    card.set_content(body_lbl)  # idempotent re-set must keep container alive
     footer_lbl = Label("Stored locally")
     footer_btn = Button("Export")
     card.set_footer(footer_lbl)
@@ -141,6 +142,10 @@ def test_card_hover_animation_property_and_disabled_suppression(qtbot) -> None:
     card.setEnabled(False)
     card.enterEvent(enter)
     assert card.hoverProgress == pytest.approx(0.0)
+
+    static_card = _make_card(qtbot)
+    static_card.enterEvent(enter)
+    assert static_card.hoverProgress == pytest.approx(0.0)
 
 
 def test_card_click_double_click_context_menu_and_keyboard(qtbot) -> None:

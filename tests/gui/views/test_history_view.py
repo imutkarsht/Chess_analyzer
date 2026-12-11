@@ -807,3 +807,85 @@ def test_history_view_refresh_if_needed_skips_when_clean(tmp_path, qtbot, monkey
     assert view.needs_refresh
     view.refresh_if_needed()
     assert reloads == [True]
+
+
+def test_batch_selection_bar_stays_compact_and_lazy_rows_materialize_on_scroll(
+    qtbot,
+):
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1000, 700)
+    view.show()
+
+    games_45 = [
+        GameAnalysis(
+            game_id=f"lazy-{i}",
+            metadata=GameMetadata(white="Alice", black="Bob", result="1-0"),
+        )
+        for i in range(45)
+    ]
+    view.game_list.set_games(games_45)
+
+    # Entering bulk selection keeps BatchSelectionBar compact instead of stealing list height.
+    view.batch_selection_bar.setVisible(True)
+    view.game_list.set_selection_mode(True)
+    view.content_widget.layout().activate()
+    assert view.batch_selection_bar.height() <= 70
+    assert view.game_list.height() > view.batch_selection_bar.height() * 4
+
+    # Large lists materialize visible rows eagerly and create offscreen widgets when scrolled.
+    lw = view.game_list.list_widget
+    last_idx = lw.count() - 1
+    assert last_idx == 44
+    assert lw.itemWidget(lw.item(0)) is not None
+    assert lw.itemWidget(lw.item(last_idx)) is None
+    view.game_list.set_view_mode("detailed")
+    assert lw.itemWidget(lw.item(0)) is not None
+    view.game_list.scroll_to_game(view.game_list.games[last_idx].game_id)
+    assert lw.itemWidget(lw.item(last_idx)) is not None
+
+
+def test_inline_filter_and_batch_progress_do_not_resize_layout_per_move(qtbot):
+    from src.backend.models.analysis_batch import (
+        BATCH_RUNNING,
+        AnalysisBatch,
+        AnalysisBatchItem,
+    )
+
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1100, 900)
+    view.show()
+
+    games = [
+        GameAnalysis(
+            game_id=f"batch-{i}",
+            metadata=GameMetadata(white="Alice", black=f"Bob{i}", result="1-0"),
+        )
+        for i in range(12)
+    ]
+    view.game_list.set_games(games)
+    items = [AnalysisBatchItem(f"batch-{i}", i + 1) for i in range(3)]
+    batch = AnalysisBatch(state=BATCH_RUNNING, items=items)
+    view.on_batch_started(batch)
+    view.set_batch_active(
+        "batch-0", "Alice vs Bob0", 1, 3, {"batch-1", "batch-2"}, batch=batch
+    )
+    view.filter_bar.set_panel_open(True)
+    view.content_widget.layout().activate()
+
+    assert view.filter_bar.panel.isVisible()
+    assert view.filter_bar.panel.parentWidget() is view.filter_bar
+    assert view.batch_queue_card.maximumWidth() == 760
+    assert view.minimumSizeHint().height() < 900
+    assert view.game_list.height() >= 340
+
+    initial_batch_h = view.batch_queue_card.height()
+    initial_list_h = view.game_list.height()
+    for move in range(1, 15):
+        view.update_batch_move_progress(move, 60, 12.0, float(move))
+        view.set_batch_timing(float(move), 30.0)
+    view.content_widget.layout().activate()
+
+    assert view.batch_queue_card.height() == initial_batch_h
+    assert view.game_list.height() == initial_list_h

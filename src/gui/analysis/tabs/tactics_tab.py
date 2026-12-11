@@ -12,7 +12,6 @@ Presentation only: the data comes from ``tactics.report`` and all colours from
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QKeyEvent, QMouseEvent
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -24,6 +23,9 @@ from PyQt6.QtWidgets import (
 
 from src.backend.analysis.tactics.report import GameTacticEntry, GameTacticsReport
 from src.gui.components import (
+    Card,
+    CardSize,
+    CardVariant,
     ElidedLabel,
     EmptyState,
     IconLabel,
@@ -46,26 +48,32 @@ _PIECE_ICONS: dict[str, str] = {
 }
 
 
-class TacticRow(QFrame):
+class TacticRow(Card):
     """One clickable tactical event."""
 
     move_requested = pyqtSignal(int)
 
     def __init__(self, entry: GameTacticEntry, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
         self.entry = entry
-        self.setObjectName("TacticRow")
-        self.setProperty("active", False)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName(self._accessible_name())
-        self.setToolTip(self._tooltip())
+        super().__init__(
+            variant=CardVariant.GHOST,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(8, 6),
+            spacing=10,
+            radius=6,
+            clickable=True,
+            tooltip=self._tooltip(),
+            accessible_name=self._accessible_name(),
+            object_name="TacticRow",
+            on_click=lambda: self.move_requested.emit(self.entry.move_index),
+            parent=parent,
+        )
         self._build()
         self.refresh_styles()
 
     def _build(self) -> None:
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
+        layout = self.body_layout
         layout.setSpacing(10)
 
         icon_frame = QFrame()
@@ -119,32 +127,16 @@ class TacticRow(QFrame):
     def set_active(self, active: bool) -> None:
         if bool(self.property("active")) == active:
             return
-        self.setProperty("active", active)
-        self.style().unpolish(self)
-        self.style().polish(self)
+        super().set_active(active)
+        self.set_accent_stripe(active)
 
     def refresh_styles(self) -> None:
         """Row states are global; only the motif tint is instance data."""
+        super().refresh_styles()
         color = _row_color(self.entry)
         self.setStyleSheet(
             f"QFrame#TacticIcon {{ background-color: {color}15; border-radius: 6px; }}"
         )
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.move_requested.emit(self.entry.move_index)
-        super().mousePressEvent(event)
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() in (
-            Qt.Key.Key_Return,
-            Qt.Key.Key_Enter,
-            Qt.Key.Key_Space,
-        ):
-            self.move_requested.emit(self.entry.move_index)
-            event.accept()
-            return
-        super().keyPressEvent(event)
 
     def _accessible_name(self) -> str:
         parts = [self.entry.move_label, motif_meta(self.entry.motif).label]

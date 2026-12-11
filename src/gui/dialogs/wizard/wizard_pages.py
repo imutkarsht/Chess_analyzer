@@ -3,7 +3,6 @@ import os
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
@@ -14,6 +13,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     IconLabel,
     Input,
     InputSize,
@@ -27,6 +29,25 @@ from src.gui.components import (
 from src.gui.icons import HAS_QTAWESOME
 from src.gui.styles import Styles
 from src.gui.utils.assets import app_logo_path
+
+
+def _wizard_card(
+    object_name: str,
+    *,
+    padding: int | tuple[int, int] = 16,
+    spacing: int = 10,
+) -> Card:
+    """Create one uniform setup-wizard surface card."""
+    card = Card(
+        variant=CardVariant.DEFAULT,
+        size=CardSize.MD,
+        padding=padding,
+        spacing=spacing,
+        radius=10,
+        object_name=object_name,
+    )
+    card.body_layout.setSpacing(spacing)
+    return card
 
 
 def build_gatekeeper_page(wizard) -> QWidget:
@@ -118,11 +139,8 @@ def build_profile_page(wizard) -> QWidget:
     layout.addWidget(helper)
 
     # Card container
-    card = QFrame()
-    card.setObjectName("profileCard")
-    card_layout = QVBoxLayout(card)
-    card_layout.setContentsMargins(16, 16, 16, 16)
-    card_layout.setSpacing(10)
+    card = _wizard_card("profileCard", padding=16, spacing=10)
+    card_layout = card.body_layout
 
     # Chess.com
     lbl = Label("Chess.com Username", role=TextRole.BODY, weight=600)
@@ -192,11 +210,8 @@ def build_appearance_page(wizard) -> QWidget:
     )
     layout.addWidget(helper)
 
-    card = QFrame()
-    card.setObjectName("appearanceCard")
-    card_layout = QVBoxLayout(card)
-    card_layout.setContentsMargins(16, 16, 16, 16)
-    card_layout.setSpacing(12)
+    card = _wizard_card("appearanceCard", padding=16, spacing=12)
+    card_layout = card.body_layout
 
     # App theme mode (Dark / Light / System)
     mode_lbl = Label("App Theme", role=TextRole.BODY, weight=600)
@@ -320,11 +335,8 @@ def build_stockfish_page(wizard) -> QWidget:
     )
     layout.addWidget(helper)
 
-    card = QFrame()
-    card.setObjectName("stockfishCard")
-    card_layout = QVBoxLayout(card)
-    card_layout.setContentsMargins(18, 18, 18, 18)
-    card_layout.setSpacing(12)
+    card = _wizard_card("stockfishCard", padding=18, spacing=12)
+    card_layout = card.body_layout
 
     status_row = QHBoxLayout()
     status_row.setSpacing(10)
@@ -425,11 +437,8 @@ def build_llm_page(wizard) -> QWidget:
     )
     layout.addWidget(helper)
 
-    card = QFrame()
-    card.setObjectName("llmCard")
-    card_layout = QVBoxLayout(card)
-    card_layout.setContentsMargins(16, 14, 16, 14)
-    card_layout.setSpacing(8)
+    card = _wizard_card("llmCard", padding=(16, 14), spacing=8)
+    card_layout = card.body_layout
 
     # Provider dropdown row
     prov_row = QHBoxLayout()
@@ -582,11 +591,8 @@ def build_done_page(wizard) -> QWidget:
     layout.addSpacing(16)
 
     # Summary card container
-    summary_card = QFrame()
-    summary_card.setObjectName("summaryCard")
-    card_layout = QVBoxLayout(summary_card)
-    card_layout.setContentsMargins(18, 12, 18, 12)
-    card_layout.setSpacing(0)
+    summary_card = _wizard_card("summaryCard", padding=(18, 12), spacing=0)
+    card_layout = summary_card.body_layout
     layout.addWidget(summary_card)
 
     wizard._done_card_layout = card_layout

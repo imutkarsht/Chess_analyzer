@@ -16,6 +16,9 @@ from PyQt6.QtWidgets import (
 from src.gui.components import (
     Button,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     IconLabel,
     Label,
     OverlayManager,
@@ -130,13 +133,20 @@ class ShortcutHelpPanel(QWidget):
         )
         return grouped
 
-    def _create_shortcut_row(self, key: str, description: str) -> QFrame:
+    def _create_shortcut_row(self, key: str, description: str) -> Card:
         """Create a compact row with key badge and description."""
-        row = QFrame(self)
-        row.setObjectName("ShortcutRow")
-
-        row_layout = QHBoxLayout(row)
-        row_layout.setContentsMargins(10, 6, 10, 6)
+        row = Card(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(10, 6),
+            spacing=10,
+            radius=6,
+            hoverable=True,
+            object_name="ShortcutRow",
+            parent=self,
+        )
+        row_layout = row.body_layout
         row_layout.setSpacing(10)
 
         key_label = StatusBadge(

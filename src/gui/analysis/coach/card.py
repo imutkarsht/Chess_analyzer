@@ -15,7 +15,6 @@ from enum import StrEnum
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QFontMetrics
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QPushButton,
     QSizePolicy,
@@ -34,6 +33,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     Label,
     StatusBadge,
     TextArea,
@@ -76,14 +78,21 @@ def is_llm_worthy(classification: str, allow_trivial: bool = False) -> bool:
     return classification in LLM_WORTHY_CLASSIFICATIONS
 
 
-class CoachCardWidget(QFrame):
+class CoachCardWidget(Card):
     ask_requested = pyqtSignal()
     best_move_requested = pyqtSignal()
     line_requested = pyqtSignal(str, list)  # FEN before the move, UCI line
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("CoachCard")
+        super().__init__(
+            variant=CardVariant.DEFAULT,
+            size=CardSize.MD,
+            padding=12,
+            spacing=10,
+            radius=12,
+            object_name="CoachCard",
+            parent=parent,
+        )
         # Horizontal ``Ignored``: the card always takes exactly the panel width
         # and never asks for more, so a long explanation can only ever wrap
         # (growing downwards), never widen the card or the panel.
@@ -95,8 +104,7 @@ class CoachCardWidget(QFrame):
         # instead of from widget visibility (see ``_offered_actions``).
         self.allow_trivial = False
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
+        layout = self.body_layout
         layout.setSpacing(10)
 
         # --- header: classification pill, move badge, eval swing, phase chip ---

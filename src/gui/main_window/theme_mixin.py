@@ -357,16 +357,10 @@ class ThemeMixin:
             self.settings_view.refresh_styles()
 
     def _apply_cta_drop_highlight(self, active: bool) -> None:
-        """Toggle the hero CTA drop-target outline via a QSS property.
-
-        The global template owns the actual colours, so this only flips the
-        property and forces this one widget to re-evaluate its style.
-        """
+        """Toggle the hero CTA drop-target highlight via Card active state."""
         cta = getattr(self, "empty_state_cta", None)
         if cta is None:
             return
         cta.setProperty("dropHighlight", bool(active))
-        style = cta.style()
-        style.unpolish(cta)
-        style.polish(cta)
-        cta.update()
+        if hasattr(cta, "set_active"):
+            cta.set_active(bool(active))

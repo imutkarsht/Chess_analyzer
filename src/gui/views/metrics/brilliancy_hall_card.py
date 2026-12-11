@@ -6,11 +6,9 @@ Strictly displays moves classified as 'Brilliant' with pagination and interactiv
 
 import os
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -20,6 +18,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     IconLabel,
     Label,
     PaginationBar,
@@ -32,17 +33,6 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.utils.assets import resolve_asset
 from src.gui.views.metrics.base_card import MetricCard
-
-
-class ClickableFrame(QFrame):
-    """QFrame subclass emitting a signal on left click."""
-
-    clicked = pyqtSignal()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
 
 
 class BrilliancyHallCard(MetricCard):
@@ -137,7 +127,7 @@ class BrilliancyHallCard(MetricCard):
 
         self.set_content(self.content_widget)
 
-    def _create_brilliancy_row(self, b: dict) -> QFrame:
+    def _create_brilliancy_row(self, b: dict) -> Card:
         san = b.get("san", "")
         move_num = b.get("move_number", "")
         move_str = f"{move_num}. {san}" if move_num and not san.startswith(str(move_num)) else san
@@ -165,13 +155,23 @@ class BrilliancyHallCard(MetricCard):
             user_color = str(b.get("user_color", "white")).lower()
             move_index = (m_num - 1) * 2 if user_color == "white" else (m_num - 1) * 2 + 1
 
-        row = ClickableFrame()
-        row.setObjectName("brilliancy_row")
-        row.setCursor(Qt.CursorShape.PointingHandCursor)
-        row.setToolTip(f"{move_str} in {meta_str}\nOpen move on the Analysis Board")
+        def on_click():
+            if game_id:
+                self.move_selected.emit(game_id, move_index)
 
-        r_layout = QHBoxLayout(row)
-        r_layout.setContentsMargins(12, 8, 12, 8)
+        row = Card(
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            orientation="horizontal",
+            padding=(12, 8),
+            spacing=12,
+            radius=8,
+            clickable=True,
+            object_name="brilliancy_row",
+            tooltip=f"{move_str} in {meta_str}\nOpen move on the Analysis Board",
+            on_click=on_click,
+        )
+        r_layout = row.body_layout
         r_layout.setSpacing(12)
 
         # 1. Authentic Brilliant SVG Icon
@@ -215,13 +215,6 @@ class BrilliancyHallCard(MetricCard):
         )
         btn_analyze.setFixedHeight(24)
         r_layout.addWidget(btn_analyze)
-
-        # Wire click handler on both the row and the analyze button
-        def on_click():
-            if game_id:
-                self.move_selected.emit(game_id, move_index)
-
-        row.clicked.connect(on_click)
         btn_analyze.clicked.connect(on_click)
 
         return row

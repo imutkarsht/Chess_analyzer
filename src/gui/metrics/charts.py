@@ -3,6 +3,8 @@ Chart creation functions for metrics dashboard.
 Uses matplotlib to create chart figures.
 """
 
+from collections.abc import Callable
+
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import QRect, QSize, Qt
@@ -99,7 +101,7 @@ def create_accuracy_trend_figure(
     rolling moving average trend, and baseline accuracy level.
     """
     fig = Figure(figsize=figsize, dpi=dpi, facecolor="none")
-    fig.subplots_adjust(left=0.10, right=0.96, top=0.92, bottom=0.20)
+    fig.subplots_adjust(left=0.07, right=0.985, top=0.92, bottom=0.19)
     ax = fig.add_subplot(111)
     ax.set_facecolor("none")
 
@@ -281,11 +283,18 @@ def fig_to_pixmap(fig: Figure) -> QPixmap:
 
 
 class _ChartPixmapWidget(QWidget):
-    """Static HiDPI chart surface that scales cheaply during window resizes."""
+    """Static or resize-adaptive HiDPI chart surface."""
 
-    def __init__(self, pixmap: QPixmap, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        pixmap: QPixmap,
+        *,
+        figure_factory: Callable[[tuple[float, float]], Figure] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._pixmap = pixmap
+        self._figure_factory = figure_factory
         Styles.apply_transparent(self, borderless=False)
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
@@ -298,6 +307,20 @@ class _ChartPixmapWidget(QWidget):
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(120, 90)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if self._figure_factory is None:
+            return
+        w, h = self.width(), self.height()
+        if w < 120 or h < 80:
+            return
+        logical = self._pixmap.deviceIndependentSize()
+        if abs(w - logical.width()) < 24 and abs(h - logical.height()) < 16:
+            return
+        dpi = 100.0
+        fig = self._figure_factory((w / dpi, h / dpi))
+        self._pixmap = fig_to_pixmap(fig)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         del event
@@ -323,6 +346,15 @@ class _ChartPixmapWidget(QWidget):
         painter.end()
 
 
-def fig_to_widget(fig: Figure) -> QWidget:
-    """Wrap a static matplotlib chart in a lightweight pixmap widget."""
-    return _ChartPixmapWidget(fig_to_pixmap(fig))
+def fig_to_widget(
+    fig_or_factory: Figure | Callable[[tuple[float, float]], Figure],
+    *,
+    initial_figsize: tuple[float, float] = (6.4, 1.85),
+) -> QWidget:
+    """Wrap a static or resize-adaptive matplotlib figure in a HiDPI widget."""
+    if callable(fig_or_factory):
+        return _ChartPixmapWidget(
+            fig_to_pixmap(fig_or_factory(initial_figsize)),
+            figure_factory=fig_or_factory,
+        )
+    return _ChartPixmapWidget(fig_to_pixmap(fig_or_factory))

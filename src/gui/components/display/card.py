@@ -139,6 +139,7 @@ class Card(QFrame):
         badge: QWidget | str | None = None,
         clickable: bool = False,
         selectable: bool = False,
+        hoverable: bool | None = None,
         selected: bool = False,
         selection_indicator: CardSelectionIndicator | str = CardSelectionIndicator.RING,
         draggable: bool = False,
@@ -157,9 +158,11 @@ class Card(QFrame):
         padding: int | tuple[int, int] | tuple[int, int, int, int] | None = None,
         spacing: int | None = None,
         radius: int | None = None,
+        border_color: str | None = None,
         tooltip: str | None = None,
         accessible_name: str | None = None,
         object_name: str | None = None,
+        subscribe_theme: bool = True,
         on_click: Callable[[], None] | None = None,
         on_select: Callable[[bool], None] | None = None,
         parent: QWidget | None = None,
@@ -170,6 +173,7 @@ class Card(QFrame):
         self._size = CardSize(size)
         self._clickable = bool(clickable or on_click is not None)
         self._selectable = bool(selectable)
+        self._hoverable_override = None if hoverable is None else bool(hoverable)
         self._selected = bool(selected)
         self._selection_indicator = CardSelectionIndicator(selection_indicator)
         self._draggable = bool(draggable)
@@ -179,9 +183,11 @@ class Card(QFrame):
         self._active = bool(active)
         self._accent_stripe = bool(accent_stripe)
         self._elevation = max(0, int(elevation))
+        self._owns_elevation = False
         self._padding_override = padding
         self._spacing_override = spacing
         self._radius_override = radius
+        self._border_color = border_color
         self._hovered = False
         self._pressed = False
         self._hover_progress = 0.0
@@ -226,7 +232,10 @@ class Card(QFrame):
             max_height=max_height,
         )
         self._apply_density()
-        self._sync_properties()
+        self.setProperty("cardVariant", self._variant.value)
+        self.setProperty("cardSize", self._size.value)
+        if self._selected or self._active or self._accent_stripe:
+            self._sync_properties()
         self._apply_interaction_chrome()
         self._apply_elevation()
 
@@ -240,9 +249,10 @@ class Card(QFrame):
         if on_select is not None:
             self.toggled.connect(on_select)
 
-        tm = ThemeManager.instance()
-        tm.theme_changed.connect(self._on_theme_changed)
-        tm.accent_changed.connect(self._on_theme_changed)
+        if subscribe_theme:
+            tm = ThemeManager.instance()
+            tm.theme_changed.connect(self._on_theme_changed)
+            tm.accent_changed.connect(self._on_theme_changed)
 
     # ------------------------------------------------------------------
     # Properties & Configuration Setters
@@ -424,6 +434,18 @@ class Card(QFrame):
         self._elevation = max(0, int(elevation))
         self._apply_elevation()
 
+    def set_hoverable(self, hoverable: bool | None) -> None:
+        self._hoverable_override = None if hoverable is None else bool(hoverable)
+        if not self._is_hoverable() and self._hover_progress > 0.0:
+            self._hovered = False
+            Motion.animate(self, b"hoverProgress", 0.0, preset=MotionPresets.STATE)
+        self.update()
+
+    def _is_hoverable(self) -> bool:
+        if self._hoverable_override is not None:
+            return self._hoverable_override
+        return self._clickable or self._selectable
+
     # ------------------------------------------------------------------
     # Composable Header / Body / Footer Slots
     # ------------------------------------------------------------------
@@ -511,6 +533,8 @@ class Card(QFrame):
 
     def set_content(self, widget: QWidget, *, stretch: int = 1) -> None:
         """Replace the content area with a caller-owned widget."""
+        if widget is self._content_widget:
+            return
         self.clear_content()
         Styles.apply_transparent(widget, borderless=False)
         self._body_layout.addWidget(widget, stretch=stretch)
@@ -643,9 +667,12 @@ class Card(QFrame):
 
     def _apply_elevation(self) -> None:
         if self._elevation > 0:
+            self._owns_elevation = True
             ThemeManager.apply_elevation(self, elevation=self._elevation)
-        elif self.graphicsEffect() is not None:
-            self.setGraphicsEffect(None)
+        elif self._owns_elevation:
+            self._owns_elevation = False
+            if self.graphicsEffect() is not None:
+                self.setGraphicsEffect(None)
 
     def _ensure_header_strip(self) -> QHBoxLayout:
         if self._header_widget is not None and isinstance(self._header_widget.layout(), QHBoxLayout):
@@ -704,7 +731,9 @@ class Card(QFrame):
         if hovered == self._hovered:
             return
         self._hovered = hovered
-        target = 1.0 if hovered and self.isEnabled() else 0.0
+        target = 1.0 if hovered and self.isEnabled() and self._is_hoverable() else 0.0
+        if target == 0.0 and self._hover_progress <= 0.0:
+            return
         Motion.animate(
             self, b"hoverProgress", target, start=self._hover_progress, preset=MotionPresets.STATE
         )
@@ -764,8 +793,11 @@ class Card(QFrame):
             if self._clickable or self._selectable:
                 self._pressed = True
                 self.update()
-            event.accept()
-            return
+                event.accept()
+                return
+            if self._drag_start_pos is not None:
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
@@ -874,10 +906,10 @@ class Card(QFrame):
         return surface, _mix_colors(surface, surface_light, 0.65)
 
     def _border_style(self, accent: QColor) -> tuple[QColor, float]:
-        base = QColor(Styles.COLOR_BORDER)
-        hover = QColor(Styles.COLOR_BORDER_LIGHT)
+        base = QColor(self._border_color or Styles.COLOR_BORDER)
+        hover = QColor(self._border_color or Styles.COLOR_BORDER_LIGHT)
         if not self.isEnabled():
-            return _alpha_color(Styles.COLOR_BORDER, 0.5), 1.0
+            return _alpha_color(self._border_color or Styles.COLOR_BORDER, 0.5), 1.0
         if self._selected:
             if self._selection_indicator == CardSelectionIndicator.RING:
                 return accent, 1.75

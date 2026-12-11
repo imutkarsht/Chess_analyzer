@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QMenu,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -33,6 +34,7 @@ from src.gui.icons import IconStyleManager, icon_qicon
 from src.gui.import_workspace import GameBatch, GameImportView
 from src.gui.styles import Styles
 from src.gui.utils.debounce import Debouncer
+from src.gui.utils.smooth_scroll import SmoothScroll
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.history_batch import (
     BatchQueueCard,
@@ -267,10 +269,23 @@ class HistoryView(QWidget):
         self.game_list.game_delete_requested.connect(self._on_game_delete_requested)
         self.game_list.batch_selection_toggled.connect(self._on_batch_selection_toggled)
         self.game_list.load_more_requested.connect(self._load_more)
-        content_layout.addWidget(self.game_list)
+        # Keep the list usable when both Filter games and BatchQueueCard are open;
+        # the outer scroll area absorbs vertical overflow without shrinking rows
+        # or forcing MainWindow taller than the display.
+        self.game_list.setMinimumHeight(340)
+        content_layout.addWidget(self.game_list, stretch=1)
         self.apply_default_view_mode()
 
-        history_page_layout.addWidget(self.content_widget)
+        self.content_scroll = QScrollArea()
+        self.content_scroll.setWidgetResizable(True)
+        self.content_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.content_scroll.setProperty("transparentScroll", True)
+        self.content_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        SmoothScroll(self.content_scroll)
+        self.content_scroll.setWidget(self.content_widget)
+        history_page_layout.addWidget(self.content_scroll)
 
         self.import_view = GameImportView()
         self.import_view.back_requested.connect(self.close_import_workspace)

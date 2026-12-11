@@ -14,7 +14,6 @@ from urllib.parse import quote
 from PyQt6.QtCore import QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
@@ -30,6 +29,9 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
+    Card,
+    CardSize,
+    CardVariant,
     Label,
     LinkLabel,
     StatusBadge,
@@ -203,11 +205,20 @@ def _circular_avatar(data: bytes) -> QPixmap | None:
     return target
 
 
-class ProfilePreview(QFrame):
+class ProfilePreview(Card):
     """Compact, self-refreshing preview of a public chess profile."""
 
     def __init__(self, platform: str, parent=None):
-        super().__init__(parent)
+        super().__init__(
+            variant=CardVariant.ELEVATED,
+            size=CardSize.SM,
+            orientation="horizontal",
+            padding=(14, 12),
+            spacing=12,
+            radius=10,
+            object_name="ProfilePreview",
+            parent=parent,
+        )
         self.platform = platform
         self._username = ""
         self._worker: BackgroundTaskWorker | None = None
@@ -216,15 +227,12 @@ class ProfilePreview(QFrame):
         self._last_load: ProfileLoad | None = None
         self._chips: list[StatusBadge] = []
 
-        self.setObjectName("ProfilePreview")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._build_ui()
         self.show_idle()
 
     # -- construction -----------------------------------------------------
     def _build_ui(self) -> None:
-        root = QHBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
+        root = self.body_layout
         root.setSpacing(12)
 
         self.avatar = Avatar(AVATAR_SIZE)
@@ -545,6 +553,7 @@ class ProfilePreview(QFrame):
         self.refresh_btn.refresh_styles()
 
     def refresh_styles(self) -> None:
+        super().refresh_styles()
         self.retry_btn.refresh_styles()
         self._refresh_button_style()
         if self._last_load and self._data_widget.isVisible():
