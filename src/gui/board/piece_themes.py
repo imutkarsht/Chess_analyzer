@@ -24,6 +24,7 @@ from its original SVG file directly into a square pixmap, so the root
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import xml.etree.ElementTree as ET
 from functools import lru_cache
@@ -134,6 +135,46 @@ def _resolve_theme_files(folder: Path) -> tuple[dict[str, str], list[str]]:
     return resolved, errors
 
 
+def _fingerprint_files(files: dict[str, str]) -> str | None:
+    """Return a stable SHA-256 fingerprint for one resolved piece set."""
+    hasher = hashlib.sha256(b"piece-theme-v1\0")
+    try:
+        for symbol in sorted(files):
+            path = Path(files[symbol])
+            size = path.stat().st_size
+            hasher.update(symbol.encode("utf-8"))
+            hasher.update(b"\0")
+            hasher.update(size.to_bytes(8, "big"))
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(65536), b""):
+                    hasher.update(chunk)
+    except OSError as exc:
+        logger.debug(f"Cannot fingerprint piece files: {exc}")
+        return None
+    return hasher.hexdigest()
+
+
+def find_duplicate_theme(folder_path: str) -> str | None:
+    """Return the registered theme with identical piece files, if any.
+
+    Only the 12 resolved piece SVGs participate. Folder names, extra files,
+    and file timestamps are deliberately ignored.
+    """
+    source_files, errors = _resolve_theme_files(Path(folder_path))
+    if errors:
+        return None
+
+    source_fingerprint = _fingerprint_files(source_files)
+    if source_fingerprint is None:
+        return None
+
+    for theme_name in PIECE_THEMES:
+        theme_files = _load_theme(theme_name)
+        if _fingerprint_files(theme_files) == source_fingerprint:
+            return theme_name
+    return None
+
+
 def validate_theme_folder(folder_path: str) -> tuple[bool, list[str]]:
     """Check *folder_path* contains 12 valid, renderable SVG files."""
     folder = Path(folder_path)
@@ -204,6 +245,11 @@ def import_theme_from_folder(folder_path: str) -> str | None:
     is_valid, validation_errors = validate_theme_folder(folder_path)
     if not is_valid:
         logger.error(f"Cannot import theme: {validation_errors}")
+        return None
+
+    duplicate = find_duplicate_theme(folder_path)
+    if duplicate is not None:
+        logger.info(f"Theme {folder_path!r} is already imported as {duplicate!r}")
         return None
 
     source = Path(folder_path)

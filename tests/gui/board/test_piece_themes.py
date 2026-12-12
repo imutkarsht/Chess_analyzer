@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests for the source-SVG piece theme loader and bounded renderer."""
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from src.gui.board.piece_themes import (
     _resolve_theme_files,
     clear_theme_cache,
     delete_theme,
+    find_duplicate_theme,
     get_piece_theme_names,
     get_user_themes_dir,
     import_theme_from_folder,
@@ -58,11 +60,19 @@ _GRADIENT_SVG = (
 
 @pytest.fixture
 def restore_piece_themes():
-    """Restore the module theme registry after a test mutates it."""
+    """Restore the registry and remove theme folders created by the test."""
     from src.gui.board import piece_themes
 
+    themes_dir = Path(get_user_themes_dir())
+    existing = {
+        entry.name for entry in themes_dir.iterdir() if entry.is_dir()
+    }
     original = dict(piece_themes.PIECE_THEMES)
     yield piece_themes
+
+    for entry in themes_dir.iterdir():
+        if entry.is_dir() and entry.name not in existing:
+            shutil.rmtree(entry, ignore_errors=True)
     piece_themes.PIECE_THEMES.clear()
     piece_themes.PIECE_THEMES.update(original)
     piece_themes.clear_theme_cache()
@@ -178,6 +188,64 @@ def test_import_theme_from_folder_copies_and_registers(
     assert theme_name is not None
     assert theme_name in get_piece_theme_names()
     assert (Path(get_user_themes_dir()) / theme_name).is_dir()
+
+
+def test_duplicate_import_is_rejected(qapp, tmp_path, restore_piece_themes):
+    """The same 12 files cannot be imported again under another folder name."""
+    first = tmp_path / "Original"
+    _write_theme(first)
+    first_name = import_theme_from_folder(str(first))
+    assert first_name is not None
+
+    duplicate = tmp_path / "RenamedCopy"
+    shutil.copytree(first, duplicate)
+    (duplicate / "README.txt").write_text("ignored", encoding="utf-8")
+
+    assert find_duplicate_theme(str(duplicate)) == first_name
+    assert import_theme_from_folder(str(duplicate)) is None
+    assert "RenamedCopy" not in get_piece_theme_names()
+
+
+def test_duplicate_import_ignores_filename_case(
+    qapp, tmp_path, restore_piece_themes
+):
+    """Short and mixed-case filenames with the same contents are duplicates."""
+    first = tmp_path / "Lowercase"
+    second = tmp_path / "MixedCase"
+    _write_theme(first)
+    _write_theme(second, names=_MIXED_CASE_FILES)
+    first_name = import_theme_from_folder(str(first))
+    assert first_name is not None
+
+    assert find_duplicate_theme(str(second)) == first_name
+
+
+def test_same_name_with_different_content_is_allowed(
+    qapp, tmp_path, restore_piece_themes
+):
+    """A name collision alone is not a duplicate; contents decide."""
+    first = tmp_path / "one" / "Alpha"
+    second = tmp_path / "two" / "Alpha"
+    _write_theme(first)
+    _write_theme(second, svg=_GRADIENT_SVG)
+
+    first_name = import_theme_from_folder(str(first))
+    assert find_duplicate_theme(str(second)) is None
+    second_name = import_theme_from_folder(str(second))
+
+    assert first_name == "Alpha"
+    assert second_name == "Alpha (2)"
+
+
+def test_duplicate_detection_identifies_standard(qapp, tmp_path):
+    """Importing a copy of the built-in artwork matches Standard."""
+    folder = tmp_path / "StandardCopy"
+    folder.mkdir()
+    assets = Path(get_resource_path(str(Path("assets/pieces"))))
+    for filename in STANDARD_THEME_FILES.values():
+        shutil.copy2(assets / filename, folder / filename)
+
+    assert find_duplicate_theme(str(folder)) == "Standard"
 
 
 def test_delete_theme_removes_user_theme(qapp, tmp_path, restore_piece_themes):

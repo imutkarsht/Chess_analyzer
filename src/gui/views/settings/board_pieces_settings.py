@@ -476,7 +476,11 @@ class BoardPiecesSettings(QGroupBox):
         )
 
     def import_theme(self):
-        from src.gui.board.piece_themes import import_theme_from_folder, validate_theme_folder
+        from src.gui.board.piece_themes import (
+            find_duplicate_theme,
+            import_theme_from_folder,
+            validate_theme_folder,
+        )
 
         folder = QFileDialog.getExistingDirectory(
             self, "Select Piece Theme Folder", "", QFileDialog.Option.ShowDirsOnly
@@ -487,6 +491,23 @@ class BoardPiecesSettings(QGroupBox):
         if not is_valid:
             ToastManager.error(self, "Invalid theme: " + "; ".join(errors))
             return
+
+        duplicate = find_duplicate_theme(folder)
+        if duplicate is not None:
+            if duplicate in self.piece_buttons:
+                self._select_piece(duplicate)
+            if duplicate == "Standard":
+                ToastManager.info(
+                    self,
+                    "This piece theme matches the built-in Standard theme.",
+                )
+            else:
+                ToastManager.info(
+                    self,
+                    f'This piece theme is already imported as "{duplicate}".',
+                )
+            return
+
         theme_name = import_theme_from_folder(folder)
         if theme_name is None:
             ToastManager.error(self, "Theme import failed. Check the logs.")
