@@ -180,6 +180,11 @@ Light or Dark palette from the live accent in `bundles/tinted.py`.
   shared previews. Wheel navigation is opt-in through `BoardConfig`.
 - `MiniBoardWidget` and `render_mini_board_pixmap()` share one cached renderer
   for import tables, history cards, and drill-down rows.
+- Board surface textures (`Plain`, `Wood`, `Rock`, `Steel`, `Marble`) live in a
+  single registry in `src/gui/board/textures.py` (`BoardTextureSpec` +
+  `register_board_texture()`). Procedural monochrome tiles compose over any
+  `BOARD_THEMES` palette at configurable opacity (`board_texture_strength`), and
+  cached square slices keep piece-slide transition masks textured.
 - `LiveEngineSession` owns one Stockfish process per surface. `EngineLinesWidget`
   renders its output, and `MainWindow.closeEvent()` shuts every session down.
 
@@ -187,5 +192,6 @@ Light or Dark palette from the live accent in `bundles/tinted.py`.
 
 - The status bar shows only the engine-ready pill when idle. The separator and
   status label appear for real progress, warning, or error messages.
-- New installs use `DEFAULT_BOARD_THEME` from `src/constants.py`. Keep fallbacks
+- New installs use `DEFAULT_BOARD_THEME`, `DEFAULT_BOARD_TEXTURE`, and
+  `DEFAULT_BOARD_TEXTURE_STRENGTH` from `src/constants.py`. Keep fallbacks
   wired to that constant, never a literal theme name.

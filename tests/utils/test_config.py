@@ -46,6 +46,8 @@ class TestConfigManager:
             assert manager.get("history_view_mode") == "compact"
             assert manager.get("metrics_card_order") == []
             assert manager.board_theme == "Brown"
+            assert manager.board_texture == "Plain"
+            assert manager.board_texture_strength == 35
             assert manager.piece_theme == "Standard"
             assert manager.theme_mode == "system"
             assert manager.toast_position == "top_right"

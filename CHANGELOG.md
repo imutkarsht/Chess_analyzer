@@ -4,6 +4,7 @@
 
 ### Features
 
+- **Board surface textures**: choose between `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` textures over any board color theme with a live **Texture strength** (`0–100%`) slider under Settings → Appearance → Board & Pieces; applies live across analysis/explorer boards, mini boards, previews, and share reports.
 - **Polyglot book library**: manage multiple `.bin` books with enable/disable toggles, priority ordering, active-book selection, and First-match or Merge lookup. Existing single-path configs migrate automatically.
 - **Polyglot book inspector**: inspect file metadata, starting/current-position moves, normalized weight shares, and optionally scan for unique positions, move codes, branching, zero-weight entries, and learn data.
 - **Polyglot book builder**: build standard `.bin` books from PGNs with background progress, cancellation, side/depth/minimum-game/weighting controls, atomic validation, and one-click Add to Library.

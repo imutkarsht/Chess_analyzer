@@ -50,6 +50,8 @@ class BoardConfig:
     show_last_move: bool | None = None
     show_eval_bar: bool | None = None
     board_theme: str | None = None
+    board_texture: str | None = None
+    board_texture_strength: int | None = None
     piece_theme: str | None = None
 
     # Analysis annotations
@@ -89,6 +91,12 @@ class Board(
         self._drag_hidden_sq: int | None = None
         self._render_board_colors: dict[str, str] = Styles.get_board_colors(
             self.config.board_theme
+        )
+        self._render_board_texture: str = self.config.board_texture or "Plain"
+        self._render_board_texture_strength: int = (
+            self.config.board_texture_strength
+            if self.config.board_texture_strength is not None
+            else 35
         )
         self._render_piece_theme: str = "Standard"
         self.svg_widget = BoardCanvasWidget(self)
@@ -436,6 +444,12 @@ class Board(
         self._apply_eval_bar_visibility()
         config = ConfigManager()
         board_theme_name = self.config.board_theme or config.board_theme
+        self._render_board_texture = self.config.board_texture or config.board_texture
+        self._render_board_texture_strength = (
+            self.config.board_texture_strength
+            if self.config.board_texture_strength is not None
+            else config.board_texture_strength
+        )
         self._render_piece_theme = self.config.piece_theme or config.piece_theme
         self._render_board_colors = Styles.get_board_colors(board_theme_name)
         try:

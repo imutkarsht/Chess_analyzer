@@ -304,6 +304,19 @@ class ConfigManager:
         return self.get_choice("board_theme", str(self._setting_default("board_theme")))
 
     @property
+    def board_texture(self) -> str:
+        return self.get_choice(
+            "board_texture", str(self._setting_default("board_texture"))
+        )
+
+    @property
+    def board_texture_strength(self) -> int:
+        return self.get_int(
+            "board_texture_strength",
+            int(self._setting_default("board_texture_strength")),
+        )
+
+    @property
     def piece_theme(self) -> str:
         return self.get_choice("piece_theme", str(self._setting_default("piece_theme")))
 

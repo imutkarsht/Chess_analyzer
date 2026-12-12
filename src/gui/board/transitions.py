@@ -75,15 +75,25 @@ class BoardTransitionsMixin:
             if source.isEmpty() or destination.isEmpty():
                 continue
 
-            mask = QWidget(self.board_container)
+            mask_pixmap = self.svg_widget.square_background_pixmap(to_sq)
+            if not mask_pixmap.isNull():
+                mask = IconLabel(
+                    mask_pixmap,
+                    size=1,
+                    fixed_size=False,
+                    scaled=True,
+                    parent=self.board_container,
+                )
+            else:
+                mask = QWidget(self.board_container)
+                mask.setAutoFillBackground(True)
+                palette = mask.palette()
+                palette.setColor(
+                    QPalette.ColorRole.Window,
+                    QColor(self._square_color(to_sq)),
+                )
+                mask.setPalette(palette)
             mask.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            mask.setAutoFillBackground(True)
-            palette = mask.palette()
-            palette.setColor(
-                QPalette.ColorRole.Window,
-                QColor(self._square_color(to_sq)),
-            )
-            mask.setPalette(palette)
             mask.setGeometry(destination)
             mask.show()
             mask.raise_()
