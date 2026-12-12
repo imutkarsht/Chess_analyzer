@@ -120,6 +120,29 @@ class TestConfigManager:
             assert manager.get("engine_path") == "/custom/path"
             assert manager.get("theme") == "light"
 
+    def test_polyglot_book_path_migrates_into_library(self, tmp_path):
+        """The old single book path becomes the first library entry once."""
+        legacy = tmp_path / "legacy.bin"
+        legacy.write_bytes(b"")
+        (tmp_path / "config.json").write_text(
+            json.dumps({"polyglot_book_path": str(legacy)})
+        )
+
+        with patch("src.utils.config.get_user_data_dir", return_value=str(tmp_path)):
+            from src.utils.config import ConfigManager
+
+            manager = ConfigManager()
+
+            books = manager.polyglot_books
+            assert len(books) == 1
+            assert books[0]["id"].startswith("book-")
+            assert books[0]["name"] == "legacy"
+            assert books[0]["path"] == str(legacy)
+            assert books[0]["enabled"] is True
+            assert manager.polyglot_book_path == str(legacy)
+            assert manager.get("polyglot_books_migrated") is True
+            assert manager.polyglot_lookup_mode == "first"
+
     def test_corrupted_config_uses_defaults(self, tmp_path):
         """Test corrupted config file falls back to defaults."""
         config_file = tmp_path / "config.json"
