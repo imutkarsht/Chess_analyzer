@@ -20,6 +20,10 @@ from src.backend.analysis.math_utils import (
 from src.backend.analysis.move_classifier import classify_move
 from src.backend.analysis.opening_db import OpeningDB
 from src.backend.analysis.polyglot_book import PolyglotBookManager
+from src.backend.analysis.polyglot_library import (
+    PolyglotBookService,
+    descriptors_from_config,
+)
 from src.backend.storage.cache import AnalysisCache
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.models import GameAnalysis, MoveAnalysis
@@ -46,8 +50,12 @@ class Analyzer:
         except FileNotFoundError:
             logger.warning(f"Opening TSV files not found in {tsv_dir}; book detection disabled")
         self.local_book = LocalBookManager(self._opening_db)
-        polyglot_path = self.config_manager.polyglot_book_path
-        self.polyglot_book = PolyglotBookManager(polyglot_path)
+        self.polyglot_book = PolyglotBookManager(
+            service=PolyglotBookService(
+                descriptors_from_config(self.config_manager),
+                lookup_mode=self.config_manager.polyglot_lookup_mode,
+            )
+        )
         if just_populated:
             logger.info(f"Opening book populated: {db_path}")
         self.config = {
@@ -193,9 +201,11 @@ class Analyzer:
         self.config["multi_pv"] = self.config_manager.multi_pv
         self.config["use_cache"] = self.config_manager.use_cache
 
-        # Update Polyglot book path from settings if changed
-        new_polyglot_path = self.config_manager.polyglot_book_path
-        self.polyglot_book.set_book_path(new_polyglot_path)
+        # Refresh the multi-book library from settings before each game.
+        self.polyglot_book.set_books(
+            descriptors_from_config(self.config_manager),
+            getattr(self.config_manager, "polyglot_lookup_mode", "first"),
+        )
 
         # Reset local and polyglot books for sequential matching
         self.local_book.reset()
@@ -903,7 +913,10 @@ class Analyzer:
         # Check polyglot book if available
         if self.polyglot_book.is_available():
             polyglot_result = self.polyglot_book.process_move(
-                move.fen_before, move.uci, move_number
+                move.fen_before,
+                move.uci,
+                move_number,
+                chess960=game_analysis.metadata.chess960,
             )
             if polyglot_result.is_book:
                 logger.info(

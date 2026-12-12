@@ -43,6 +43,20 @@ class BookProbe:
     source_ids: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class BookScanStats:
+    """Whole-file statistics produced by the background scanner."""
+
+    records: int
+    unique_positions: int
+    unique_moves: int
+    zero_weight_entries: int
+    learn_entries: int
+    max_branching: int
+    file_size: int
+    duration: float
+
+
 def make_book_descriptor(
     name: str, path: str, *, enabled: bool = True
 ) -> BookDescriptor:
