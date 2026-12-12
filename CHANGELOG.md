@@ -2,13 +2,20 @@
 
 ## v2.8.0 - Unreleased
 
+### Features
+
+- **Piece theme management**: imported themes can be deleted from the gallery with confirmation; the built-in Standard theme is protected. Re-importing the same 12 piece files is blocked by a content fingerprint, while same-name themes with different artwork remain allowed.
+
 ### Improvements
 
+- **Source-faithful piece rendering**: pieces render directly from their original SVGs into bounded square pixmaps, preserving viewBox scaling, gradients, relative sizes, and high-DPI sharpness. Mini boards now use the selected piece theme and render at the device pixel ratio.
+- **Responsive theme gallery**: board and piece galleries now use a responsive four-column grid with bounded height, internal scrolling, a pinned Import button, and the live preview beside the gallery.
 - **Centralized card system (`Card`, `CardGroup`, `CardList`)**: unified dashboard metric cards, history/drill-down rows, batch cards, engine lines, coach cards, tactic rows, tour bubbles, theme gallery cards, analysis presets, and piece-theme cards onto one central `Card` primitive and `CardGroup` selection coordinator with consistent animated hover and selection styling.
 - **Unified import table selection**: clicking anywhere on a selectable import row or pressing `Space` toggles its selection, and every checked row highlights across all columns to match History's bulk-selection experience while keeping `QTableView` delegates virtualized.
 
 ### Bug Fixes
 
+- **Explorer polish**: Black/White player rows now align with the board, Book/Best classification badges are restored when navigating classified moves, and stale classification callbacks can no longer push an already-played move and crash the app.
 - **Annotated PGN export no longer freezes the UI**: rendering runs in a separate process, so the window stays responsive with visible progress and working cancellation. Export now scales linearly with move count instead of replaying the game for every ply.
 - **Fixed a scroll-time crash**: removed a Python callback that ran while Qt animations were being destroyed.
 - **Faster PGN parsing and import**: SAN is generated from the live board, termination reuses the final position, and stored games are no longer re-serialized. Parsing is roughly 5× faster and imports about 2× faster on the 1,000-game benchmark.
