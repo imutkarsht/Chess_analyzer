@@ -90,12 +90,13 @@ def _display_position(
     return board, last_move
 
 
-def _cache_key(fen: str, config: MiniBoardConfig) -> str:
+def _cache_key(fen: str, config: MiniBoardConfig, dpr: float) -> str:
     light, dark = _resolved_colors(config)
     return "|".join(
         (
-            "mini-board-v2",
+            "mini-board-v3",
             fen,
+            f"{dpr:.2f}",
             str(int(config.orientation)),
             str(config.size),
             str(int(config.coordinates)),
@@ -170,12 +171,16 @@ def _draw_coordinates(
 
 
 def render_mini_board_pixmap(
-    fen: str, config: MiniBoardConfig | None = None
+    fen: str,
+    config: MiniBoardConfig | None = None,
+    *,
+    dpr: float = 1.0,
 ) -> QPixmap:
     """Render (or reuse) one mini board pixmap; safe for table delegates."""
     config = config or MiniBoardConfig()
     fen = fen or chess.STARTING_FEN
-    key = _cache_key(fen, config)
+    dpr = max(1.0, float(dpr))
+    key = _cache_key(fen, config, dpr)
     cached = QPixmapCache.find(key)
     if cached is not None and not cached.isNull():
         return cached
@@ -199,8 +204,10 @@ def render_mini_board_pixmap(
         else set()
     )
 
-    pixmap = QPixmap(config.size, config.size)
+    physical_size = max(1, round(config.size * dpr))
+    pixmap = QPixmap(physical_size, physical_size)
     pixmap.fill(Qt.GlobalColor.transparent)
+    pixmap.setDevicePixelRatio(dpr)
     painter = QPainter(pixmap)
     try:
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -234,10 +241,10 @@ def render_mini_board_pixmap(
         from src.gui.board.canvas import cached_piece_pixmap
 
         piece_theme = _piece_theme_name(config)
-        piece_size = max(1, round(cell))
+        piece_size = max(1, round(cell * dpr))
         for square, piece in board.piece_map().items():
             piece_pixmap = cached_piece_pixmap(
-                piece_theme, piece.symbol(), piece_size, dpr=1.0
+                piece_theme, piece.symbol(), piece_size, dpr=dpr
             )
             if piece_pixmap.isNull():
                 continue
@@ -273,6 +280,7 @@ class MiniBoardWidget(QFrame):
         self.setObjectName("MiniBoardWidget")
         self._fen = fen or chess.STARTING_FEN
         self._config = config or MiniBoardConfig()
+        self._last_render_dpr: float | None = None
         self._label = QLabel()
         self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         Styles.apply_transparent(self._label)
@@ -328,9 +336,17 @@ class MiniBoardWidget(QFrame):
     def _on_theme_changed(self, *_args) -> None:
         self.refresh_styles()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        if self._last_render_dpr != dpr:
+            self.refresh_styles()
+
     def refresh_styles(self, *_args) -> None:
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        self._last_render_dpr = dpr
         self._label.setPixmap(
-            render_mini_board_pixmap(self._fen, self._config)
+            render_mini_board_pixmap(self._fen, self._config, dpr=dpr)
         )
         background = self._config.background or Styles.COLOR_SURFACE
         border_color = self._config.border_color or Styles.COLOR_BORDER

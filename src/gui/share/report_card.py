@@ -530,9 +530,12 @@ class ShareReportRenderer:
             board_theme=board_theme,
             last_move_uci=last_move,
         )
-        pixmap = render_mini_board_pixmap(fen, config)
+        dpr = max(1.0, float(painter.device().devicePixelRatioF()))
+        pixmap = render_mini_board_pixmap(fen, config, dpr=dpr)
         if pixmap.isNull():
-            pixmap = render_mini_board_pixmap(chess.STARTING_FEN, config)
+            pixmap = render_mini_board_pixmap(
+                chess.STARTING_FEN, config, dpr=dpr
+            )
         if not pixmap.isNull():
             painter.drawPixmap(QRectF(885, 407, 210, 210), pixmap, QRectF(pixmap.rect()))
 

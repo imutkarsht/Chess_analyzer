@@ -49,6 +49,26 @@ def test_pre_move_fen_advances_to_the_same_position(qapp):
     assert advanced == final
 
 
+def test_mini_board_renders_at_the_requested_device_pixel_ratio(qapp):
+    pixmap = render_mini_board_pixmap(
+        chess.STARTING_FEN,
+        MiniBoardConfig(size=72),
+        dpr=2.0,
+    )
+
+    assert pixmap.devicePixelRatio() == 2.0
+    assert pixmap.width() == 144
+    assert pixmap.height() == 144
+    assert pixmap.width() / pixmap.devicePixelRatio() == 72
+
+    image = pixmap.toImage()
+    assert any(
+        image.pixelColor(x, y).alpha() > 0
+        for y in range(130, 144)
+        for x in range(130, 144)
+    ), "the doubled-DPR render only covered the top-left quadrant"
+
+
 def test_invalid_fen_returns_a_null_pixmap(qapp):
     pixmap = render_mini_board_pixmap("not a fen")
 
