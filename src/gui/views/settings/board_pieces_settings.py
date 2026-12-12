@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -41,6 +42,14 @@ from src.gui.views.settings.board_preview import (
     piece_theme_preview,
 )
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
+
+_GALLERY_SPACING = 8
+_GALLERY_MAX_VISIBLE_ROWS = 3
+_GALLERY_PIECE_WIDTH = 150
+_GALLERY_PIECE_HEIGHT = 126
+_GALLERY_PIECE_MAX_COLUMNS = 4
+_GALLERY_BOARD_SIZE = 64
+_GALLERY_BOARD_MAX_COLUMNS = 4
 
 
 class PieceThemeCard(Card):
@@ -117,6 +126,7 @@ class BoardPiecesSettings(QGroupBox):
         self.board_group.setExclusive(True)
         self.piece_group = CardGroup(mode="single", parent=self)
         self.piece_group.card_clicked.connect(self._select_piece)
+        self._gallery_signature: tuple | None = None
         self.setup_ui()
 
     def setup_ui(self):
@@ -141,15 +151,53 @@ class BoardPiecesSettings(QGroupBox):
         gallery_row = QHBoxLayout()
         gallery_row.setSpacing(20)
 
+        self.gallery_panel = QWidget()
+        Styles.apply_transparent(self.gallery_panel)
+        gallery_panel_layout = QVBoxLayout(self.gallery_panel)
+        gallery_panel_layout.setContentsMargins(0, 0, 0, 0)
+        gallery_panel_layout.setSpacing(10)
+
         self.gallery_container = QWidget()
         Styles.apply_transparent(self.gallery_container)
         self.gallery_layout = QGridLayout(self.gallery_container)
         self.gallery_layout.setContentsMargins(0, 0, 0, 0)
-        self.gallery_layout.setSpacing(8)
-        gallery_row.addWidget(
-            self.gallery_container, 0, Qt.AlignmentFlag.AlignTop
+        self.gallery_layout.setSpacing(_GALLERY_SPACING)
+        self.gallery_layout.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
         )
 
+        self.gallery_scroll = QScrollArea()
+        self.gallery_scroll.setObjectName("ThemeGalleryScroll")
+        self.gallery_scroll.setWidgetResizable(False)
+        self.gallery_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.gallery_scroll.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+        )
+        self.gallery_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.gallery_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        Styles.apply_transparent(self.gallery_scroll)
+        Styles.apply_transparent(self.gallery_scroll.viewport())
+        self.gallery_scroll.setWidget(self.gallery_container)
+        gallery_panel_layout.addWidget(self.gallery_scroll, 1)
+
+        self.import_theme_btn = Button(
+            "Import Theme...",
+            ButtonVariant.FILLED,
+            icon="folder-open",
+            tooltip="Import a custom piece theme folder",
+            on_click=self.import_theme,
+            parent=self,
+        )
+        self.import_theme_btn.setMaximumWidth(170)
+        gallery_panel_layout.addWidget(
+            self.import_theme_btn, 0, Qt.AlignmentFlag.AlignLeft
+        )
+
+        gallery_row.addWidget(self.gallery_panel, 0, Qt.AlignmentFlag.AlignTop)
         self.preview = BoardThemePreview(self)
         gallery_row.addWidget(self.preview, 0, Qt.AlignmentFlag.AlignTop)
         gallery_row.addStretch(1)
@@ -164,16 +212,6 @@ class BoardPiecesSettings(QGroupBox):
         self.binder = SettingsBinder(self.config_manager, self.form, self)
         outer.addWidget(self.form)
         self._add_board_display_rows()
-
-        self.import_theme_btn = Button(
-            "Import Theme...",
-            ButtonVariant.FILLED,
-            icon="folder-open",
-            tooltip="Import a custom piece theme folder",
-            on_click=self.import_theme,
-            parent=self,
-        )
-        self.import_theme_btn.setMaximumWidth(170)
 
         self._build_board_buttons()
         self._build_piece_buttons()
@@ -219,35 +257,120 @@ class BoardPiecesSettings(QGroupBox):
             self.piece_group.add_card(card, name)
             self.piece_buttons[name] = card
 
-    def _render_gallery(self) -> None:
+    def _gallery_items(self) -> list[QWidget]:
+        if self.tabs.current_index() == 0:
+            return list(self.board_buttons.values())
+        return list(self.piece_buttons.values())
+
+    def _gallery_metrics(self) -> tuple[int, int, int]:
+        if self.tabs.current_index() == 0:
+            return (
+                _GALLERY_BOARD_SIZE,
+                _GALLERY_BOARD_SIZE,
+                _GALLERY_BOARD_MAX_COLUMNS,
+            )
+        return (
+            _GALLERY_PIECE_WIDTH,
+            _GALLERY_PIECE_HEIGHT,
+            _GALLERY_PIECE_MAX_COLUMNS,
+        )
+
+    @staticmethod
+    def _gallery_column_count(
+        available_width: int, item_width: int, max_columns: int
+    ) -> int:
+        columns = (available_width + _GALLERY_SPACING) // (
+            item_width + _GALLERY_SPACING
+        )
+        return max(1, min(max_columns, columns))
+
+    def _relayout_gallery(self, *, force: bool = False) -> None:
+        if not hasattr(self, "gallery_scroll"):
+            return
+
+        items = self._gallery_items()
+        item_width, item_height, max_columns = self._gallery_metrics()
+        if not items:
+            self.gallery_container.setFixedSize(1, 1)
+            self.gallery_scroll.setFixedHeight(0)
+            self._gallery_signature = None
+            return
+
+        available_width = self.width() - self.preview.width() - 24
+        if available_width <= 0:
+            available_width = max(item_width, 600)
+        columns = min(
+            len(items),
+            self._gallery_column_count(
+                available_width, item_width, max_columns
+            ),
+        )
+        rows = (len(items) + columns - 1) // columns
+
+        if rows > _GALLERY_MAX_VISIBLE_ROWS:
+            available_width -= (
+                self.gallery_scroll.verticalScrollBar().sizeHint().width() + 2
+            )
+            columns = min(
+                len(items),
+                self._gallery_column_count(
+                    available_width, item_width, max_columns
+                ),
+            )
+            rows = (len(items) + columns - 1) // columns
+
+        signature = (
+            self.tabs.current_index(),
+            len(items),
+            columns,
+            item_width,
+            item_height,
+        )
+        if not force and signature == self._gallery_signature:
+            return
+        self._gallery_signature = signature
+
+        container_width = (
+            columns * item_width + max(0, columns - 1) * _GALLERY_SPACING
+        )
+        container_height = (
+            rows * item_height + max(0, rows - 1) * _GALLERY_SPACING
+        )
+        self.gallery_container.setFixedSize(
+            max(1, container_width), max(1, container_height)
+        )
+        self.gallery_panel.setFixedWidth(max(180, container_width))
+
+        visible_rows = min(rows, _GALLERY_MAX_VISIBLE_ROWS)
+        self.gallery_scroll.setFixedHeight(
+            visible_rows * item_height
+            + max(0, visible_rows - 1) * _GALLERY_SPACING
+        )
+
         while self.gallery_layout.count():
             self.gallery_layout.takeAt(0)
+        for index, item in enumerate(items):
+            item.show()
+            self.gallery_layout.addWidget(
+                item,
+                index // columns,
+                index % columns,
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            )
 
+    def _render_gallery(self) -> None:
         for button in self.board_buttons.values():
             button.hide()
         for button in self.piece_buttons.values():
             button.hide()
-        self.import_theme_btn.hide()
 
-        if self.tabs.current_index() == 0:
-            for index, button in enumerate(self.board_buttons.values()):
-                self.gallery_layout.addWidget(button, index // 4, index % 4)
-                button.show()
-        else:
-            for index, button in enumerate(self.piece_buttons.values()):
-                self.gallery_layout.addWidget(button, index // 2, index % 2)
-                button.show()
-            row = (len(self.piece_buttons) + 1) // 2
-            self.gallery_layout.addWidget(
-                self.import_theme_btn,
-                row,
-                0,
-                1,
-                2,
-                Qt.AlignmentFlag.AlignLeft,
-            )
-            self.import_theme_btn.show()
+        self.import_theme_btn.setVisible(self.tabs.current_index() == 1)
+        self._relayout_gallery(force=True)
         self._apply_button_styles()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._relayout_gallery()
 
     def _apply_button_styles(self) -> None:
         """Board swatches use QSS chrome; PieceThemeCard owns Card rendering."""
