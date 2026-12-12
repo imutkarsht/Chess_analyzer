@@ -456,7 +456,8 @@ class SettingsView(QWidget):
         page_extras = {
             "Analysis": "engine stockfish depth multipv opening book polyglot",
             "Appearance": (
-                "theme accent colour color board pieces sidebar sound layout "
+                "theme accent colour color board texture wood rock steel marble "
+                "pieces sidebar sound layout "
                 "dashboard cards order metrics tooltip tooltips hints"
             ),
             "AI Coach": (

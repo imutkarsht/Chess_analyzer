@@ -15,7 +15,17 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from src.constants import DEFAULT_BOARD_THEME
+from src.constants import (
+    DEFAULT_BOARD_TEXTURE,
+    DEFAULT_BOARD_TEXTURE_STRENGTH,
+    DEFAULT_BOARD_THEME,
+)
+from src.gui.board.textures import (
+    get_board_texture_spec,
+    get_board_textures,
+    normalize_board_texture,
+    normalize_board_texture_strength,
+)
 from src.gui.components import (
     Button,
     ButtonSize,
@@ -27,6 +37,7 @@ from src.gui.components import (
     CardVariant,
     IconLabel,
     Label,
+    SliderCounter,
     Tabs,
     TabVariant,
     TextRole,
@@ -39,6 +50,7 @@ from src.gui.theme.palette import BOARD_THEMES
 from src.gui.views.settings.board_preview import (
     BoardThemePreview,
     board_swatch,
+    board_texture_preview,
     piece_theme_preview,
 )
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
@@ -111,8 +123,52 @@ class PieceThemeCard(Card):
         self._position_delete_button()
 
 
+class TextureCard(Card):
+    """Selectable card previewing one surface texture over the active board theme."""
+
+    def __init__(self, name: str, preview, parent=None) -> None:
+        description = get_board_texture_spec(name).description
+        tooltip = (
+            f"Use {name} board texture ({description.lower()})"
+            if description
+            else f"Use {name} board texture"
+        )
+        super().__init__(
+            card_id=name,
+            variant=CardVariant.SUBTLE,
+            size=CardSize.COMPACT,
+            padding=(8, 8),
+            spacing=4,
+            radius=10,
+            width=_GALLERY_PIECE_WIDTH,
+            height=_GALLERY_PIECE_HEIGHT,
+            clickable=True,
+            selectable=True,
+            selection_indicator=CardSelectionIndicator.RING,
+            tooltip=tooltip,
+            accessible_name=f"{name} board texture",
+            parent=parent,
+        )
+        self._preview = IconLabel(preview, size=84, parent=self)
+        self._preview.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
+        )
+        self._preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        label = Label(name, role=TextRole.MICRO, weight=600, parent=self)
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.body_layout.addWidget(
+            self._preview, 0, Qt.AlignmentFlag.AlignHCenter
+        )
+        self.body_layout.addWidget(label, 0, Qt.AlignmentFlag.AlignHCenter)
+
+    def set_preview(self, preview) -> None:
+        self._preview.set_icon(preview)
+
+
 class BoardPiecesSettings(QGroupBox):
-    """Board colours, pieces, and annotation overlays."""
+    """Board colours, pieces, textures, and annotation overlays."""
 
     theme_refreshed = pyqtSignal()
 
@@ -122,10 +178,13 @@ class BoardPiecesSettings(QGroupBox):
         self.setProperty("settingsCard", True)
         self.board_buttons: dict[str, QPushButton] = {}
         self.piece_buttons: dict[str, PieceThemeCard] = {}
+        self.texture_cards: dict[str, TextureCard] = {}
         self.board_group = QButtonGroup(self)
         self.board_group.setExclusive(True)
         self.piece_group = CardGroup(mode="single", parent=self)
         self.piece_group.card_clicked.connect(self._select_piece)
+        self.texture_group = CardGroup(mode="single", parent=self)
+        self.texture_group.card_clicked.connect(self._select_texture)
         self._gallery_signature: tuple | None = None
         self.setup_ui()
 
@@ -145,6 +204,7 @@ class BoardPiecesSettings(QGroupBox):
         self.tabs = Tabs(TabVariant.UNDERLINE)
         self.tabs.add_tab("Boards")
         self.tabs.add_tab("Pieces")
+        self.tabs.add_tab("Textures")
         self.tabs.current_changed.connect(self._on_tab_changed)
         outer.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignLeft)
 
@@ -215,6 +275,7 @@ class BoardPiecesSettings(QGroupBox):
 
         self._build_board_buttons()
         self._build_piece_buttons()
+        self._build_texture_cards()
         self._render_gallery()
         self._sync_theme_selection()
         self._apply_styles()
@@ -227,13 +288,24 @@ class BoardPiecesSettings(QGroupBox):
         self.board_group = QButtonGroup(self)
         self.board_group.setExclusive(True)
         self.board_buttons = {}
+        board_texture = normalize_board_texture(self.config_manager.board_texture)
+        strength = self._texture_strength()
         for name in BOARD_THEMES:
             button = QPushButton()
             button.setObjectName("BoardSwatch")
             button.setCheckable(True)
             button.setFixedSize(64, 64)
             button.setIconSize(QSize(56, 56))
-            button.setIcon(QIcon(board_swatch(name, 56)))
+            button.setIcon(
+                QIcon(
+                    board_swatch(
+                        name,
+                        56,
+                        texture=board_texture,
+                        texture_strength=strength,
+                    )
+                )
+            )
             button.setToolTip(f"Switch to the {name} board")
             button.setAccessibleName(f"{name} board theme")
             button.clicked.connect(lambda _checked=False, n=name: self._select_board(n))
@@ -249,18 +321,58 @@ class BoardPiecesSettings(QGroupBox):
             button.deleteLater()
         self.piece_buttons = {}
         board_theme = self.config_manager.board_theme
+        board_texture = normalize_board_texture(self.config_manager.board_texture)
+        strength = self._texture_strength()
         for name in get_piece_theme_names():
             card = PieceThemeCard(
-                name, piece_theme_preview(name, board_theme), self
+                name,
+                piece_theme_preview(
+                    name,
+                    board_theme,
+                    texture=board_texture,
+                    texture_strength=strength,
+                ),
+                self,
             )
             card.delete_requested.connect(self._delete_theme)
             self.piece_group.add_card(card, name)
             self.piece_buttons[name] = card
 
+    def _build_texture_cards(self) -> None:
+        board_theme = self.config_manager.board_theme
+        strength = self._texture_strength()
+        registered = get_board_textures()
+        if tuple(self.texture_cards.keys()) == registered:
+            for name, card in self.texture_cards.items():
+                card.set_preview(
+                    board_texture_preview(
+                        name, board_theme, texture_strength=strength
+                    )
+                )
+            return
+        self.texture_group.clear()
+        for existing in self.texture_cards.values():
+            existing.setParent(None)
+            existing.deleteLater()
+        self.texture_cards = {}
+        for name in registered:
+            card = TextureCard(
+                name,
+                board_texture_preview(
+                    name, board_theme, texture_strength=strength
+                ),
+                self,
+            )
+            self.texture_group.add_card(card, name)
+            self.texture_cards[name] = card
+
     def _gallery_items(self) -> list[QWidget]:
-        if self.tabs.current_index() == 0:
+        index = self.tabs.current_index()
+        if index == 0:
             return list(self.board_buttons.values())
-        return list(self.piece_buttons.values())
+        if index == 1:
+            return list(self.piece_buttons.values())
+        return list(self.texture_cards.values())
 
     def _gallery_metrics(self) -> tuple[int, int, int]:
         if self.tabs.current_index() == 0:
@@ -363,6 +475,8 @@ class BoardPiecesSettings(QGroupBox):
             button.hide()
         for button in self.piece_buttons.values():
             button.hide()
+        for card in self.texture_cards.values():
+            card.hide()
 
         self.import_theme_btn.setVisible(self.tabs.current_index() == 1)
         self._relayout_gallery(force=True)
@@ -373,11 +487,13 @@ class BoardPiecesSettings(QGroupBox):
         self._relayout_gallery()
 
     def _apply_button_styles(self) -> None:
-        """Board swatches use QSS chrome; PieceThemeCard owns Card rendering."""
+        """Board swatches use QSS chrome; PieceThemeCard & TextureCard own Card rendering."""
         for button in self.board_buttons.values():
             button.style().unpolish(button)
             button.style().polish(button)
         for card in self.piece_buttons.values():
+            card.refresh_styles()
+        for card in self.texture_cards.values():
             card.refresh_styles()
 
     def _on_tab_changed(self, _index: int) -> None:
@@ -386,11 +502,35 @@ class BoardPiecesSettings(QGroupBox):
     # ------------------------------------------------------------------
     # Selection
     # ------------------------------------------------------------------
+    def _texture_strength(self) -> int:
+        raw = getattr(
+            self.config_manager,
+            "board_texture_strength",
+            DEFAULT_BOARD_TEXTURE_STRENGTH,
+        )
+        return normalize_board_texture_strength(raw)
+
+    def _refresh_swatch_icons(self) -> None:
+        board_texture = normalize_board_texture(self.config_manager.board_texture)
+        strength = self._texture_strength()
+        for name, button in self.board_buttons.items():
+            button.setIcon(
+                QIcon(
+                    board_swatch(
+                        name,
+                        56,
+                        texture=board_texture,
+                        texture_strength=strength,
+                    )
+                )
+            )
+
     def _select_board(self, name: str) -> None:
         if name not in self.board_buttons:
             return
         self.config_manager.set("board_theme", name)
         self._build_piece_buttons()
+        self._build_texture_cards()
         self._render_gallery()
         self._sync_theme_selection()
         self.theme_refreshed.emit()
@@ -399,6 +539,16 @@ class BoardPiecesSettings(QGroupBox):
         if name not in self.piece_buttons:
             return
         self.config_manager.set("piece_theme", name)
+        self._render_gallery()
+        self._sync_theme_selection()
+        self.theme_refreshed.emit()
+
+    def _select_texture(self, name: str) -> None:
+        if name not in self.texture_cards:
+            return
+        self.config_manager.set("board_texture", name)
+        self._refresh_swatch_icons()
+        self._build_piece_buttons()
         self._render_gallery()
         self._sync_theme_selection()
         self.theme_refreshed.emit()
@@ -444,12 +594,59 @@ class BoardPiecesSettings(QGroupBox):
             piece_theme = "Standard"
         self.piece_group.set_selected_ids([piece_theme], emit=False)
 
-        self.preview.set_themes(board_theme, piece_theme)
+        board_texture = normalize_board_texture(self.config_manager.board_texture)
+        if board_texture not in self.texture_cards:
+            board_texture = DEFAULT_BOARD_TEXTURE
+        self.texture_group.set_selected_ids([board_texture], emit=False)
+
+        self.preview.set_themes(
+            board_theme,
+            piece_theme,
+            board_texture,
+            self._texture_strength(),
+        )
+
+    def _on_texture_strength_dragged(self, value: int) -> None:
+        board_theme = self.config_manager.board_theme
+        piece_theme = self.config_manager.piece_theme
+        board_texture = normalize_board_texture(self.config_manager.board_texture)
+        self.preview.set_themes(
+            board_theme,
+            piece_theme,
+            board_texture,
+            int(value),
+        )
+
+    def _on_texture_strength_committed(self, _value) -> None:
+        self._refresh_swatch_icons()
+        self._build_texture_cards()
+        self._build_piece_buttons()
+        self._render_gallery()
+        self._sync_theme_selection()
+        self.theme_refreshed.emit()
 
     # ------------------------------------------------------------------
     # Display rows
     # ------------------------------------------------------------------
     def _add_board_display_rows(self):
+        self.texture_strength_input = SliderCounter(
+            0,
+            100,
+            step=5,
+            parent=self,
+            format_value=lambda val: f"{int(val)}%",
+        )
+        self.texture_strength_input.setMaximumWidth(240)
+        self.texture_strength_input.slider.valueChanged.connect(
+            self._on_texture_strength_dragged
+        )
+        self.binder.add(
+            "board_texture_strength",
+            self.texture_strength_input,
+            hint="Applies to Wood, Rock, Steel, and Marble textures (0–100%).",
+            width=None,
+            on_change=self._on_texture_strength_committed,
+        )
         self.coordinates_checkbox = self.binder.add(
             "board_show_coordinates",
             on_change=lambda _value: self.theme_refreshed.emit(),
@@ -524,6 +721,9 @@ class BoardPiecesSettings(QGroupBox):
     # ------------------------------------------------------------------
     def reload_from_config(self):
         self.binder.load()
+        self._refresh_swatch_icons()
+        self._build_texture_cards()
+        self._build_piece_buttons()
         self._sync_theme_selection()
 
     def set_advanced_visible(self, visible):
@@ -533,6 +733,7 @@ class BoardPiecesSettings(QGroupBox):
         self.setProperty("settingsCard", True)
         self.tabs.refresh_styles()
         self.form.refresh_styles()
+        self.texture_strength_input.refresh_styles()
         self._apply_button_styles()
         self._sync_theme_selection()
 

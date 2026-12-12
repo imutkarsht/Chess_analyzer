@@ -271,6 +271,27 @@ def test_piece_theme_change_persists_and_requests_repaint(qapp):
     widget.deleteLater()
 
 
+def test_board_texture_change_persists_and_requests_repaint(qapp):
+    config = make_config()
+    widget = BoardPiecesSettings(config)
+    repaints = []
+    widget.theme_refreshed.connect(lambda: repaints.append(True))
+
+    assert "Wood" in widget.texture_cards
+    widget.texture_cards["Wood"].click()
+
+    assert config.config["board_texture"] == "Wood"
+    assert widget.preview._board_texture == "Wood"
+    assert repaints == [True]
+
+    widget.texture_strength_input.setValue(80)
+    widget.texture_strength_input.editingFinished.emit()
+    assert config.config["board_texture_strength"] == 80
+    assert widget.preview._board_texture_strength == 80
+    assert len(repaints) == 2
+    widget.deleteLater()
+
+
 def test_theme_card_selection_persists_and_applies_theme(qapp, monkeypatch):
     from src.gui.theme import ThemeManager
 
