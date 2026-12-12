@@ -3,6 +3,7 @@
 from src.gui.views.explorer.book_mixin import ExplorerBookMixin
 from src.gui.views.explorer.book_row import BookRowWidget
 from src.gui.views.explorer.book_skeleton import ExplorerBookSkeleton
+from src.gui.views.explorer.classifier import ExplorerClassifier
 from src.gui.views.explorer.engine_mixin import ExplorerEngineMixin
 from src.gui.views.explorer.online_mixin import ExplorerOnlineMixin
 from src.gui.views.explorer.ratio_bar import RatioBar
@@ -16,6 +17,7 @@ __all__ = [
     "ClassificationContext",
     "ExplorerBookMixin",
     "ExplorerBookSkeleton",
+    "ExplorerClassifier",
     "ExplorerEngineMixin",
     "ExplorerOnlineMixin",
     "ExplorerUiMixin",

@@ -7,7 +7,6 @@ import chess
 
 from src.backend.storage.models import MoveAnalysis
 from src.gui.views.explorer import ExplorerView
-from src.gui.views.explorer.engine_mixin import ExplorerEngineMixin
 
 
 class _BoardWidget:
@@ -56,16 +55,15 @@ def _view(source_board):
         board_widget=_BoardWidget(source_board.copy()),
         move_history=[],
         move_list_view=MagicMock(),
-        pending_classification_index=-1,
-        last_eval=None,
         classify_enabled=False,
+        classifier=SimpleNamespace(reset=MagicMock()),
         chk_engine=MagicMock(isChecked=lambda: False),
         on_move_made=lambda _fen: None,
     )
     view.update_opening_db = lambda _fen: None
     view._update_material = lambda: None
     view._refresh_engine = lambda _fen: None
-    view._start_backlog_classification = lambda: None
+    view._enqueue_classifications = lambda: None
     return view
 
 
@@ -164,10 +162,7 @@ def test_move_navigation_restores_board_classification_badge():
         board_widget=_SyncBoardWidget(),
         move_history=history,
         move_list_view=move_list,
-        pending_classification_index=-1,
-        pending_before_eval=None,
-        last_eval=None,
-        _sync_board_before_move=lambda _index: True,
+        _ensure_board_before_move=lambda _index: True,
         _refresh_engine=lambda _fen: None,
         update_opening_db=lambda _fen: None,
     )
@@ -178,8 +173,8 @@ def test_move_navigation_restores_board_classification_badge():
     assert view.board_widget.classification == "Best"
 
 
-def test_engine_backlog_resyncs_stale_board_before_castling():
-    """A late engine callback must not push an already-played move."""
+def test_navigation_resyncs_stale_board_before_castling():
+    """Forward navigation must start from the authored position."""
     board = chess.Board()
     history = []
     for uci in ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "e1g1"):
@@ -198,6 +193,6 @@ def test_engine_backlog_resyncs_stale_board_before_castling():
         move_history=history,
     )
 
-    assert ExplorerEngineMixin._sync_board_before_move(view, castle_index)
+    assert ExplorerView._ensure_board_before_move(view, castle_index)
     assert view.board.fen() == history[castle_index][1]
     assert history[castle_index][0] in view.board.legal_moves

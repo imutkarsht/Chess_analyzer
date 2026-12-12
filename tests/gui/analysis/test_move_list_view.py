@@ -26,6 +26,13 @@ def test_explorer_variant_renders_plain_items_and_pending(qapp):
     assert view.table.item(0, 1).text() == "~ e4 ~"
     assert view.entries[0].classification == "Pending"
 
+    view.clear_pending(0)
+    assert view.entries[0].classification is None
+
+    view.set_classification(0, "Best")
+    view.clear_pending(0)
+    assert view.entries[0].classification == "Best"
+
 
 def test_explorer_variant_truncates_after_navigation_and_emits_state(qapp):
     view = MoveListView(variant="explorer")

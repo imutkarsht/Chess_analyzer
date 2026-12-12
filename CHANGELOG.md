@@ -19,6 +19,7 @@
 
 ### Bug Fixes
 
+- **Stable Explorer move classification**: classification now runs in a dedicated background worker with the same depth, time cap, and Multi-PV settings as full analysis. It never moves the board, continues across navigation and new moves, resumes after leaving the page, retries orphaned pending entries, and shuts down cleanly on exit.
 - **Polyglot book matching correctness**: book checks now use the position before the move, ignore zero-weight entries, sort weighted candidates, support multiple enabled books and Chess960 boards, and expose candidate weights on book results.
 - **ECO move rows elide long opening names** instead of forcing horizontal scrolling.
 - **Explorer polish**: Black/White player rows now align with the board, Book/Best classification badges are restored when navigating classified moves, and stale classification callbacks can no longer push an already-played move and crash the app.

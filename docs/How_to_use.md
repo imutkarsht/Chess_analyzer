@@ -194,7 +194,7 @@ The Analysis Explorer is a dedicated interactive view for analyzing positions ou
 - **Move List**: A move list tracks all moves played within the explorer session. Click any move to navigate back; use the navigation buttons (first, prev, next, last) for quick movement.
 - **Opening Book**: The explorer has a built-in Lichess ECO opening database. As you navigate, the "Book Moves" panel shows known opening moves from the database with statistics. Click a book move to navigate to it.
 - **Engine Analysis**: Enable "Engine Lines" to see live Stockfish evaluation in the current position. Each line shows the eval score, depth, and principal variation. Click any engine line to play its first move on the board.
-- **Move Classification**: Toggle "Classify Moves" to automatically classify moves as Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Blunder, Miss, or Book. When enabled, all unclassified moves are processed sequentially (backlog classification).
+- **Move Classification**: Toggle "Classify Moves" to automatically classify moves as Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Blunder, Miss, or Book. Unclassified moves are processed in the background using the same depth, time cap, and Multi-PV settings as full analysis. Classification never moves the board, and navigating or playing another move leaves the backlog running. Leaving the Explorer pauses it; returning resumes it.
 - **Board Actions**: Use the toolbar to Flip Board, Copy FEN (current position as FEN string), or Copy PGN (all moves as PGN text).
 - **Captured Pieces**: Captured pieces for each side are shown above and below the board with a material advantage indicator. The border hides when no pieces are captured.
 - **Toggles**:

@@ -356,12 +356,16 @@ class MainWindow(
             except Exception as e:
                 logger.error(f"Failed to stop analysis live session: {e}")
 
-        # Stop explorer's live engine session
-        if hasattr(self, "explorer_view") and hasattr(self.explorer_view, "session"):
+        # Stop explorer's live engine session and classifier worker
+        if hasattr(self, "explorer_view"):
             try:
-                self.explorer_view.session.shutdown()
+                if hasattr(self.explorer_view, "session"):
+                    self.explorer_view.session.shutdown()
+                classifier = getattr(self.explorer_view, "classifier", None)
+                if classifier is not None:
+                    classifier.shutdown()
             except Exception as e:
-                logger.error(f"Failed to stop explorer live session: {e}")
+                logger.error(f"Failed to stop explorer engine workers: {e}")
 
         # Stop the full-analysis controller (timer + worker)
         if hasattr(self, "analysis_controller"):
