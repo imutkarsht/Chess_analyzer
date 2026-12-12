@@ -106,6 +106,51 @@ def test_lichess_source_falls_back_to_local_when_offline(qapp):
     view._update_explorer_hint.assert_called()
 
 
+class _SourceControl:
+    def __init__(self, value: str) -> None:
+        self._value = value
+        self.visibility: dict[str, bool] = {}
+
+    def button(self, value: str):
+        return SimpleNamespace(
+            setVisible=lambda visible: self.visibility.__setitem__(
+                value, visible
+            )
+        )
+
+    def value(self) -> str:
+        return self._value
+
+    def set_value(self, value: str, emit: bool = False) -> None:
+        self._value = value
+
+
+@pytest.mark.parametrize(
+    ("books", "expected"),
+    [
+        ((), False),
+        ((SimpleNamespace(enabled=False),), False),
+        ((SimpleNamespace(enabled=True),), True),
+    ],
+)
+def test_polyglot_source_requires_an_enabled_book(qapp, books, expected):
+    control = _SourceControl("polyglot")
+    view = SimpleNamespace(
+        book_source_control=control,
+        polyglot_service=SimpleNamespace(books=books),
+        config_manager=MagicMock(),
+        book_select=object(),
+        _refresh_book_select=MagicMock(),
+    )
+
+    ExplorerBookMixin._refresh_book_sources(view)
+
+    assert control.visibility["polyglot"] is expected
+    if not expected:
+        assert control.value() == "auto"
+        view._refresh_book_select.assert_called_once_with()
+
+
 def test_polyglot_rows_use_normalized_weight_shares(qapp, tmp_path):
     from src.backend.analysis.polyglot_library import (
         PolyglotBookService,

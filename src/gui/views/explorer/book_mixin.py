@@ -62,7 +62,7 @@ class ExplorerBookMixin:
         except Exception:
             pass
         service = getattr(self, "polyglot_service", None)
-        if getattr(service, "books", ()):
+        if any(book.enabled for book in getattr(service, "books", ())):
             available.add("polyglot")
 
         for value in ("auto", "lichess", "polyglot", "eco"):

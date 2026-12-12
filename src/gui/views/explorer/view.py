@@ -103,7 +103,7 @@ class ExplorerView(
             lookup_mode=self.config_manager.polyglot_lookup_mode,
         )
 
-    def _sync_polyglot_service(self) -> None:
+    def _sync_polyglot_service(self) -> bool:
         """Rebuild readers when the library or lookup mode changes."""
         descriptors = descriptors_from_config(self.config_manager)
         mode = self.config_manager.polyglot_lookup_mode
@@ -111,13 +111,14 @@ class ExplorerView(
             descriptors == list(self.polyglot_service.books)
             and mode == self.polyglot_service.lookup_mode
         ):
-            return
+            return False
         self.polyglot_service.close()
         self.polyglot_service = PolyglotBookService(
             descriptors, lookup_mode=mode
         )
         if hasattr(self, "book_select"):
             self._refresh_book_select()
+        return True
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -125,7 +126,14 @@ class ExplorerView(
 
     def showEvent(self, event):
         super().showEvent(event)
-        self._sync_polyglot_service()
+        library_changed = self._sync_polyglot_service()
+        # Library edits happen on the Settings page; resync source visibility
+        # whenever the Explorer is shown again.
+        refresh_sources = getattr(self, "_refresh_book_sources", None)
+        if refresh_sources is not None:
+            refresh_sources()
+        if library_changed:
+            self.update_opening_db(self.board.fen())
         # Resume (or start on first visit at the initial board position) only
         # when the user has engine lines enabled.
         if self.chk_engine.isChecked() and not self._analysis_locked:

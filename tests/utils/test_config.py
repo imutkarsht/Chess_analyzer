@@ -139,9 +139,33 @@ class TestConfigManager:
             assert books[0]["name"] == "legacy"
             assert books[0]["path"] == str(legacy)
             assert books[0]["enabled"] is True
-            assert manager.polyglot_book_path == str(legacy)
+            assert manager.polyglot_book_path == ""
             assert manager.get("polyglot_books_migrated") is True
             assert manager.polyglot_lookup_mode == "first"
+
+    def test_removed_library_does_not_restore_legacy_path(self, tmp_path):
+        """The library stays authoritative after the one-time migration."""
+        legacy = tmp_path / "legacy.bin"
+        legacy.write_bytes(b"")
+        (tmp_path / "config.json").write_text(
+            json.dumps(
+                {
+                    "polyglot_book_path": str(legacy),
+                    "polyglot_books": [],
+                    "polyglot_books_migrated": True,
+                }
+            )
+        )
+
+        with patch("src.utils.config.get_user_data_dir", return_value=str(tmp_path)):
+            from src.utils.config import ConfigManager
+
+            manager = ConfigManager()
+
+            assert manager.polyglot_books == []
+            assert manager.polyglot_book_path == ""
+            saved = json.loads((tmp_path / "config.json").read_text())
+            assert saved["polyglot_book_path"] == ""
 
     def test_corrupted_config_uses_defaults(self, tmp_path):
         """Test corrupted config file falls back to defaults."""

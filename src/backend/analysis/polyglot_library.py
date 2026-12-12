@@ -70,7 +70,12 @@ def make_book_descriptor(
 
 
 def descriptors_from_config(config_manager) -> list[BookDescriptor]:
-    """Build book descriptors from ConfigManager without importing GUI code."""
+    """Build book descriptors from the library without importing GUI code.
+
+    The one-time config migration moves the retired single path into
+    ``polyglot_books``; after that the library is authoritative so removing
+    every book cannot resurrect the old path.
+    """
     raw_books = getattr(config_manager, "polyglot_books", [])
     descriptors: list[BookDescriptor] = []
     seen_paths: set[str] = set()
@@ -99,10 +104,6 @@ def descriptors_from_config(config_manager) -> list[BookDescriptor]:
                 enabled=descriptor.enabled,
             )
         descriptors.append(descriptor)
-
-    legacy_path = str(getattr(config_manager, "polyglot_book_path", "") or "").strip()
-    if not descriptors and legacy_path:
-        descriptors.append(make_book_descriptor(Path(legacy_path).stem, legacy_path))
 
     return descriptors
 

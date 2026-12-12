@@ -48,8 +48,23 @@ def test_library_lists_books_and_active_selection(qapp, tmp_path):
 
     assert len(widget._cards) == 1
     assert widget.empty_label.isHidden()
+    assert not widget.lookup_label.isHidden()
+    assert not widget.lookup_control.isHidden()
+    assert not widget.active_label.isHidden()
+    assert not widget.active_select.isHidden()
     assert widget.active_select.count() == 2
     assert widget.lookup_control.value() == "first"
+    widget.deleteLater()
+
+
+def test_empty_library_hides_lookup_and_active_controls(qapp):
+    widget = BookSettings(_config([]))
+
+    assert not widget.empty_label.isHidden()
+    assert widget.lookup_label.isHidden()
+    assert widget.lookup_control.isHidden()
+    assert widget.active_label.isHidden()
+    assert widget.active_select.isHidden()
     widget.deleteLater()
 
 

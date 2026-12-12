@@ -109,7 +109,7 @@ def test_chess960_probe_uses_the_board_context(tmp_path):
     assert probe.entries[0].move == move
 
 
-def test_descriptors_from_config_deduplicates_and_migrates(tmp_path):
+def test_descriptors_from_config_uses_library_only(tmp_path):
     path = str(tmp_path / "legacy.bin")
     config = SimpleNamespace(
         polyglot_books=[
@@ -123,8 +123,9 @@ def test_descriptors_from_config_deduplicates_and_migrates(tmp_path):
     assert len(descriptors) == 1
     assert descriptors[0].name == "First"
 
-    legacy = descriptors_from_config(
+    # The library is authoritative after migration: an empty library must not
+    # resurrect a removed book from the retired single-path setting.
+    empty = descriptors_from_config(
         SimpleNamespace(polyglot_books=[], polyglot_book_path=path)
     )
-    assert len(legacy) == 1
-    assert legacy[0].name == "legacy"
+    assert empty == []

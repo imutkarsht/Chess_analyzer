@@ -225,9 +225,10 @@ class BookSettings(QGroupBox):
         self.build_btn.setMaximumWidth(170)
         controls.addWidget(self.build_btn)
 
-        controls.addWidget(
-            Label("Lookup", role=TextRole.MICRO, tone=TextTone.MUTED)
+        self.lookup_label = Label(
+            "Lookup", role=TextRole.MICRO, tone=TextTone.MUTED
         )
+        controls.addWidget(self.lookup_label)
         self.lookup_control = SegmentedControl(
             (("First match", "first"), ("Merge", "merge")),
             value=self.config_manager.polyglot_lookup_mode,
@@ -241,9 +242,10 @@ class BookSettings(QGroupBox):
         active_row = QHBoxLayout()
         active_row.setContentsMargins(0, 0, 0, 0)
         active_row.setSpacing(8)
-        active_row.addWidget(
-            Label("Active book", role=TextRole.MICRO, tone=TextTone.MUTED)
+        self.active_label = Label(
+            "Active book", role=TextRole.MICRO, tone=TextTone.MUTED
         )
+        active_row.addWidget(self.active_label)
         self.active_select = Select(
             [("All enabled", "")],
             value="",
@@ -450,7 +452,12 @@ class BookSettings(QGroupBox):
             self.list_layout.addWidget(card)
             self._cards.append(card)
 
-        self.empty_label.setVisible(not self._descriptors)
+        has_books = bool(self._descriptors)
+        self.empty_label.setVisible(not has_books)
+        self.lookup_label.setVisible(has_books)
+        self.lookup_control.setVisible(has_books)
+        self.active_label.setVisible(has_books)
+        self.active_select.setVisible(has_books)
         options = [("All enabled", "")] + [
             (descriptor.name, descriptor.id) for descriptor in self._descriptors
         ]

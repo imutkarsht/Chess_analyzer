@@ -173,11 +173,19 @@ class ConfigManager:
 
     def _migrate_polyglot_books(self, data: dict) -> bool:
         """Turn the retired single Polyglot path into a one-book library."""
+        changed = False
+        legacy = str(data.get("polyglot_book_path") or "").strip()
+        if legacy:
+            # The library owns book paths after migration. Keeping the old key
+            # would resurrect a removed book on the next load.
+            data["polyglot_book_path"] = ""
+            changed = True
+
         if data.get("polyglot_books_migrated"):
-            return False
+            return changed
 
         data["polyglot_books_migrated"] = True
-        legacy = str(data.get("polyglot_book_path") or "").strip()
+        changed = True
         if legacy and not data.get("polyglot_books"):
             path = Path(legacy).expanduser()
             book_id = hashlib.sha1(
@@ -192,7 +200,7 @@ class ConfigManager:
                 }
             ]
             logger.info("Config: migrated Polyglot path to book library")
-        return True
+        return changed
 
     def _migrate_secrets(self, data: dict) -> bool:
         """Move legacy inline secrets into secrets.json."""
