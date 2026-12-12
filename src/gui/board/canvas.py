@@ -21,6 +21,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QWidget
 
+from src.gui.board.textures import paint_board_square
 from src.gui.styles import Styles
 from src.utils.logger import logger
 
@@ -115,6 +116,8 @@ class BoardCanvasWidget(QWidget):
         dpr: float,
         scale: float,
         colors: dict[str, str],
+        texture: str,
+        texture_strength: int,
         flipped: bool,
         show_coords: bool,
     ) -> QPixmap:
@@ -126,6 +129,8 @@ class BoardCanvasWidget(QWidget):
             round(dpr, 2),
             colors["light"],
             colors["dark"],
+            texture,
+            texture_strength,
             bg_hex,
             coord_hex,
             flipped,
@@ -151,12 +156,20 @@ class BoardCanvasWidget(QWidget):
                     col = file_idx if orientation else 7 - file_idx
                     row = (7 - rank_idx) if orientation else rank_idx
                     is_light = (file_idx + rank_idx) % 2 == 1
-                    painter.fillRect(
+                    rect = QRectF(
                         x_edges[col],
                         y_edges[row],
                         x_edges[col + 1] - x_edges[col],
                         y_edges[row + 1] - y_edges[row],
+                    )
+                    paint_board_square(
+                        painter,
+                        rect,
                         light_color if is_light else dark_color,
+                        file_idx,
+                        rank_idx,
+                        texture,
+                        texture_strength,
                     )
 
             if show_coords:
@@ -194,6 +207,41 @@ class BoardCanvasWidget(QWidget):
         self._bg_key = key
         self._bg_pixmap = pixmap
         return pixmap
+
+    def square_background_pixmap(self, square: int) -> QPixmap:
+        """Return the cached background crop for *square* (for slide masks)."""
+        w, h = self.width(), self.height()
+        if w <= 0 or h <= 0:
+            return QPixmap()
+        owner = self._owner
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        scale = min(w, h) / float(SVG_FULL_SIZE)
+        bg = self._get_background_pixmap(
+            w,
+            h,
+            dpr,
+            scale,
+            owner._render_board_colors,
+            owner._render_board_texture,
+            owner._render_board_texture_strength,
+            owner.is_flipped,
+            owner._show_coordinates,
+        )
+        x_edges = self._square_edges(scale)
+        y_edges = self._square_edges(scale)
+        f = chess.square_file(square)
+        r = chess.square_rank(square)
+        orientation = not owner.is_flipped
+        col = f if orientation else 7 - f
+        row = (7 - r) if orientation else r
+        crop = bg.copy(
+            round(x_edges[col] * dpr),
+            round(y_edges[row] * dpr),
+            max(1, round((x_edges[col + 1] - x_edges[col]) * dpr)),
+            max(1, round((y_edges[row + 1] - y_edges[row]) * dpr)),
+        )
+        crop.setDevicePixelRatio(dpr)
+        return crop
 
     def _piece_pixmap_for_symbol(
         self, theme_name: str, symbol: str, sq_px: int, dpr: float
@@ -282,6 +330,8 @@ class BoardCanvasWidget(QWidget):
                 dpr,
                 scale,
                 owner._render_board_colors,
+                owner._render_board_texture,
+                owner._render_board_texture_strength,
                 owner.is_flipped,
                 owner._show_coordinates,
             )

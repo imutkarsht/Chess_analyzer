@@ -11,6 +11,12 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPixmap, QPixmapCache
 from PyQt6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
 from src.backend.analysis.chess_utils import requires_chess960
+from src.constants import DEFAULT_BOARD_TEXTURE_STRENGTH
+from src.gui.board.textures import (
+    normalize_board_texture,
+    normalize_board_texture_strength,
+    paint_board_square,
+)
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.utils.config import ConfigManager
@@ -25,6 +31,8 @@ class MiniBoardConfig:
     coordinates: bool = False
     chess960: bool = False
     board_theme: str | None = None
+    board_texture: str | None = None
+    board_texture_strength: int | None = None
     piece_theme: str | None = None
     show_border: bool = True
     border_width: int = 1
@@ -45,6 +53,24 @@ class MiniBoardConfig:
 
 def _theme_name(config: MiniBoardConfig) -> str:
     return config.board_theme or ConfigManager().board_theme
+
+
+def _texture_name(config: MiniBoardConfig) -> str:
+    value = config.board_texture or getattr(ConfigManager(), "board_texture", None)
+    return normalize_board_texture(value)
+
+
+def _texture_strength(config: MiniBoardConfig) -> int:
+    value = (
+        config.board_texture_strength
+        if config.board_texture_strength is not None
+        else getattr(
+            ConfigManager(),
+            "board_texture_strength",
+            DEFAULT_BOARD_TEXTURE_STRENGTH,
+        )
+    )
+    return normalize_board_texture_strength(value)
 
 
 def _piece_theme_name(config: MiniBoardConfig) -> str:
@@ -104,6 +130,8 @@ def _cache_key(fen: str, config: MiniBoardConfig, dpr: float) -> str:
             str(int(config.fen_before_move)),
             light,
             dark,
+            _texture_name(config),
+            str(_texture_strength(config)),
             _piece_theme_name(config),
             config.last_move_uci or "",
             config.last_move_san or "",
@@ -197,6 +225,8 @@ def render_mini_board_pixmap(
     cell = board_side / 8.0
 
     light, dark = _resolved_colors(config)
+    texture = _texture_name(config)
+    texture_strength = _texture_strength(config)
     highlight_colors = chess.svg.DEFAULT_COLORS
     last_move_squares = (
         {last_move.from_square, last_move.to_square}
@@ -225,7 +255,15 @@ def render_mini_board_pixmap(
                 )
                 is_light = (file_index + rank_index) % 2 == 1
                 fill = light if is_light else dark
-                painter.fillRect(QRectF(x, y, cell, cell), QColor(fill))
+                paint_board_square(
+                    painter,
+                    QRectF(x, y, cell, cell),
+                    fill,
+                    file_index,
+                    rank_index,
+                    texture,
+                    texture_strength,
+                )
 
                 if square in last_move_squares:
                     highlight_key = (
