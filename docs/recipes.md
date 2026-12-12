@@ -34,6 +34,15 @@ Step-by-step changes for common tasks. For patterns, see
 4. Restyle it on theme and accent changes if it paints data.
 5. Add a `pytest-qt` test and use it through the facade.
 
+## Add a board texture
+
+1. Add a seamless tile generator function `(tile_size: int) -> list[float]` in
+   `src/gui/board/textures.py` returning values roughly in `[-1.0, 1.0]`.
+2. Register a `BoardTextureSpec` via `register_board_texture(...)` in
+   `src/gui/board/textures.py`. Settings tabs, previews, `Board`, `MiniBoard`,
+   and piece-slide masks pick up new entries automatically.
+3. Verify it renders cleanly in `tests/gui/board/test_board_textures.py`.
+
 ## Add a tactic motif
 
 1. Add the value to `TacticalTheme` in `tactics/constants.py`.
