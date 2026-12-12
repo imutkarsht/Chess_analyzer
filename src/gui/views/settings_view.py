@@ -755,7 +755,6 @@ class SettingsView(QWidget):
             (self.engine_settings, "binder"),
             (self.full_analysis_settings, "binder"),
             (self.live_analysis_settings, "binder"),
-            (self.book_settings, "binder"),
             (self.theme_accent_settings, "binder"),
             (self.board_pieces_settings, "binder"),
             (self.window_layout_settings, "binder"),
