@@ -434,10 +434,10 @@ class MainWindow(
                 if hasattr(self.explorer_view, "opening_db") and self.explorer_view.opening_db:
                     self.explorer_view.opening_db.close()
                 if (
-                    hasattr(self.explorer_view, "polyglot_manager")
-                    and self.explorer_view.polyglot_manager
+                    hasattr(self.explorer_view, "polyglot_service")
+                    and self.explorer_view.polyglot_service
                 ):
-                    self.explorer_view.polyglot_manager.close()
+                    self.explorer_view.polyglot_service.close()
             except Exception as e:
                 logger.error(f"Failed to close explorer view resources: {e}")
 

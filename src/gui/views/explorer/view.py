@@ -20,7 +20,10 @@ from PyQt6.QtWidgets import QApplication, QWidget
 from src.backend.analysis.chess_utils import position_key, requires_chess960
 from src.backend.analysis.engine import resolve_engine_path
 from src.backend.analysis.opening_db import OpeningDB
-from src.backend.analysis.polyglot_book import PolyglotBookManager
+from src.backend.analysis.polyglot_library import (
+    PolyglotBookService,
+    descriptors_from_config,
+)
 from src.gui.analysis.moves.view import MoveListEntry
 from src.gui.engine_lines import LiveEngineSession
 from src.gui.styles import Styles
@@ -94,11 +97,27 @@ class ExplorerView(
             logger.warning(f"Failed to initialize opening DB: {e}")
         self.opening_db.connect()
 
-        # Polyglot book (loaded from config, optional — opened lazily)
-        polyglot_path = self.config_manager.polyglot_book_path
-        self.polyglot_manager = PolyglotBookManager(
-            polyglot_path if polyglot_path else None
+        # Polyglot library (loaded from config, opened lazily)
+        self.polyglot_service = PolyglotBookService(
+            descriptors_from_config(self.config_manager),
+            lookup_mode=self.config_manager.polyglot_lookup_mode,
         )
+
+    def _sync_polyglot_service(self) -> None:
+        """Rebuild readers when the library or lookup mode changes."""
+        descriptors = descriptors_from_config(self.config_manager)
+        mode = self.config_manager.polyglot_lookup_mode
+        if (
+            descriptors == list(self.polyglot_service.books)
+            and mode == self.polyglot_service.lookup_mode
+        ):
+            return
+        self.polyglot_service.close()
+        self.polyglot_service = PolyglotBookService(
+            descriptors, lookup_mode=mode
+        )
+        if hasattr(self, "book_select"):
+            self._refresh_book_select()
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -106,6 +125,7 @@ class ExplorerView(
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._sync_polyglot_service()
         # Resume (or start on first visit at the initial board position) only
         # when the user has engine lines enabled.
         if self.chk_engine.isChecked() and not self._analysis_locked:
@@ -148,9 +168,9 @@ class ExplorerView(
                 self.opening_db.close()
             except Exception:
                 pass
-        if hasattr(self, "polyglot_manager") and self.polyglot_manager:
+        if hasattr(self, "polyglot_service") and self.polyglot_service:
             try:
-                self.polyglot_manager.close()
+                self.polyglot_service.close()
             except Exception:
                 pass
         super().closeEvent(event)

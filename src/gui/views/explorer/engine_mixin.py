@@ -108,12 +108,16 @@ class ExplorerEngineMixin:
             except Exception as e:
                 logger.warning(f"Error checking SQLite book move: {e}")
 
-        if self.polyglot_manager.is_available():
+        service = getattr(self, "polyglot_service", None)
+        if service is not None:
             try:
-                for entry in self.polyglot_manager.reader.find_all(board):
-                    if entry.move.uci() == uci:
-                        return True
-            except Exception as e:
+                active = self._active_book_id()
+                if active and active not in {book.id for book in service.books}:
+                    active = ""
+                probe = service.probe(board, book_id=active or None)
+                if any(entry.move.uci() == uci for entry in probe.entries):
+                    return True
+            except (OSError, ValueError, RuntimeError) as e:
                 logger.warning(f"Error checking polyglot book move: {e}")
 
         return False

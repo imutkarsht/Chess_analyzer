@@ -51,6 +51,7 @@ from src.gui.components.display.label import Label
 from src.gui.components.display.mini_bar import MiniBar
 from src.gui.components.display.rich_text import LinkLabel, RichTextLabel
 from src.gui.components.display.stat_card import StatCard
+from src.gui.components.feedback.book_weight_bar import BookWeightBar
 from src.gui.components.feedback.empty_state import EmptyState
 from src.gui.components.feedback.engine_score_badge import EngineScoreBadge
 from src.gui.components.feedback.loading_widget import LoadingOverlay
@@ -183,6 +184,7 @@ __all__ = [
     'PaginationSize',
     'PaginationState',
     'PaginationStyle',
+    'BookWeightBar',
     'ProgressBar',
     'ProgressBarVariant',
     'SegmentedBar',

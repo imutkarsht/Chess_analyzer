@@ -4,7 +4,14 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLayout
 
 from src.backend.analysis.chess_utils import position_key
-from src.gui.components import IconLabel, Label, TextRole, TextTone
+from src.gui.components import (
+    BookWeightBar,
+    ElidedLabel,
+    IconLabel,
+    Label,
+    TextRole,
+    TextTone,
+)
 from src.gui.views.explorer.book_row import BookRowWidget
 from src.gui.views.explorer.book_skeleton import ExplorerBookSkeleton
 from src.gui.views.explorer.ratio_bar import RatioBar
@@ -13,6 +20,117 @@ from src.utils.logger import logger
 
 class ExplorerBookMixin:
     """Builds local/Polyglot/Lichess rows and owns the loading skeleton."""
+
+    def _book_source(self) -> str:
+        try:
+            return self.config_manager.polyglot_explorer_source
+        except Exception:
+            return "auto"
+
+    def _active_book_id(self) -> str:
+        try:
+            return self.config_manager.polyglot_active_book
+        except Exception:
+            return ""
+
+    def _book_name(self, book_id: str) -> str:
+        service = getattr(self, "polyglot_service", None)
+        for book in getattr(service, "books", ()):
+            if book.id == book_id:
+                return book.name
+        return ""
+
+    def _book_source_labels(self, source_ids) -> str:
+        names = [self._book_name(book_id) for book_id in source_ids]
+        names = [name for name in names if name]
+        if not names:
+            return ""
+        if len(names) <= 2:
+            return " + ".join(names)
+        return f"{names[0]} + {len(names) - 1} more"
+
+    def _refresh_book_sources(self) -> None:
+        control = getattr(self, "book_source_control", None)
+        if control is None:
+            return
+        available = {"auto", "eco"}
+        try:
+            from src.backend.api.import_limits import current_token
+
+            if current_token(self.config_manager):
+                available.add("lichess")
+        except Exception:
+            pass
+        service = getattr(self, "polyglot_service", None)
+        if getattr(service, "books", ()):
+            available.add("polyglot")
+
+        for value in ("auto", "lichess", "polyglot", "eco"):
+            control.button(value).setVisible(value in available)
+
+        if control.value() not in available:
+            control.set_value("auto", emit=False)
+            self.config_manager.set("polyglot_explorer_source", "auto")
+            if hasattr(self, "book_select"):
+                self._refresh_book_select()
+
+    def _refresh_book_select(self) -> None:
+        control = getattr(self, "book_source_control", None)
+        if control is not None:
+            control.set_value(self._book_source(), emit=False)
+        select = getattr(self, "book_select", None)
+        if select is None:
+            return
+        service = getattr(self, "polyglot_service", None)
+        books = getattr(service, "books", ())
+        active = self._active_book_id()
+        if active not in {book.id for book in books}:
+            active = ""
+        select.set_options(
+            [("All enabled", "")]
+            + [(book.name, book.id) for book in books],
+            preserve_value=False,
+        )
+        select.set_current_index(select.find_value(active), emit=False)
+        show_local = self._book_source() in {"auto", "polyglot"}
+        visible = len(books) > 1 and show_local
+        select.setVisible(visible)
+        label = getattr(self, "book_select_label", None)
+        if label is not None:
+            label.setVisible(visible)
+        inspect = getattr(self, "inspect_book_btn", None)
+        if inspect is not None:
+            inspect.setVisible(bool(books) and show_local)
+
+    def _on_book_source_changed(self, source: str) -> None:
+        self.config_manager.set("polyglot_explorer_source", source)
+        self._sync_polyglot_service()
+        self._refresh_book_select()
+        self.update_opening_db(self.board_widget.board.fen())
+
+    def _on_book_selected(self, book_id) -> None:
+        self.config_manager.set("polyglot_active_book", str(book_id or ""))
+        self.update_opening_db(self.board_widget.board.fen())
+
+    def _open_book_inspector(self) -> None:
+        service = getattr(self, "polyglot_service", None)
+        books = getattr(service, "books", ())
+        if not books:
+            return
+        active = self._active_book_id()
+        book = next(
+            (item for item in books if item.id == active), books[0]
+        )
+        from src.gui.dialogs.book_inspector_dialog import (
+            open_book_inspector_overlay,
+        )
+
+        open_book_inspector_overlay(
+            self,
+            book.name,
+            book.path,
+            board=self.board_widget.board,
+        )
 
     # ------------------------------------------------------------------
     # Row widgets
@@ -36,8 +154,20 @@ class ExplorerBookMixin:
             )
         return self._piece_pixmap_cache[cache_key]
 
-    def _create_book_row_widget(self, san, info_text, piece_symbol=None, stats=None):
+    def _create_book_row_widget(
+        self,
+        san,
+        info_text,
+        piece_symbol=None,
+        stats=None,
+        *,
+        share: float | None = None,
+        source_label: str = "",
+        tooltip: str = "",
+    ):
         row_widget = BookRowWidget(san, on_click=self.on_book_move_clicked, parent=self)
+        if tooltip:
+            row_widget.setToolTip(tooltip)
         row_layout = QHBoxLayout(row_widget)
         row_layout.setContentsMargins(14, 8, 14, 8)
         row_layout.setSpacing(8)
@@ -62,10 +192,27 @@ class ExplorerBookMixin:
         left_layout.addWidget(lbl_san)
 
         row_layout.addLayout(left_layout)
-        row_layout.addStretch()
 
-        if stats:
+        if share is not None:
+            row_layout.addStretch()
+            right_layout = QHBoxLayout()
+            right_layout.setContentsMargins(0, 0, 0, 0)
+            right_layout.setSpacing(8)
+            if source_label:
+                lbl_source = Label(
+                    source_label,
+                    role=TextRole.MICRO,
+                    tone=TextTone.MUTED,
+                )
+                lbl_source.setAttribute(
+                    Qt.WidgetAttribute.WA_TransparentForMouseEvents
+                )
+                right_layout.addWidget(lbl_source)
+            right_layout.addWidget(BookWeightBar(share, self))
+            row_layout.addLayout(right_layout)
+        elif stats:
             w_pct, d_pct, b_pct, count_str = stats
+            row_layout.addStretch()
 
             right_layout = QHBoxLayout()
             right_layout.setContentsMargins(0, 0, 0, 0)
@@ -84,14 +231,15 @@ class ExplorerBookMixin:
             right_layout.addWidget(ratio_bar)
             row_layout.addLayout(right_layout)
         elif info_text:
-            lbl_info = Label(
+            lbl_info = ElidedLabel(
                 info_text,
                 role=TextRole.BODY,
                 tone=TextTone.SECONDARY,
+                parent=row_widget,
             )
             lbl_info.setMinimumWidth(0)
             lbl_info.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            row_layout.addWidget(lbl_info)
+            row_layout.addWidget(lbl_info, 1)
 
         return row_widget
 
@@ -175,49 +323,98 @@ class ExplorerBookMixin:
     # Local book sources
     # ------------------------------------------------------------------
 
-    def _draw_local_book(self, node_id) -> int:
-        """Render the offline Polyglot/SQLite book; return the row count."""
+    def _polyglot_probe(self):
+        service = getattr(self, "polyglot_service", None)
+        if service is None:
+            return None
+        active = self._active_book_id()
+        if active and active not in {book.id for book in service.books}:
+            active = ""
+        try:
+            return service.probe(self.board_widget.board, book_id=active or None)
+        except (OSError, ValueError, RuntimeError) as exc:
+            logger.warning(f"Polyglot query failed: {exc}", exc_info=True)
+            return None
+
+    def _lookup_book_move_name(self, board, move) -> str:
+        try:
+            child = board.copy(stack=False)
+            child.push(move)
+            node_id = self.opening_db.get_node_by_fen(
+                position_key(child.fen())
+            )
+            if node_id is None:
+                return ""
+            openings = self.opening_db.get_openings_at_node(node_id)
+            if not openings:
+                return ""
+            eco, name = max(openings, key=lambda item: len(item[1]))
+            return f"{eco} · {name}" if name else eco
+        except Exception:
+            return ""
+
+    def _render_polyglot_rows(self) -> bool:
+        board = self.board_widget.board
+        probe = self._polyglot_probe()
+        if probe is None or not probe.entries:
+            return False
+
+        for item in probe.entries:
+            piece = board.piece_at(item.move.from_square)
+            source_label = self._book_source_labels(item.sources)
+            eco_name = self._lookup_book_move_name(board, item.move)
+            tooltip_parts = [f"Book weight {item.weight}"]
+            if item.learn:
+                tooltip_parts.append(f"learn {item.learn}")
+            if eco_name:
+                tooltip_parts.append(eco_name)
+            row_widget = self._create_book_row_widget(
+                item.san,
+                None,
+                piece.symbol() if piece else None,
+                share=item.share,
+                source_label=source_label,
+                tooltip=" · ".join(tooltip_parts),
+            )
+            self.book_layout.addWidget(row_widget)
+            self._book_row_widgets.append(row_widget)
+        return True
+
+    def _render_eco_rows(self, node_id) -> bool:
+        entries = self._sqlite_book_entries(node_id)
+        for san, move_name, piece_symbol in entries:
+            row_widget = self._create_book_row_widget(
+                san, move_name, piece_symbol
+            )
+            self.book_layout.addWidget(row_widget)
+            self._book_row_widgets.append(row_widget)
+        return bool(entries)
+
+    def _draw_local_book(self, node_id, *, source: str | None = None) -> int:
+        """Render the configured offline opening source; return the row count."""
         self._clear_book_rows()
+        source = source or self._book_source()
 
-        # Polyglot has higher priority than the SQLite ECO tree.
         polyglot_used = False
-        current_path = self.config_manager.polyglot_book_path
-        if current_path != (self.polyglot_manager.book_path or ""):
-            self.polyglot_manager.set_book_path(current_path if current_path else None)
-        if self.polyglot_manager.is_available():
-            try:
-                board = self.board_widget.board
-                entries = list(self.polyglot_manager.reader.find_all(board))
-                if entries:
-                    polyglot_used = True
-                    entries.sort(key=lambda e: e.weight, reverse=True)
-                    for entry in entries:
-                        ply_move = entry.move
-                        try:
-                            san = board.san(ply_move)
-                        except Exception:
-                            san = ply_move.uci()
-                        piece = board.piece_at(ply_move.from_square)
-                        row_widget = self._create_book_row_widget(
-                            san,
-                            str(entry.weight),
-                            piece.symbol() if piece else None,
-                        )
-                        self.book_layout.addWidget(row_widget)
-                        self._book_row_widgets.append(row_widget)
-            except Exception as e:
-                logger.warning(f"Polyglot query failed: {e}", exc_info=True)
-
-        if not polyglot_used:
-            for san, move_name, piece_symbol in self._sqlite_book_entries(node_id):
-                row_widget = self._create_book_row_widget(
-                    san, move_name, piece_symbol
-                )
-                self.book_layout.addWidget(row_widget)
-                self._book_row_widgets.append(row_widget)
+        if source in {"auto", "polyglot"}:
+            polyglot_used = self._render_polyglot_rows()
+        if not polyglot_used and source in {"auto", "eco", "lichess"}:
+            self._render_eco_rows(node_id)
 
         self._current_book_count = len(self._book_row_widgets)
-        self._update_book_toggle()
+        if polyglot_used:
+            active = self._active_book_id()
+            suffix = (
+                f"  · {self._book_name(active)}"
+                if source == "polyglot" and active
+                else "  · polyglot" if source == "polyglot"
+                else "  · local book"
+            )
+        elif self._current_book_count:
+            suffix = "  · built-in ECO"
+        else:
+            suffix = ""
+        self._update_book_toggle(suffix)
         self._finalize_book_layout()
         return self._current_book_count
 
@@ -267,7 +464,7 @@ class ExplorerBookMixin:
         node_id = opening_db.get_node_by_fen(
             position_key(self.board_widget.board.fen())
         )
-        self._draw_local_book(node_id)
+        self._draw_local_book(node_id, source="auto")
         if self._current_book_count:
             self._update_book_toggle("  · local book")
         self.lichess_attribution.setVisible(False)
