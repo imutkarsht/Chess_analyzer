@@ -6,9 +6,8 @@ from dataclasses import dataclass, replace
 
 import chess
 import chess.svg
-from PyQt6.QtCore import QByteArray, Qt
-from PyQt6.QtGui import QPainter, QPixmap, QPixmapCache
-from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QPainter, QPixmap, QPixmapCache
 from PyQt6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
 from src.backend.analysis.chess_utils import requires_chess960
@@ -26,6 +25,7 @@ class MiniBoardConfig:
     coordinates: bool = False
     chess960: bool = False
     board_theme: str | None = None
+    piece_theme: str | None = None
     show_border: bool = True
     border_width: int = 1
     border_radius: int = 6
@@ -45,6 +45,10 @@ class MiniBoardConfig:
 
 def _theme_name(config: MiniBoardConfig) -> str:
     return config.board_theme or ConfigManager().board_theme
+
+
+def _piece_theme_name(config: MiniBoardConfig) -> str:
+    return config.piece_theme or ConfigManager().piece_theme
 
 
 def _resolved_colors(config: MiniBoardConfig) -> tuple[str, str]:
@@ -86,12 +90,13 @@ def _display_position(
     return board, last_move
 
 
-def _cache_key(fen: str, config: MiniBoardConfig) -> str:
+def _cache_key(fen: str, config: MiniBoardConfig, dpr: float) -> str:
     light, dark = _resolved_colors(config)
     return "|".join(
         (
-            "mini-board-v1",
+            "mini-board-v3",
             fen,
+            f"{dpr:.2f}",
             str(int(config.orientation)),
             str(config.size),
             str(int(config.coordinates)),
@@ -99,6 +104,7 @@ def _cache_key(fen: str, config: MiniBoardConfig) -> str:
             str(int(config.fen_before_move)),
             light,
             dark,
+            _piece_theme_name(config),
             config.last_move_uci or "",
             config.last_move_san or "",
             str(int(config.show_last_move)),
@@ -106,38 +112,155 @@ def _cache_key(fen: str, config: MiniBoardConfig) -> str:
     )
 
 
+def _square_top_left(
+    square: chess.Square,
+    orientation: chess.Color,
+    margin: float,
+    cell: float,
+) -> tuple[float, float]:
+    file_index = chess.square_file(square)
+    rank_index = chess.square_rank(square)
+    column = file_index if orientation == chess.WHITE else 7 - file_index
+    row = (7 - rank_index) if orientation == chess.WHITE else rank_index
+    return margin + column * cell, margin + row * cell
+
+
+def _draw_coordinates(
+    painter: QPainter,
+    size: int,
+    margin: float,
+    cell: float,
+    orientation: chess.Color,
+) -> None:
+    if margin <= 0:
+        return
+    font = QFont("sans-serif")
+    font.setPixelSize(max(5, round(margin * 0.9)))
+    painter.setFont(font)
+    painter.setPen(QColor(chess.svg.DEFAULT_COLORS["coord"]))
+
+    for file_index in range(8):
+        column = file_index if orientation == chess.WHITE else 7 - file_index
+        x = margin + column * cell
+        text = chess.FILE_NAMES[file_index]
+        painter.drawText(
+            QRectF(x, size - margin, cell, margin),
+            Qt.AlignmentFlag.AlignCenter,
+            text,
+        )
+        painter.drawText(
+            QRectF(x, 0, cell, margin),
+            Qt.AlignmentFlag.AlignCenter,
+            text,
+        )
+
+    for rank_index in range(8):
+        row = (7 - rank_index) if orientation == chess.WHITE else rank_index
+        y = margin + row * cell
+        text = str(rank_index + 1)
+        painter.drawText(
+            QRectF(0, y, margin, cell),
+            Qt.AlignmentFlag.AlignCenter,
+            text,
+        )
+        painter.drawText(
+            QRectF(size - margin, y, margin, cell),
+            Qt.AlignmentFlag.AlignCenter,
+            text,
+        )
+
+
 def render_mini_board_pixmap(
-    fen: str, config: MiniBoardConfig | None = None
+    fen: str,
+    config: MiniBoardConfig | None = None,
+    *,
+    dpr: float = 1.0,
 ) -> QPixmap:
     """Render (or reuse) one mini board pixmap; safe for table delegates."""
     config = config or MiniBoardConfig()
     fen = fen or chess.STARTING_FEN
-    key = _cache_key(fen, config)
+    dpr = max(1.0, float(dpr))
+    key = _cache_key(fen, config, dpr)
     cached = QPixmapCache.find(key)
     if cached is not None and not cached.isNull():
         return cached
 
     try:
         board, last_move = _display_position(fen, config)
-        light, dark = _resolved_colors(config)
-        svg = chess.svg.board(
-            board=board,
-            size=config.size,
-            coordinates=config.coordinates,
-            orientation=config.orientation,
-            lastmove=last_move,
-            colors={"square light": light, "square dark": dark},
-        )
-        renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
-        pixmap = QPixmap(config.size, config.size)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        try:
-            renderer.render(painter)
-        finally:
-            painter.end()
     except (ValueError, AssertionError):
         return QPixmap()
+
+    margin = max(1, round(config.size * 15 / 390)) if config.coordinates else 0
+    board_side = config.size - 2 * margin
+    if board_side <= 0:
+        return QPixmap()
+    cell = board_side / 8.0
+
+    light, dark = _resolved_colors(config)
+    highlight_colors = chess.svg.DEFAULT_COLORS
+    last_move_squares = (
+        {last_move.from_square, last_move.to_square}
+        if last_move is not None
+        else set()
+    )
+
+    physical_size = max(1, round(config.size * dpr))
+    pixmap = QPixmap(physical_size, physical_size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    pixmap.setDevicePixelRatio(dpr)
+    painter = QPainter(pixmap)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        if margin:
+            painter.fillRect(
+                QRectF(0, 0, config.size, config.size),
+                QColor(highlight_colors["margin"]),
+            )
+
+        for rank_index in range(8):
+            for file_index in range(8):
+                square = chess.square(file_index, rank_index)
+                x, y = _square_top_left(
+                    square, config.orientation, margin, cell
+                )
+                is_light = (file_index + rank_index) % 2 == 1
+                fill = light if is_light else dark
+                painter.fillRect(QRectF(x, y, cell, cell), QColor(fill))
+
+                if square in last_move_squares:
+                    highlight_key = (
+                        "square light lastmove"
+                        if is_light
+                        else "square dark lastmove"
+                    )
+                    painter.fillRect(
+                        QRectF(x, y, cell, cell),
+                        QColor(highlight_colors[highlight_key]),
+                    )
+
+        from src.gui.board.canvas import cached_piece_pixmap
+
+        piece_theme = _piece_theme_name(config)
+        piece_size = max(1, round(cell * dpr))
+        for square, piece in board.piece_map().items():
+            piece_pixmap = cached_piece_pixmap(
+                piece_theme, piece.symbol(), piece_size, dpr=dpr
+            )
+            if piece_pixmap.isNull():
+                continue
+            x, y = _square_top_left(square, config.orientation, margin, cell)
+            painter.drawPixmap(
+                QRectF(x, y, cell, cell),
+                piece_pixmap,
+                QRectF(piece_pixmap.rect()),
+            )
+
+        if config.coordinates:
+            _draw_coordinates(
+                painter, config.size, margin, cell, config.orientation
+            )
+    finally:
+        painter.end()
 
     if not pixmap.isNull():
         QPixmapCache.insert(key, pixmap)
@@ -157,6 +280,7 @@ class MiniBoardWidget(QFrame):
         self.setObjectName("MiniBoardWidget")
         self._fen = fen or chess.STARTING_FEN
         self._config = config or MiniBoardConfig()
+        self._last_render_dpr: float | None = None
         self._label = QLabel()
         self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         Styles.apply_transparent(self._label)
@@ -212,9 +336,17 @@ class MiniBoardWidget(QFrame):
     def _on_theme_changed(self, *_args) -> None:
         self.refresh_styles()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        if self._last_render_dpr != dpr:
+            self.refresh_styles()
+
     def refresh_styles(self, *_args) -> None:
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        self._last_render_dpr = dpr
         self._label.setPixmap(
-            render_mini_board_pixmap(self._fen, self._config)
+            render_mini_board_pixmap(self._fen, self._config, dpr=dpr)
         )
         background = self._config.background or Styles.COLOR_SURFACE
         border_color = self._config.border_color or Styles.COLOR_BORDER

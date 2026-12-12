@@ -9,6 +9,7 @@ board/navigation state that ties those slices together.
 """
 
 import os
+from collections import deque
 from datetime import date
 
 import chess
@@ -63,7 +64,7 @@ class ExplorerView(
         self.last_eval = None
         self.pending_classification_index = -1
         self.pending_before_eval = None
-        self._classify_queue: list[int] = []
+        self._classify_queue: deque[int] = deque()
         self._classify_before_eval: dict | None = None
         self.classify_enabled = False
         self._analysis_locked = False
@@ -311,7 +312,7 @@ class ExplorerView(
 
     def on_move_made(self, fen):
         # Clear backlog classification when the user makes a manual move.
-        self._classify_queue = []
+        self._classify_queue.clear()
         self._classify_before_eval = None
 
         self._update_material()
@@ -366,16 +367,32 @@ class ExplorerView(
 
         # Step forward/back by one move instead of replaying the whole game.
         if is_step_forward and current_idx >= -1 and index < len(self.move_history):
+            if not self._sync_board_before_move(index):
+                return
             self.board.push(self.move_history[index][0])
-        elif is_step_back and current_idx >= 0:
+        elif is_step_back and current_idx >= 0 and self.board.move_stack:
             self.board.pop()
         else:
             self.board = chess.Board(self.starting_fen, chess960=self.is_chess960)
-            for i in range(index + 1):
-                self.board.push(self.move_history[i][0])
+            try:
+                for i in range(index + 1):
+                    self.board.push(self.move_history[i][0])
+            except (AssertionError, ValueError) as exc:
+                logger.error(f"Cannot rebuild explorer board at move {index}: {exc}")
+                return
 
         self.board_widget.set_board(self.board.copy())
         self.move_list_view.set_current_index(index)
+
+        entry = (
+            self.move_list_view.entries[index]
+            if 0 <= index < len(self.move_list_view.entries)
+            else None
+        )
+        self.board_widget.set_last_move_classification(
+            None if entry is None or entry.classification == "Pending"
+            else entry.classification
+        )
 
         fen = self.board.fen()
         self._refresh_engine(fen)
@@ -437,15 +454,7 @@ class ExplorerView(
     def _flip_board(self):
         self.board_widget.flip_board()
         self.board_widget.draw_interactive_overlays()
-
-        self.left_layout.removeWidget(self.white_header_widget)
-        self.left_layout.removeWidget(self.black_header_widget)
-        if self.board_widget.is_flipped:
-            self.left_layout.insertWidget(0, self.white_header_widget)
-            self.left_layout.insertWidget(2, self.black_header_widget)
-        else:
-            self.left_layout.insertWidget(0, self.black_header_widget)
-            self.left_layout.insertWidget(2, self.white_header_widget)
+        self.board_panel.set_flipped(self.board_widget.is_flipped)
 
     def _copy_to_clipboard(self, text: str, label: str) -> None:
         QApplication.clipboard().setText(text)

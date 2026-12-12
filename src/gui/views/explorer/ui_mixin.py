@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
 from src.gui.analysis.captured import CapturedPiecesWidget
 from src.gui.analysis.moves.controls import MoveControls
 from src.gui.analysis.moves.view import MoveListView
-from src.gui.board import Board, BoardConfig
+from src.gui.board import Board, BoardConfig, BoardPanel
 from src.gui.components import (
     Button,
     ButtonSize,
@@ -114,16 +114,18 @@ class ExplorerUiMixin:
         self.black_header_widget = self._build_player_header(
             "Black", side="black", label_attr="lbl_black", captured_attr="captured_black"
         )
-        self.left_layout.addWidget(self.black_header_widget)
-
-        self.board_widget = Board(BoardConfig(classification_overlay="last_move"))
-        self.board_widget.move_made.connect(self.on_move_made)
-        self.left_layout.addWidget(self.board_widget, stretch=1)
-
         self.white_header_widget = self._build_player_header(
             "White", side="white", label_attr="lbl_white", captured_attr="captured_white"
         )
-        self.left_layout.addWidget(self.white_header_widget)
+
+        self.board_widget = Board(BoardConfig(classification_overlay="last_move"))
+        self.board_widget.move_made.connect(self.on_move_made)
+        self.board_panel = BoardPanel(
+            self.board_widget,
+            self.white_header_widget,
+            self.black_header_widget,
+        )
+        self.left_layout.addWidget(self.board_panel, stretch=1)
 
         self.splitter.addWidget(self.left_panel)
 

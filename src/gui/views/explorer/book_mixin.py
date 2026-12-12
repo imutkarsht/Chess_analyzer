@@ -1,8 +1,6 @@
 """Book-row rendering for the Opening Explorer page."""
 
-from PyQt6.QtCore import QByteArray, Qt
-from PyQt6.QtGui import QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLayout
 
 from src.backend.analysis.chess_utils import position_key
@@ -21,29 +19,21 @@ class ExplorerBookMixin:
     # ------------------------------------------------------------------
 
     def _get_piece_pixmap(self, symbol, size=18):
-        cache_key = (symbol, size)
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        cache_key = (symbol, size, dpr)
         if cache_key not in self._piece_pixmap_cache:
-            from src.gui.board.piece_themes import (
-                _load_theme_cached,
-                get_current_theme_name,
-            )
+            from src.gui.board.canvas import cached_piece_pixmap
+            from src.gui.board.piece_themes import get_current_theme_name
 
-            pieces_svg = _load_theme_cached(get_current_theme_name())
-            g_content = pieces_svg.get(symbol, "")
-            if g_content:
-                svg_str = (
-                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">'
-                    f"{g_content}</svg>"
-                )
-                renderer = QSvgRenderer(QByteArray(svg_str.encode("utf-8")))
-                pixmap = QPixmap(size, size)
-                pixmap.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(pixmap)
-                renderer.render(painter)
-                painter.end()
-                self._piece_pixmap_cache[cache_key] = pixmap
-            else:
-                self._piece_pixmap_cache[cache_key] = None
+            pixmap = cached_piece_pixmap(
+                get_current_theme_name(),
+                symbol,
+                max(1, round(size * dpr)),
+                dpr=dpr,
+            )
+            self._piece_pixmap_cache[cache_key] = (
+                pixmap if not pixmap.isNull() else None
+            )
         return self._piece_pixmap_cache[cache_key]
 
     def _create_book_row_widget(self, san, info_text, piece_symbol=None, stats=None):

@@ -1,54 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Visual previews for board and piece themes."""
 
-import xml.etree.ElementTree as ET
+from __future__ import annotations
 
-from defusedxml.ElementTree import fromstring as safe_fromstring
-from PyQt6.QtCore import QByteArray, QSize, Qt
-from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtSvgWidgets import QSvgWidget
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtWidgets import QWidget
 
 from src.constants import DEFAULT_BOARD_THEME
-from src.gui.board.piece_themes import get_piece_defs
-from src.gui.board.svg_board import add_svg_rect, add_svg_use
+from src.gui.board.canvas import cached_piece_pixmap
 from src.gui.styles import Styles
 
+_THEME_PREVIEW_PLACEMENTS = (
+    ("r", 0, 0),
+    ("n", 1, 0),
+    ("b", 2, 0),
+    ("q", 3, 0),
+    ("R", 0, 3),
+    ("N", 1, 3),
+    ("B", 2, 3),
+    ("Q", 3, 3),
+)
 
-def _svg_with_pieces(
-    board_theme: str,
-    piece_theme: str,
-    squares: int,
-    placements: list[tuple[str, int, int]],
-) -> bytes:
-    square = 45
-    size = squares * square
-    colors = Styles.get_board_colors(board_theme)
-    svg = ET.Element(
-        "svg",
-        {
-            "xmlns": "http://www.w3.org/2000/svg",
-            "xmlns:xlink": "http://www.w3.org/1999/xlink",
-            "viewBox": f"0 0 {size} {size}",
-            "width": str(size),
-            "height": str(size),
-        },
-    )
-    defs = ET.SubElement(svg, "defs")
-    wrapped = f'<root xmlns="http://www.w3.org/2000/svg">{get_piece_defs(piece_theme)}</root>'
-    try:
-        for element in safe_fromstring(wrapped):
-            defs.append(element)
-    except ET.ParseError:
-        pass
-
-    for row in range(squares):
-        for column in range(squares):
-            fill = colors["light"] if (row + column) % 2 == 0 else colors["dark"]
-            add_svg_rect(svg, column * square, row * square, square, square, fill)
-
-    for symbol, column, row in placements:
-        add_svg_use(svg, f"#{symbol}", column * square, row * square)
-    return ET.tostring(svg, encoding="utf-8")
+_CARD_PREVIEW_PLACEMENTS = (
+    ("K", 0, 0),
+    ("q", 1, 0),
+    ("N", 0, 1),
+    ("p", 1, 1),
+)
 
 
 def board_swatch(theme_name: str, size: int = 64) -> QPixmap:
@@ -73,37 +52,51 @@ def board_swatch(theme_name: str, size: int = 64) -> QPixmap:
     return pixmap
 
 
+def _draw_piece(
+    painter: QPainter,
+    piece_theme: str,
+    symbol: str,
+    column: int,
+    row: int,
+    cell: float,
+    dpr: float,
+) -> None:
+    pixel_size = max(1, round(cell * dpr))
+    pixmap = cached_piece_pixmap(piece_theme, symbol, pixel_size, dpr=dpr)
+    if pixmap.isNull():
+        return
+    painter.drawPixmap(QPointF(column * cell, row * cell), pixmap)
+
+
 def piece_theme_preview(
     piece_theme: str,
     board_theme: str = DEFAULT_BOARD_THEME,
     size: int = 96,
 ) -> QPixmap:
     """A 2x2 board preview showing four pieces from a theme."""
-    svg = _svg_with_pieces(
-        board_theme,
-        piece_theme,
-        squares=2,
-        placements=[
-            ("white-king", 0, 0),
-            ("black-queen", 1, 0),
-            ("white-knight", 0, 1),
-            ("black-pawn", 1, 1),
-        ],
-    )
-    renderer = QSvgRenderer(QByteArray(svg))
-    image = QImage(size, size, QImage.Format.Format_ARGB32)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
+    size = max(1, int(size))
+    colors = Styles.get_board_colors(board_theme)
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    renderer.render(painter)
+    cell = size / 2
+    for row in range(2):
+        for column in range(2):
+            fill = colors["light"] if (row + column) % 2 == 0 else colors["dark"]
+            painter.fillRect(
+                QRectF(column * cell, row * cell, cell, cell), QColor(fill)
+            )
+    for symbol, column, row in _CARD_PREVIEW_PLACEMENTS:
+        _draw_piece(painter, piece_theme, symbol, column, row, cell, 1.0)
     painter.end()
-    return QPixmap.fromImage(image)
+    return pixmap
 
 
-class BoardThemePreview(QSvgWidget):
+class BoardThemePreview(QWidget):
     """Live 4x4 board preview for the selected board and piece themes."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setMinimumSize(QSize(220, 220))
         self.setMaximumSize(QSize(220, 220))
@@ -117,19 +110,40 @@ class BoardThemePreview(QSvgWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        svg = _svg_with_pieces(
-            self._board_theme,
-            self._piece_theme,
-            squares=4,
-            placements=[
-                ("black-rook", 0, 0),
-                ("black-knight", 1, 0),
-                ("black-bishop", 2, 0),
-                ("black-queen", 3, 0),
-                ("white-rook", 0, 3),
-                ("white-knight", 1, 3),
-                ("white-bishop", 2, 3),
-                ("white-queen", 3, 3),
-            ],
-        )
-        self.load(QByteArray(svg))
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        del event
+        side = min(self.width(), self.height())
+        if side <= 0:
+            return
+
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        cell = side / 4.0
+        colors = Styles.get_board_colors(self._board_theme)
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            for row in range(4):
+                for column in range(4):
+                    fill = (
+                        colors["light"]
+                        if (row + column) % 2 == 0
+                        else colors["dark"]
+                    )
+                    painter.fillRect(
+                        QRectF(column * cell, row * cell, cell, cell),
+                        QColor(fill),
+                    )
+            for symbol, column, row in _THEME_PREVIEW_PLACEMENTS:
+                _draw_piece(
+                    painter,
+                    self._piece_theme,
+                    symbol,
+                    column,
+                    row,
+                    cell,
+                    dpr,
+                )
+        finally:
+            painter.end()

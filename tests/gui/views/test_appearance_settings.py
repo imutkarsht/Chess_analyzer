@@ -198,6 +198,52 @@ def test_tooltips_toggle_persists_and_updates_the_manager(qapp):
     manager.shutdown()
 
 
+def test_board_gallery_keeps_its_four_column_layout(qapp):
+    """Board swatches stay in the original compact 4-column grid."""
+    widget = BoardPiecesSettings(make_config())
+    widget.resize(1440, 700)
+    widget.show()
+    qapp.processEvents()
+    widget._relayout_gallery(force=True)
+
+    assert widget._gallery_signature is not None
+    assert widget._gallery_signature[2] == 4
+    assert widget.gallery_panel.width() == 280
+    widget.hide()
+    widget.deleteLater()
+
+
+def test_piece_gallery_keeps_its_four_column_max(qapp, monkeypatch):
+    """Many piece themes still wrap at four columns like the board gallery."""
+    from PyQt6.QtGui import QPixmap
+
+    from src.gui.board import piece_themes
+    from src.gui.views.settings import board_pieces_settings
+
+    monkeypatch.setattr(
+        board_pieces_settings,
+        "piece_theme_preview",
+        lambda *_args, **_kwargs: QPixmap(96, 96),
+    )
+    monkeypatch.setattr(
+        piece_themes,
+        "get_piece_theme_names",
+        lambda: [f"Theme {index}" for index in range(6)],
+    )
+
+    widget = BoardPiecesSettings(make_config())
+    widget.tabs.set_current_index(1)
+    widget.resize(1440, 700)
+    widget.show()
+    qapp.processEvents()
+    widget._relayout_gallery(force=True)
+
+    assert widget._gallery_signature is not None
+    assert widget._gallery_signature[2] == 4
+    widget.hide()
+    widget.deleteLater()
+
+
 def test_board_theme_change_persists_and_requests_repaint(qapp):
     config = make_config()
     widget = BoardPiecesSettings(config)

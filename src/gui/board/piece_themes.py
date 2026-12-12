@@ -1,31 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """
 Chess piece theme loader for custom board rendering.
 
-This module is a thin loader that reads SVG piece graphics from the
-``assets/pieces/`` directory at runtime. The graphics themselves live in
-external SVG files so the GPL-3.0 project source and the
-third-party CC BY-SA / GPLv2+ graphics remain physically separate.
+This module resolves SVG piece graphics from ``assets/pieces/`` and the
+user theme directory. The graphics themselves live in external SVG files so
+the GPL-3.0 project source and the third-party CC BY-SA / GPLv2+ graphics
+remain physically separate.
 
-The piece graphics are the **Cburnett** set, originally by
-Colin M.L. Burnett, distributed via Wikimedia Commons:
+The piece graphics shipped with the app are the **Cburnett** set, originally
+by Colin M.L. Burnett, distributed via Wikimedia Commons:
     https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces
 They are dual-licensed under GPLv2+ and CC BY-SA 3.0 (Unported); this project
 uses the GPLv2+ option.
 
-They are NOT covered by the GPL-3.0 licence that applies to the rest
-of this project. See ``assets/pieces/THIRD-PARTY-README.md`` and the
-project root ``THIRD-PARTY-NOTICES.md`` file for the full attribution and
-license terms.
+They are NOT covered by the GPL-3.0 licence that applies to the rest of this
+project. See ``assets/pieces/THIRD-PARTY-README.md`` and the project root
+``THIRD-PARTY-NOTICES.md`` file for the full attribution and license terms.
+
+The loader deliberately does not parse path geometry. Each piece is rendered
+from its original SVG file directly into a square pixmap, so the root
+``viewBox`` is the only coordinate system the app needs to understand.
 """
 
-import os
-import re
+from __future__ import annotations
+
+import hashlib
 import shutil
 import xml.etree.ElementTree as ET
 from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-import chess
+from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import parse as safe_parse
+
+if TYPE_CHECKING:
+    from PyQt6.QtGui import QImage
 
 from src.utils.logger import logger
 from src.utils.path_utils import get_resource_path, get_user_data_dir
@@ -49,94 +59,250 @@ STANDARD_THEME_FILES = {
 }
 
 SHORT_THEME_FILES = {
-    "K": "wk.svg", "Q": "wq.svg", "R": "wr.svg", "B": "wb.svg",
-    "N": "wn.svg", "P": "wp.svg",
-    "k": "bk.svg", "q": "bq.svg", "r": "br.svg", "b": "bb.svg",
-    "n": "bn.svg", "p": "bp.svg",
+    "K": "wk.svg",
+    "Q": "wq.svg",
+    "R": "wr.svg",
+    "B": "wb.svg",
+    "N": "wn.svg",
+    "P": "wp.svg",
+    "k": "bk.svg",
+    "q": "bq.svg",
+    "r": "br.svg",
+    "b": "bb.svg",
+    "n": "bn.svg",
+    "p": "bp.svg",
+}
+
+# Both the compact Lichess-style names and the descriptive names shipped with
+# the built-in set are accepted. Matching is case-insensitive.
+THEME_FILE_CANDIDATES = {
+    symbol: (SHORT_THEME_FILES[symbol], STANDARD_THEME_FILES[symbol])
+    for symbol in STANDARD_THEME_FILES
 }
 
 PIECE_THEMES: dict[str, dict[str, str]] = {
     "Standard": STANDARD_THEME_FILES,
 }
 
-REQUIRED_THEME_FILES = set(SHORT_THEME_FILES.values())
-_PIECE_TYPE_INDEX = {"p": 1, "n": 2, "b": 3, "r": 4, "q": 5, "k": 6}
-
-
-def _expected_id(symbol: str) -> str:
-    """Return the SVG element id that board.py references via <use>."""
-    color = "white" if symbol.isupper() else "black"
-    return f"{color}-{chess.PIECE_NAMES[_PIECE_TYPE_INDEX[symbol.lower()]]}"
-
 
 def get_user_themes_dir() -> str:
-    themes_dir = os.path.join(get_user_data_dir(), USER_THEMES_DIR_NAME)
-    os.makedirs(themes_dir, exist_ok=True)
-    return themes_dir
+    """Return the user theme directory, creating it if necessary."""
+    themes_dir = Path(get_user_data_dir()) / USER_THEMES_DIR_NAME
+    themes_dir.mkdir(parents=True, exist_ok=True)
+    return str(themes_dir)
+
+
+def _resolve_theme_files(folder: Path) -> tuple[dict[str, str], list[str]]:
+    """Resolve the 12 piece files in *folder* without assuming filename case.
+
+    Directory entries keep their real spelling, so the returned paths remain
+    valid on case-sensitive filesystems even when the user has ``wP.svg``.
+    """
+    if not folder.is_dir():
+        return {}, [f"Folder does not exist: {folder}"]
+
+    try:
+        entries = sorted(folder.iterdir(), key=lambda entry: entry.name.lower())
+    except OSError as exc:
+        return {}, [f"Cannot read theme folder: {exc}"]
+
+    by_lower: dict[str, list[Path]] = {}
+    for entry in entries:
+        if entry.is_file() and entry.suffix.lower() == ".svg":
+            by_lower.setdefault(entry.name.lower(), []).append(entry)
+
+    resolved: dict[str, str] = {}
+    errors: list[str] = []
+    for symbol, candidates in THEME_FILE_CANDIDATES.items():
+        matches: list[Path] = []
+        for candidate in candidates:
+            matches.extend(by_lower.get(candidate.lower(), []))
+
+        if not matches:
+            errors.append(
+                f"{symbol}: expected one of {', '.join(candidates)}"
+            )
+            continue
+
+        chosen = matches[0]
+        for candidate in candidates:
+            exact = [path for path in matches if path.name == candidate]
+            if exact:
+                chosen = exact[0]
+                break
+        resolved[symbol] = str(chosen)
+
+    return resolved, errors
+
+
+def _fingerprint_files(files: dict[str, str]) -> str | None:
+    """Return a stable SHA-256 fingerprint for one resolved piece set."""
+    hasher = hashlib.sha256(b"piece-theme-v1\0")
+    try:
+        for symbol in sorted(files):
+            path = Path(files[symbol])
+            size = path.stat().st_size
+            hasher.update(symbol.encode("utf-8"))
+            hasher.update(b"\0")
+            hasher.update(size.to_bytes(8, "big"))
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(65536), b""):
+                    hasher.update(chunk)
+    except OSError as exc:
+        logger.debug(f"Cannot fingerprint piece files: {exc}")
+        return None
+    return hasher.hexdigest()
+
+
+def find_duplicate_theme(folder_path: str) -> str | None:
+    """Return the registered theme with identical piece files, if any.
+
+    Only the 12 resolved piece SVGs participate. Folder names, extra files,
+    and file timestamps are deliberately ignored.
+    """
+    source_files, errors = _resolve_theme_files(Path(folder_path))
+    if errors:
+        return None
+
+    source_fingerprint = _fingerprint_files(source_files)
+    if source_fingerprint is None:
+        return None
+
+    for theme_name in PIECE_THEMES:
+        theme_files = _load_theme(theme_name)
+        if _fingerprint_files(theme_files) == source_fingerprint:
+            return theme_name
+    return None
 
 
 def validate_theme_folder(folder_path: str) -> tuple[bool, list[str]]:
-    """Check *folder_path* contains all 12 required SVG files (existence + valid XML)."""
-    errors: list[str] = []
+    """Check *folder_path* contains 12 valid, renderable SVG files."""
+    folder = Path(folder_path)
+    resolved, errors = _resolve_theme_files(folder)
+    if errors:
+        return False, errors
 
-    if not os.path.isdir(folder_path):
-        return False, [f"Folder does not exist: {folder_path}"]
-
-    missing = []
-    for filename in sorted(REQUIRED_THEME_FILES):
-        if not os.path.isfile(os.path.join(folder_path, filename)):
-            missing.append(filename)
-
-    if missing:
-        errors.append(
-            f"Missing {len(missing)} of 12 required files: {', '.join(missing)}"
-        )
-
-    for filename in sorted(REQUIRED_THEME_FILES):
-        file_path = os.path.join(folder_path, filename)
-        if not os.path.isfile(file_path):
-            continue
+    for file_path in resolved.values():
         try:
-            _extract_g_element(file_path)
-        except ET.ParseError:
-            errors.append(f"{filename} is not valid XML/SVG")
-        except OSError as e:
-            errors.append(f"{filename}: {e}")
+            safe_parse(str(file_path))
+        except (ET.ParseError, DefusedXmlException):
+            errors.append(f"{Path(file_path).name} is not valid XML/SVG")
+        except OSError as exc:
+            errors.append(f"{Path(file_path).name}: {exc}")
 
+    if errors:
+        return False, errors
+
+    errors.extend(_validate_rendered_pieces(resolved))
     return len(errors) == 0, errors
 
 
+def _validate_rendered_pieces(resolved: dict[str, str]) -> list[str]:
+    """Return errors for SVG files Qt cannot render or that render empty."""
+    # Local imports keep the theme loader free of Qt at module import time.
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
+
+    errors: list[str] = []
+    for symbol, file_path in resolved.items():
+        renderer = QSvgRenderer(file_path)
+        if not renderer.isValid():
+            errors.append(f"{Path(file_path).name} is not a renderable SVG")
+            continue
+
+        renderer.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+        image = QImage(32, 32, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        try:
+            renderer.render(painter)
+        finally:
+            painter.end()
+
+        if not _image_has_visible_pixels(image):
+            errors.append(
+                f"{Path(file_path).name} renders no visible {symbol} piece"
+            )
+
+    return errors
+
+
+def _image_has_visible_pixels(image: QImage) -> bool:
+    """Return True as soon as one non-transparent pixel is found."""
+    for y in range(image.height()):
+        for x in range(image.width()):
+            if image.pixelColor(x, y).alpha() > 0:
+                return True
+    return False
+
+
 def import_theme_from_folder(folder_path: str) -> str | None:
-    """Validate, copy, and register a user piece-theme folder. Returns the theme name or None."""
+    """Validate, copy, and register a user piece-theme folder.
+
+    Returns the theme name, or None when validation or copying fails.
+    """
     is_valid, validation_errors = validate_theme_folder(folder_path)
     if not is_valid:
         logger.error(f"Cannot import theme: {validation_errors}")
         return None
 
-    base_name = os.path.basename(os.path.normpath(folder_path))
-    if not base_name:
-        base_name = "Imported Theme"
+    duplicate = find_duplicate_theme(folder_path)
+    if duplicate is not None:
+        logger.info(f"Theme {folder_path!r} is already imported as {duplicate!r}")
+        return None
 
-    # "Standard" is reserved for the built-in Cburnett set
+    source = Path(folder_path)
+    base_name = source.resolve().name or "Imported Theme"
+
+    # "Standard" is reserved for the built-in Cburnett set.
     if base_name == "Standard":
         base_name = "Custom Standard"
 
     final_name = _unique_theme_name(base_name)
-
-    dest = os.path.join(get_user_themes_dir(), final_name)
+    dest = Path(get_user_themes_dir()) / final_name
     try:
-        if os.path.exists(dest):
+        if dest.is_dir():
             shutil.rmtree(dest)
-        shutil.copytree(folder_path, dest)
-    except Exception as e:
-        logger.error(f"Failed to copy theme folder to {dest}: {e}")
+        elif dest.exists():
+            dest.unlink()
+        shutil.copytree(source, dest)
+    except OSError as exc:
+        logger.error(f"Failed to copy theme folder to {dest}: {exc}")
         return None
 
     scan_user_themes()
     clear_theme_cache()
 
-    logger.info(f"Imported piece theme {final_name!r} from {folder_path}")
+    logger.info(f"Imported piece theme {final_name!r} from {source}")
     return final_name
+
+
+def delete_theme(theme_name: str) -> bool:
+    """Delete one user-imported theme folder.
+
+    The built-in ``Standard`` theme is never removable, and the target must be
+    a direct child of the user theme directory.
+    """
+    if theme_name == "Standard" or theme_name not in PIECE_THEMES:
+        return False
+
+    themes_dir = Path(get_user_themes_dir()).resolve()
+    theme_dir = (themes_dir / theme_name).resolve()
+    if theme_dir.parent != themes_dir or not theme_dir.is_dir():
+        logger.error(f"Refusing to delete unsafe theme path: {theme_dir}")
+        return False
+
+    try:
+        shutil.rmtree(theme_dir)
+    except OSError as exc:
+        logger.error(f"Failed to delete piece theme {theme_name!r}: {exc}")
+        return False
+
+    scan_user_themes()
+    clear_theme_cache()
+    logger.info(f"Deleted piece theme {theme_name!r}")
+    return True
 
 
 def _unique_theme_name(base_name: str) -> str:
@@ -150,449 +316,61 @@ def _unique_theme_name(base_name: str) -> str:
 
 
 def scan_user_themes() -> None:
-    """Scan the user themes directory and register valid themes."""
-    user_dir = get_user_themes_dir()
-
+    """Register every complete theme folder in the user theme directory."""
+    user_dir = Path(get_user_themes_dir())
     new_themes: dict[str, dict[str, str]] = {"Standard": STANDARD_THEME_FILES}
 
-    if os.path.isdir(user_dir):
-        for entry in sorted(os.listdir(user_dir)):
-            theme_dir = os.path.join(user_dir, entry)
-            if not os.path.isdir(theme_dir):
-                continue
-            if not _has_required_files(theme_dir):
-                logger.debug(f"Skipping incomplete theme folder {entry!r}")
-                continue
-            abs_files: dict[str, str] = {}
-            for symbol, rel_path in SHORT_THEME_FILES.items():
-                abs_files[symbol] = os.path.join(theme_dir, rel_path)
-            new_themes[entry] = abs_files
+    try:
+        entries = sorted(user_dir.iterdir(), key=lambda entry: entry.name)
+    except OSError as exc:
+        logger.error(f"Cannot scan user theme directory {user_dir}: {exc}")
+        entries = []
+
+    for entry in entries:
+        if not entry.is_dir() or entry.name == "Standard":
+            continue
+        resolved, errors = _resolve_theme_files(entry)
+        if errors:
+            logger.debug(f"Skipping incomplete theme folder {entry.name!r}: {errors}")
+            continue
+        new_themes[entry.name] = resolved
 
     PIECE_THEMES.clear()
     PIECE_THEMES.update(new_themes)
 
 
-def _has_required_files(theme_dir: str) -> bool:
-    """Return True if *theme_dir* contains all 12 required files."""
-    for filename in REQUIRED_THEME_FILES:
-        if not os.path.isfile(os.path.join(theme_dir, filename)):
-            return False
-    return True
-
-
-_RE_NUM = re.compile(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?")
-_RE_URL_REF = re.compile(r"url\(\s*#([^)\s]+)\s*\)")
-
-
-def _prefix_def_refs(elem: ET.Element, prefix: str) -> None:
-    """Prefix ``url(#id)`` and ``href=\"#id\"`` references in *elem* with *prefix*."""
-    for child in elem.iter():
-        for attr in list(child.attrib):
-            val = child.attrib[attr]
-            new_val = _RE_URL_REF.sub(
-                lambda m: f"url(#{prefix}_{m.group(1)})", val
-            )
-            if attr == "href" and val.startswith("#") and len(val) > 1:
-                new_val = f"#{prefix}_{val[1:]}"
-            if new_val != val:
-                child.attrib[attr] = new_val
-
-
-def _parse_path_points(d: str) -> list[tuple[float, float]]:
-    """Extract all (x, y) coordinate pairs from SVG path data."""
-    tokens = re.findall(
-        r"[MLHVCSQTAZmlhvcsqtaz]|-?\d*\.?\d+(?:[eE][-+]?\d+)?", d
-    )
-    points = []
-    i = 0
-    cur_x = cur_y = 0.0
-
-    while i < len(tokens):
-        cmd = tokens[i]
-        i += 1
-        nums = []
-        while i < len(tokens) and re.match(r"^-?\d", tokens[i]):
-            nums.append(float(tokens[i]))
-            i += 1
-
-        j = 0
-        while j < len(nums):
-            if cmd in "Zz":
-                break
-            elif cmd in "Hh":
-                x = nums[j]
-                j += 1
-                cur_x = cur_x + x if cmd.islower() else x
-                points.append((cur_x, cur_y))
-            elif cmd in "Vv":
-                y = nums[j]
-                j += 1
-                cur_y = cur_y + y if cmd.islower() else y
-                points.append((cur_x, cur_y))
-            elif cmd in "Aa":
-                if j + 7 <= len(nums):
-                    x = nums[j + 5]
-                    y = nums[j + 6]
-                    j += 7
-                    cur_x = cur_x + x if cmd.islower() else x
-                    cur_y = cur_y + y if cmd.islower() else y
-                    points.append((cur_x, cur_y))
-                else:
-                    break
-            elif cmd in "Cc":
-                if j + 6 <= len(nums):
-                    pts = nums[j:j + 6]
-                    j += 6
-                    if cmd.islower():
-                        pts[0] += cur_x
-                        pts[1] += cur_y
-                        pts[2] += cur_x
-                        pts[3] += cur_y
-                        pts[4] += cur_x
-                        pts[5] += cur_y
-                    points.extend([(pts[0], pts[1]), (pts[2], pts[3]), (pts[4], pts[5])])
-                    cur_x, cur_y = pts[4], pts[5]
-                else:
-                    break
-            elif cmd in "SsQq":
-                if j + 4 <= len(nums):
-                    pts = nums[j:j + 4]
-                    j += 4
-                    if cmd.islower():
-                        pts[0] += cur_x
-                        pts[1] += cur_y
-                        pts[2] += cur_x
-                        pts[3] += cur_y
-                    points.extend([(pts[0], pts[1]), (pts[2], pts[3])])
-                    cur_x, cur_y = pts[2], pts[3]
-                else:
-                    break
-            elif cmd in "Tt":
-                if j + 2 <= len(nums):
-                    x = nums[j]
-                    y = nums[j + 1]
-                    j += 2
-                    if cmd.islower():
-                        x += cur_x
-                        y += cur_y
-                    points.append((x, y))
-                    cur_x, cur_y = x, y
-                else:
-                    break
-            else:  # M, L, m, l
-                if j + 2 <= len(nums):
-                    x = nums[j]
-                    y = nums[j + 1]
-                    j += 2
-                    if cmd.islower():
-                        cur_x += x
-                        cur_y += y
-                    else:
-                        cur_x, cur_y = x, y
-                    points.append((cur_x, cur_y))
-                else:
-                    break
-
-    return points
-
-
-def _parse_points_attr(attr: str) -> list[tuple[float, float]]:
-    """Parse SVG points attribute into coordinate pairs."""
-    nums = list(map(float, _RE_NUM.findall(attr)))
-    return [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
-
-
-def _strip_ns(elem: ET.Element) -> None:
-    """Strip XML namespace from *elem* tags and attribute keys in-place."""
-    if "}" in elem.tag:
-        elem.tag = elem.tag.split("}", 1)[1]
-    for child in elem.iter():
-        if "}" in child.tag:
-            child.tag = child.tag.split("}", 1)[1]
-        ns_keys = [k for k in child.attrib if "}" in k]
-        for k in ns_keys:
-            child.attrib[k.split("}", 1)[1]] = child.attrib.pop(k)
-
-
-def _get_svg_canvas(root: ET.Element) -> tuple[float, float] | None:
-    """Return (width, height) from viewBox or width/height attributes."""
-    viewbox = root.get("viewBox", "")
-    if viewbox:
-        parts = viewbox.split()
-        if len(parts) == 4:
-            return float(parts[2]), float(parts[3])
-
-    w_str = root.get("width", "")
-    h_str = root.get("height", "")
-    if w_str and h_str:
-        try:
-            return (float(_RE_NUM.search(w_str).group()),
-                    float(_RE_NUM.search(h_str).group()))
-        except (ValueError, AttributeError):
-            pass
-
-    return None
-
-
-@lru_cache(maxsize=128)
-def _get_content_bbox(svg_path: str) -> tuple[float, float, float, float]:
-    """Return (min_x, min_y, max_x, max_y) of all graphical elements in *svg_path*."""
-    tree = safe_parse(svg_path)
-    root = tree.getroot()
-
-    min_x = min_y = float("inf")
-    max_x = max_y = float("-inf")
-
-    def _accumulate(x: float, y: float) -> None:
-        nonlocal min_x, min_y, max_x, max_y
-        min_x = min(min_x, x)
-        min_y = min(min_y, y)
-        max_x = max(max_x, x)
-        max_y = max(max_y, y)
-
-    for elem in root.iter():
-        tag = elem.tag.split("}", 1)[1] if "}" in elem.tag else elem.tag
-
-        t = elem.get("transform", "")
-        m = re.search(r"matrix\(([^)]+)\)", t)
-        if m:
-            values = list(map(float, _RE_NUM.findall(m.group(1))))
-            if len(values) == 6:
-                a, b, c, d_val, e, f = values
-            else:
-                a, b, c, d_val, e, f = 1.0, 0.0, 0.0, 1.0, 0.0, 0.0
-        else:
-            a, b, c, d_val, e, f = 1.0, 0.0, 0.0, 1.0, 0.0, 0.0
-
-        def _apply(x: float, y: float, a=a, b=b, c=c, d_val=d_val, e=e, f=f) -> tuple[float, float]:
-            return a * x + c * y + e, b * x + d_val * y + f
-
-        if tag == "path":
-            d = elem.get("d", "")
-            if not d:
-                continue
-            for px, py in _parse_path_points(d):
-                _accumulate(*_apply(px, py))
-
-        elif tag in ("polygon", "polyline"):
-            pts = elem.get("points", "")
-            if not pts:
-                continue
-            for px, py in _parse_points_attr(pts):
-                _accumulate(*_apply(px, py))
-
-        elif tag == "circle":
-            cx = float(elem.get("cx", 0))
-            cy = float(elem.get("cy", 0))
-            r = float(elem.get("r", 0))
-            for px, py in [(cx - r, cy - r), (cx + r, cy + r)]:
-                _accumulate(*_apply(px, py))
-
-        elif tag == "rect":
-            rx = float(elem.get("x", 0))
-            ry = float(elem.get("y", 0))
-            rw = float(elem.get("width", 0))
-            rh = float(elem.get("height", 0))
-            for px, py in [(rx, ry), (rx + rw, ry), (rx, ry + rh), (rx + rw, ry + rh)]:
-                _accumulate(*_apply(px, py))
-
-        elif tag == "ellipse":
-            cx = float(elem.get("cx", 0))
-            cy = float(elem.get("cy", 0))
-            rx = float(elem.get("rx", 0))
-            ry = float(elem.get("ry", 0))
-            for px, py in [(cx - rx, cy - ry), (cx + rx, cy + ry)]:
-                _accumulate(*_apply(px, py))
-
-    if min_x == float("inf"):
-        return 0.0, 0.0, 0.0, 0.0
-
-    return min_x, min_y, max_x, max_y
-
-
-def _extract_g_element(
-    svg_path: str,
-    element_id: str | None = None,
-    target_size: int | None = None,
-    symbol: str | None = None,
-) -> str:
-    """
-    Read an SVG file and return the inner ``<g>...</g>`` string.
-    """
-    tree = safe_parse(svg_path)
-    root = tree.getroot()
-
-    g_elements = [
-        child
-        for child in root
-        if (child.tag.endswith("}g") or child.tag == "g")
-    ]
-
-    if len(g_elements) == 1:
-        g_elem = g_elements[0]
-    else:
-        g_elem = ET.Element("g")
-        for child in root:
-            local_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
-            if local_tag in {"defs", "metadata", "namedview", "title", "script", "style"}:
-                continue
-            g_elem.append(child)
-
-    # Auto-scale to target size
-    if target_size is not None:
-        canvas = _get_svg_canvas(root)
-        if canvas is not None and canvas != (target_size, target_size):
-            bbox = _get_content_bbox(svg_path)
-            bw = bbox[2] - bbox[0]
-            bh = bbox[3] - bbox[1]
-            if bw > 0 and bh > 0:
-                scale = min(target_size / bw, target_size / bh)
-                cx = (bbox[0] + bbox[2]) / 2.0
-                cy = (bbox[1] + bbox[3]) / 2.0
-                tx = target_size / 2.0 - cx * scale
-                ty = target_size / 2.0 - cy * scale
-                wrapper = ET.Element("g", {
-                    "transform": f"translate({tx:.2f},{ty:.2f}) "
-                                 f"scale({scale:.6f})"
-                })
-                if element_id:
-                    wrapper.set("id", element_id)
-                    element_id = None
-                wrapper.append(g_elem)
-                g_elem = wrapper
-
-    if element_id is not None:
-        g_elem.set("id", element_id)
-
-    _strip_ns(g_elem)
-
-    if symbol:
-        _prefix_def_refs(g_elem, symbol)
-
-    return ET.tostring(g_elem, encoding="unicode")
-
-
 @lru_cache(maxsize=16)
-def _load_theme_cached(theme_name: str) -> dict:
+def _load_theme_cached(theme_name: str) -> dict[str, str]:
     return _load_theme(theme_name)
 
 
-@lru_cache(maxsize=16)
-def _collect_theme_defs_cached(theme_name: str) -> str:
-    return _collect_theme_defs(theme_name)
-
-
-def _collect_theme_defs(theme_name: str) -> str:
-    """Collect and deduplicate ``<defs>`` children from each SVG in *theme_name*.
-
-    Returns concatenated gradient/filter elements (no wrapping ``<defs>``).
-    """
-    theme_files = PIECE_THEMES.get(theme_name, STANDARD_THEME_FILES)
-    seen_ids: set[str] = set()
-    defs_children: list[str] = []
-
-    for symbol, file_path in theme_files.items():
-        if os.path.isabs(file_path):
-            svg_path = file_path
-        else:
-            svg_path = get_resource_path(
-                os.path.join(PIECE_ASSETS_DIR, file_path)
-            )
-
-        try:
-            tree = safe_parse(svg_path)
-        except (FileNotFoundError, ET.ParseError):
-            continue
-        root = tree.getroot()
-
-        for child in root:
-            tag = child.tag
-            local = tag.split("}", 1)[1] if "}" in tag else tag
-            if local != "defs":
-                continue
-            for def_child in child:
-                def_id = def_child.get("id")
-                prefixed = f"{symbol}_{def_id}" if def_id else None
-                if prefixed and prefixed in seen_ids:
-                    continue
-                if prefixed:
-                    seen_ids.add(prefixed)
-                    def_child.set("id", prefixed)
-                _strip_ns(def_child)
-                if prefixed:
-                    _prefix_def_refs(def_child, symbol)
-                defs_children.append(ET.tostring(def_child, encoding="unicode"))
-
-    if not defs_children:
-        return ""
-
-    return "".join(defs_children) + "\n"
-
-
-def _load_theme(theme_name: str) -> dict:
-    """Return ``{piece_symbol: <g>...</g>}`` for *theme_name*.
-
-    Args:
-        theme_name: The theme name (a key of :data:`PIECE_THEMES`).
-
-    Returns:
-        Dict mapping piece symbol to the corresponding ``<g>`` string.
-    """
+def _load_theme(theme_name: str) -> dict[str, str]:
+    """Return ``{piece_symbol: absolute_svg_path}`` for *theme_name*."""
     theme_files = PIECE_THEMES.get(theme_name, STANDARD_THEME_FILES)
     pieces: dict[str, str] = {}
     for symbol, file_path in theme_files.items():
-        if os.path.isabs(file_path):
-            svg_path = file_path
+        path = Path(file_path)
+        if path.is_absolute():
+            pieces[symbol] = str(path)
         else:
-            svg_path = get_resource_path(
-                os.path.join(PIECE_ASSETS_DIR, file_path)
+            pieces[symbol] = get_resource_path(
+                str(Path(PIECE_ASSETS_DIR) / path)
             )
-        pieces[symbol] = _extract_g_element(
-            svg_path, element_id=_expected_id(symbol), target_size=45,
-            symbol=symbol,
-        )
     return pieces
 
 
-def get_piece_defs(theme_name: str = "Standard") -> str:
-    """Return SVG pieces for *theme_name* (gradient defs + 12 ``<g>`` elements).
-
-    Falls back to Standard on failure, then to empty string.
-    """
-    try:
-        pieces = _load_theme_cached(theme_name)
-        defs_block = _collect_theme_defs_cached(theme_name)
-        return defs_block + "\n".join(
-            pieces[symbol] for symbol in STANDARD_THEME_FILES
-        )
-    except Exception as e:
-        logger.error(f"Failed to load piece theme {theme_name!r}: {e}")
-        if theme_name != "Standard":
-            logger.info("Attempting fallback to 'Standard' piece theme.")
-            try:
-                pieces = _load_theme_cached("Standard")
-                return "\n".join(
-                    pieces[symbol] for symbol in STANDARD_THEME_FILES
-                )
-            except Exception as fallback_err:
-                logger.error(
-                    f"Failed to load fallback 'Standard' piece theme: {fallback_err}"
-                )
-        return ""
-
-
-def get_piece_theme_names() -> list:
+def get_piece_theme_names() -> list[str]:
     return list(PIECE_THEMES.keys())
 
 
 def get_current_theme_name() -> str:
     from src.utils.config import ConfigManager
+
     return ConfigManager().piece_theme
 
 
 def clear_theme_cache() -> None:
     _load_theme_cached.cache_clear()
-    _collect_theme_defs_cached.cache_clear()
 
 
 scan_user_themes()

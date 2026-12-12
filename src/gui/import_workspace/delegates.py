@@ -309,6 +309,7 @@ class BoardDelegate(ImportRowDelegate):
                 candidate.last_fen,
                 candidate.last_move_uci,
                 candidate.is_chess960,
+                dpr=max(1.0, float(painter.device().devicePixelRatioF())),
             )
 
         painter.save()
@@ -338,6 +339,8 @@ class BoardDelegate(ImportRowDelegate):
         fen: str,
         last_move_uci: str | None = None,
         chess960: bool = False,
+        *,
+        dpr: float = 1.0,
     ) -> QPixmap | None:
         pixmap = render_mini_board_pixmap(
             fen,
@@ -346,5 +349,6 @@ class BoardDelegate(ImportRowDelegate):
                 chess960=chess960,
                 last_move_uci=last_move_uci,
             ),
+            dpr=dpr,
         )
         return None if pixmap.isNull() else pixmap
