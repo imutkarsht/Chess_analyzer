@@ -40,20 +40,6 @@ from src.utils.logger import logger
 from src.workers.polyglot_worker import PolyglotBookStatsWorker
 
 
-def _book_metadata(path: str) -> tuple[int | None, str]:
-    file_path = Path(path)
-    try:
-        size = file_path.stat().st_size
-    except OSError:
-        return None, "File missing"
-    try:
-        with chess.polyglot.open_reader(str(file_path)) as reader:
-            records = len(reader)
-        return records, format_bytes(size)
-    except (OSError, ValueError):
-        return None, format_bytes(size)
-
-
 class BookInspectorPanel(QWidget):
     """Inspect metadata, moves, and optional whole-book statistics."""
 
@@ -87,7 +73,11 @@ class BookInspectorPanel(QWidget):
         meta_row = QHBoxLayout()
         meta_row.setContentsMargins(0, 0, 0, 0)
         meta_row.setSpacing(6)
-        records, size = _book_metadata(book_path)
+        records = self._service.record_count(self._descriptor.id)
+        try:
+            size = format_bytes(Path(book_path).stat().st_size)
+        except OSError:
+            size = "File missing"
         meta_row.addWidget(
             StatusBadge(
                 f"{records:,} records" if records is not None else "Unreadable",

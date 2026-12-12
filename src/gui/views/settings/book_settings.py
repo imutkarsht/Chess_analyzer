@@ -282,7 +282,7 @@ class BookSettings(QGroupBox):
         books = self.config_manager.polyglot_books
         return [dict(book) for book in books if isinstance(book, dict)]
 
-    def _descriptor(self, raw: dict, index: int) -> BookDescriptor | None:
+    def _descriptor(self, raw: dict) -> BookDescriptor | None:
         path = str(raw.get("path", "") or "").strip()
         if not path:
             return None
@@ -432,7 +432,7 @@ class BookSettings(QGroupBox):
         active = self.config_manager.polyglot_active_book
 
         for index, raw in enumerate(raw_books):
-            descriptor = self._descriptor(raw, index)
+            descriptor = self._descriptor(raw)
             if descriptor is None:
                 continue
             self._descriptors.append(descriptor)

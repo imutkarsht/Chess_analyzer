@@ -51,7 +51,6 @@ def test_first_policy_uses_highest_priority_book(books):
     assert [entry.san for entry in probe.entries] == ["e4", "d4", "Nf3"]
     assert [round(entry.share, 2) for entry in probe.entries] == [0.6, 0.3, 0.1]
     assert all(entry.sources == (books[0].id,) for entry in probe.entries)
-    assert probe.source_ids == (books[0].id,)
 
 
 def test_merge_policy_combines_normalized_shares(books):
@@ -65,7 +64,6 @@ def test_merge_policy_combines_normalized_shares(books):
     assert shares["Nf3"] == pytest.approx(0.05)
     assert shares["c4"] == pytest.approx(0.25)
     assert sum(shares.values()) == pytest.approx(1.0)
-    assert set(probe.source_ids) == {books[0].id, books[1].id}
 
 
 def test_zero_weight_entries_are_excluded_by_default(tmp_path):

@@ -6,7 +6,6 @@ from __future__ import annotations
 import multiprocessing
 import queue
 import time
-from pathlib import Path
 
 import chess.polyglot
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -62,19 +61,18 @@ class PolyglotBookStatsWorker(QThread):
                         learn_entries += 1
                     if index and index % 10000 == 0:
                         self.progress.emit(index, total)
+                        time.sleep(0)
 
                 max_branching = max(max_branching, branching)
                 if self._cancelled:
                     return
                 self.finished_stats.emit(
                     BookScanStats(
-                        records=total,
                         unique_positions=unique_positions,
                         unique_moves=len(unique_moves),
                         zero_weight_entries=zero_weight,
                         learn_entries=learn_entries,
                         max_branching=max_branching,
-                        file_size=Path(self._path).stat().st_size,
                         duration=time.perf_counter() - started,
                     )
                 )

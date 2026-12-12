@@ -45,14 +45,6 @@ class PolyglotBookManager:
         )
         self.book_path = descriptors[0].path if descriptors else None
 
-    def set_book_path(self, path: str | None):
-        """Legacy single-book setter; closes any multi-book service."""
-        if self.book_path == path and self._service is None:
-            return
-        self.close()
-        self._service = None
-        self.book_path = path
-
     def open(self) -> bool:
         """Legacy reader open for the single-path API."""
         if self._service is not None:

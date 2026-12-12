@@ -40,20 +40,17 @@ class BookProbe:
     """All normalized moves for one position."""
 
     entries: tuple[BookMove, ...]
-    source_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class BookScanStats:
     """Whole-file statistics produced by the background scanner."""
 
-    records: int
     unique_positions: int
     unique_moves: int
     zero_weight_entries: int
     learn_entries: int
     max_branching: int
-    file_size: int
     duration: float
 
 
@@ -195,7 +192,7 @@ class PolyglotBookService:
         """Return normalized moves for *board* using first-match or merge."""
         selected = self._select_books(book_id)
         if not selected:
-            return BookProbe((), ())
+            return BookProbe(())
 
         mode = policy or self.lookup_mode
         if mode == "merge":
@@ -239,7 +236,7 @@ class PolyglotBookService:
         for entry in entries:
             try:
                 san = board.san(entry.move)
-            except ValueError:
+            except (AssertionError, ValueError):
                 san = entry.move.uci()
             moves.append(
                 BookMove(
@@ -263,10 +260,9 @@ class PolyglotBookService:
             entries = self._entries_for(descriptor, board, minimum_weight)
             if entries:
                 return BookProbe(
-                    tuple(self._book_moves(board, entries, descriptor.id)),
-                    (descriptor.id,),
+                    tuple(self._book_moves(board, entries, descriptor.id))
                 )
-        return BookProbe((), ())
+        return BookProbe(())
 
     def _probe_merged(
         self,
@@ -303,13 +299,13 @@ class PolyglotBookService:
                 bucket["sources"].append(descriptor.id)
 
         if not aggregate or not sources:
-            return BookProbe((), ())
+            return BookProbe(())
 
         moves: list[BookMove] = []
         for bucket in aggregate.values():
             try:
                 san = board.san(bucket["move"])
-            except ValueError:
+            except (AssertionError, ValueError):
                 san = bucket["move"].uci()
             moves.append(
                 BookMove(
@@ -322,4 +318,4 @@ class PolyglotBookService:
                 )
             )
         moves.sort(key=lambda item: (-item.share, item.san))
-        return BookProbe(tuple(moves), tuple(sources))
+        return BookProbe(tuple(moves))
