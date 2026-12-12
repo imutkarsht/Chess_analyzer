@@ -125,7 +125,7 @@ class ExplorerEngineMixin:
         the engine eval for the position BEFORE the move, then step
         forward to the position AFTER the move and run classification.
         """
-        self._classify_queue = []
+        self._classify_queue.clear()
         for i, _move in enumerate(self.move_history):
             if not self.move_list_view.entries[i].classification:
                 self._classify_queue.append(i)
@@ -136,12 +136,52 @@ class ExplorerEngineMixin:
         self._classify_before_eval = None
         self.on_move_list_clicked(self._classify_queue[0] - 1)
 
+    def _sync_board_before_move(self, index: int) -> bool:
+        """Ensure the replay board sits at ``move_history[index]``'s start.
+
+        Engine callbacks can arrive after the user navigated the move list.
+        Without this guard the backlog used to push an already-played move
+        (for example castling after the king had moved) and abort the app.
+        """
+        if not 0 <= index < len(self.move_history):
+            return False
+
+        _move, fen_before, _fen_after, _san = self.move_history[index]
+        if self.board.fen() == fen_before:
+            return True
+
+        board = chess.Board(self.starting_fen, chess960=self.is_chess960)
+        try:
+            for history_move, *_ in self.move_history[:index]:
+                board.push(history_move)
+        except (AssertionError, ValueError) as exc:
+            logger.error(f"Cannot rewind explorer board for move {index}: {exc}")
+            return False
+
+        if board.fen() != fen_before:
+            logger.error(
+                f"Explorer board rewind mismatch at move {index}: "
+                f"{board.fen()} != {fen_before}"
+            )
+            return False
+
+        self.board = board
+        self.board_widget.set_board(self.board.copy())
+        return True
+
+    def _abort_backlog(self) -> None:
+        """Drop the classification queue after a stale board update."""
+        self._classify_queue.clear()
+        self.pending_classification_index = -1
+        self.pending_before_eval = None
+        self._classify_before_eval = None
+
     def _process_backlog_step(self):
         """Called after classification completes — advance to next backlog move."""
         if not self._classify_queue or self.pending_classification_index >= 0:
             return
         if not self.classify_enabled or not self.chk_engine.isChecked():
-            self._classify_queue = []
+            self._classify_queue.clear()
             return
         # We're at the after-position of the classified move = before-position
         # of the next; wait for its eval in _on_lines_changed.
@@ -157,7 +197,7 @@ class ExplorerEngineMixin:
                 )
             self.pending_classification_index = -1
             self.pending_before_eval = None
-            self._classify_queue = []
+            self._classify_queue.clear()
             self._classify_before_eval = None
             return
 
@@ -203,10 +243,20 @@ class ExplorerEngineMixin:
             and self.pending_classification_index < 0
             and self._classify_before_eval is None
         ):
-            idx = self._classify_queue.pop(0)
+            idx = self._classify_queue.popleft()
             before_eval = dict(self.last_eval)
             self._classify_before_eval = before_eval
+            if not self._sync_board_before_move(idx):
+                self._abort_backlog()
+                return
             move = self.move_history[idx][0]
+            if move not in self.board.legal_moves:
+                logger.warning(
+                    f"Skipping stale explorer classification for move {idx}: "
+                    f"{move.uci()} is not legal"
+                )
+                self._abort_backlog()
+                return
             self.board.push(move)
             self.board_widget.board.push(move)
             self.board_widget.update_board()

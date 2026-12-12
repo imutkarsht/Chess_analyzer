@@ -7,6 +7,7 @@ import chess
 
 from src.backend.storage.models import MoveAnalysis
 from src.gui.views.explorer import ExplorerView
+from src.gui.views.explorer.engine_mixin import ExplorerEngineMixin
 
 
 class _BoardWidget:
@@ -125,3 +126,78 @@ def test_illegal_replay_stops_without_crashing():
 
     assert view.move_history == []
     assert view.board.fen() == chess.STARTING_FEN
+
+
+class _SyncBoardWidget:
+    def __init__(self):
+        self.board = None
+        self.classification = None
+
+    def set_board(self, board):
+        self.board = board.copy()
+
+    def set_last_move_classification(self, classification):
+        self.classification = classification
+
+
+def test_move_navigation_restores_board_classification_badge():
+    """Selecting a classified move must restore its board overlay badge."""
+    board = chess.Board()
+    history = []
+    for uci in ("e2e4", "e7e5"):
+        move = chess.Move.from_uci(uci)
+        fen_before = board.fen()
+        san = board.san(move)
+        board.push(move)
+        history.append((move, fen_before, board.fen(), san))
+
+    after_e4 = chess.Board(history[0][2])
+    move_list = SimpleNamespace(
+        current_index=0,
+        entries=[SimpleNamespace(classification="Book"), SimpleNamespace(classification="Best")],
+        set_current_index=lambda _index: None,
+    )
+    view = SimpleNamespace(
+        is_chess960=False,
+        starting_fen=chess.STARTING_FEN,
+        board=after_e4,
+        board_widget=_SyncBoardWidget(),
+        move_history=history,
+        move_list_view=move_list,
+        pending_classification_index=-1,
+        pending_before_eval=None,
+        last_eval=None,
+        _sync_board_before_move=lambda _index: True,
+        _refresh_engine=lambda _fen: None,
+        update_opening_db=lambda _fen: None,
+    )
+
+    ExplorerView.on_move_list_clicked(view, 1)
+
+    assert view.board_widget.board.fen() == history[1][2]
+    assert view.board_widget.classification == "Best"
+
+
+def test_engine_backlog_resyncs_stale_board_before_castling():
+    """A late engine callback must not push an already-played move."""
+    board = chess.Board()
+    history = []
+    for uci in ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "e1g1"):
+        move = chess.Move.from_uci(uci)
+        fen_before = board.fen()
+        san = board.san(move)
+        board.push(move)
+        history.append((move, fen_before, board.fen(), san))
+
+    castle_index = len(history) - 1
+    view = SimpleNamespace(
+        is_chess960=False,
+        starting_fen=chess.STARTING_FEN,
+        board=board.copy(),
+        board_widget=_SyncBoardWidget(),
+        move_history=history,
+    )
+
+    assert ExplorerEngineMixin._sync_board_before_move(view, castle_index)
+    assert view.board.fen() == history[castle_index][1]
+    assert history[castle_index][0] in view.board.legal_moves
