@@ -14,6 +14,7 @@ class BookResult:
     book_move_count: int = 0
     book_exit_move: int | None = None
     candidate_moves: list[str] = field(default_factory=list)
+    candidate_weights: dict[str, int] = field(default_factory=dict)
 
 
 class LocalBookManager:

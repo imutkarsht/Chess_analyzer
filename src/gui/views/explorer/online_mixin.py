@@ -96,6 +96,34 @@ class ExplorerOnlineMixin:
     # Position update
     # ------------------------------------------------------------------
 
+    def _stop_online_lookup(self) -> None:
+        self._explorer_pending_fen = None
+        self._explorer_debounce.stop()
+
+    def _draw_offline_source(self, node_id, source: str) -> None:
+        self._draw_local_book(node_id, source=source)
+        self.lichess_attribution.setVisible(False)
+        if self._current_book_count:
+            self._update_explorer_hint("")
+            return
+
+        books = getattr(
+            getattr(self, "polyglot_service", None), "books", ()
+        )
+        if source == "polyglot" and not books:
+            self._update_explorer_hint(
+                "No Polyglot books configured. Add one in "
+                "Settings → Analysis → Opening Book."
+            )
+        elif source == "polyglot":
+            self._update_explorer_hint(
+                "No Polyglot book moves at this position."
+            )
+        elif source == "eco":
+            self._update_explorer_hint(
+                "No built-in ECO moves at this position."
+            )
+
     def update_opening_db(self, fen):
         norm_fen = position_key(fen)
         node_id = self.opening_db.get_node_by_fen(norm_fen)
@@ -109,12 +137,30 @@ class ExplorerOnlineMixin:
                 best = max(openings, key=lambda x: len(x[1]))
                 self.opening_badge.setText(f"Opening: {best[0]} - {best[1]}")
 
+        sync_service = getattr(self, "_sync_polyglot_service", None)
+        if sync_service is not None:
+            sync_service()
+        refresh_sources = getattr(self, "_refresh_book_sources", None)
+        if refresh_sources is not None:
+            refresh_sources()
+        refresh_books = getattr(self, "_refresh_book_select", None)
+        if refresh_books is not None:
+            refresh_books()
+        source_getter = getattr(self, "_book_source", None)
+        source = source_getter() if source_getter is not None else "auto"
+
+        if source in {"polyglot", "eco"}:
+            self._stop_online_lookup()
+            self._draw_offline_source(node_id, source)
+            self.board_widget.draw_interactive_overlays()
+            return
+
         if not self._online_explorer_allowed():
-            self._explorer_pending_fen = None
-            self._explorer_debounce.stop()
+            self._stop_online_lookup()
             hint = ""
-            cached_shown = self._explorer_enabled() and self._render_cached_explorer(
-                self.board_widget.board.fen()
+            cached_shown = (
+                self._explorer_enabled()
+                and self._render_cached_explorer(self.board_widget.board.fen())
             )
             if cached_shown:
                 if not current_token(self.config_manager):
@@ -123,10 +169,11 @@ class ExplorerOnlineMixin:
                         "Settings → Integrations for live updates."
                     )
             else:
-                self._draw_local_book(node_id)
-                if self._current_book_count:
-                    self._update_book_toggle("  · local book")
-                self.lichess_attribution.setVisible(False)
+                self._draw_offline_source(node_id, "auto")
+                if source == "lichess":
+                    hint = self._explorer_disabled_reason() or (
+                        "Lichess is unavailable; showing the local book."
+                    )
             self._update_explorer_hint(hint or None)
             self.board_widget.draw_interactive_overlays()
             return
@@ -136,8 +183,7 @@ class ExplorerOnlineMixin:
         # Cached responses render instantly and the worker would only return
         # the same cache, so skip both the skeleton and the rate-limited fetch.
         if self._render_cached_explorer(self.board_widget.board.fen()):
-            self._explorer_pending_fen = None
-            self._explorer_debounce.stop()
+            self._stop_online_lookup()
             self.board_widget.draw_interactive_overlays()
             return
 

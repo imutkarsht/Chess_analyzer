@@ -228,6 +228,14 @@ class MoveListView(QWidget):
     def set_pending(self, index: int, pending: bool = True) -> None:
         self.set_classification(index, "Pending" if pending else None)
 
+    def clear_pending(self, index: int) -> None:
+        """Remove the transient pending marker without touching a real label."""
+        if not 0 <= index < len(self.entries):
+            return
+        if self.entries[index].classification != "Pending":
+            return
+        self.set_classification(index, None)
+
     def set_variation_counts(self, counts: dict[int, int]) -> None:
         self._variation_counts = {
             int(index): int(count) for index, count in counts.items() if count > 0

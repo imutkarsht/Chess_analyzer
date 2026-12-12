@@ -9,7 +9,6 @@ board/navigation state that ties those slices together.
 """
 
 import os
-from collections import deque
 from datetime import date
 
 import chess
@@ -17,14 +16,18 @@ import chess.pgn
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from src.backend.analysis.chess_utils import position_key, requires_chess960
+from src.backend.analysis.chess_utils import requires_chess960
 from src.backend.analysis.engine import resolve_engine_path
 from src.backend.analysis.opening_db import OpeningDB
-from src.backend.analysis.polyglot_book import PolyglotBookManager
+from src.backend.analysis.polyglot_library import (
+    PolyglotBookService,
+    descriptors_from_config,
+)
 from src.gui.analysis.moves.view import MoveListEntry
 from src.gui.engine_lines import LiveEngineSession
 from src.gui.styles import Styles
 from src.gui.views.explorer.book_mixin import ExplorerBookMixin
+from src.gui.views.explorer.classifier import ExplorerClassifier
 from src.gui.views.explorer.engine_mixin import ExplorerEngineMixin
 from src.gui.views.explorer.online_mixin import ExplorerOnlineMixin
 from src.gui.views.explorer.ui_mixin import ExplorerUiMixin
@@ -61,11 +64,6 @@ class ExplorerView(
         self.move_history = []  # (Move, FEN before, FEN after, SAN)
 
         # Classification state
-        self.last_eval = None
-        self.pending_classification_index = -1
-        self.pending_before_eval = None
-        self._classify_queue: deque[int] = deque()
-        self._classify_before_eval: dict | None = None
         self.classify_enabled = False
         self._analysis_locked = False
 
@@ -77,6 +75,15 @@ class ExplorerView(
 
         self._init_opening_sources()
         self.setup_ui()
+        self.classifier = ExplorerClassifier(
+            engine_path,
+            self.config_manager,
+            book_check=self._classification_book_check,
+            parent=self,
+        )
+        self.classifier.classified.connect(self._on_move_classified)
+        self.classifier.pending_changed.connect(self._on_move_pending)
+        self.classifier.error.connect(self._on_classification_error)
         self.session.set_enabled(self.chk_engine.isChecked())
         self._init_online_explorer()
 
@@ -94,11 +101,28 @@ class ExplorerView(
             logger.warning(f"Failed to initialize opening DB: {e}")
         self.opening_db.connect()
 
-        # Polyglot book (loaded from config, optional — opened lazily)
-        polyglot_path = self.config_manager.polyglot_book_path
-        self.polyglot_manager = PolyglotBookManager(
-            polyglot_path if polyglot_path else None
+        # Polyglot library (loaded from config, opened lazily)
+        self.polyglot_service = PolyglotBookService(
+            descriptors_from_config(self.config_manager),
+            lookup_mode=self.config_manager.polyglot_lookup_mode,
         )
+
+    def _sync_polyglot_service(self) -> bool:
+        """Rebuild readers when the library or lookup mode changes."""
+        descriptors = descriptors_from_config(self.config_manager)
+        mode = self.config_manager.polyglot_lookup_mode
+        if (
+            descriptors == list(self.polyglot_service.books)
+            and mode == self.polyglot_service.lookup_mode
+        ):
+            return False
+        self.polyglot_service.close()
+        self.polyglot_service = PolyglotBookService(
+            descriptors, lookup_mode=mode
+        )
+        if hasattr(self, "book_select"):
+            self._refresh_book_select()
+        return True
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -106,12 +130,22 @@ class ExplorerView(
 
     def showEvent(self, event):
         super().showEvent(event)
+        library_changed = self._sync_polyglot_service()
+        # Library edits happen on the Settings page; resync source visibility
+        # whenever the Explorer is shown again.
+        refresh_sources = getattr(self, "_refresh_book_sources", None)
+        if refresh_sources is not None:
+            refresh_sources()
+        if library_changed:
+            self.update_opening_db(self.board.fen())
         # Resume (or start on first visit at the initial board position) only
         # when the user has engine lines enabled.
         if self.chk_engine.isChecked() and not self._analysis_locked:
             self.session.resume()
             if self.session.current_fen is None:
                 self._refresh_engine(self.board.fen())
+        if not self._analysis_locked:
+            self.classifier.resume()
 
     def set_analysis_locked(self, locked: bool) -> None:
         """Pause and block live engine work while a batch owns the engine."""
@@ -122,21 +156,26 @@ class ExplorerView(
                 "Pause the batch analysis to use engine lines"
             )
             self.session.pause()
+            self.classifier.pause()
             return
         self.chk_engine.setToolTip(
             "Show Stockfish candidate lines for this position"
         )
         if self.chk_engine.isChecked():
             self.session.resume()
+        if self.isVisible():
+            self.classifier.resume()
 
     def hideEvent(self, event):
         # Leaving the Explorer (or minimising the window) must not leave a
         # Stockfish search running out of sight. Lines stay on screen.
         self.session.pause()
+        self.classifier.pause()
         super().hideEvent(event)
 
     def closeEvent(self, event):
         self.session.shutdown()
+        self.classifier.shutdown()
         self._explorer_debounce.stop()
         for worker in list(self._explorer_workers):
             try:
@@ -148,9 +187,9 @@ class ExplorerView(
                 self.opening_db.close()
             except Exception:
                 pass
-        if hasattr(self, "polyglot_manager") and self.polyglot_manager:
+        if hasattr(self, "polyglot_service") and self.polyglot_service:
             try:
-                self.polyglot_manager.close()
+                self.polyglot_service.close()
             except Exception:
                 pass
         super().closeEvent(event)
@@ -158,6 +197,7 @@ class ExplorerView(
     def update_engine_path(self, path):
         """Swap the engine binary without restarting the application."""
         self.session.set_engine_path(path)
+        self.classifier.set_engine_path(path)
 
     # ------------------------------------------------------------------
     # Position loading
@@ -176,9 +216,7 @@ class ExplorerView(
         self.board = test_board
         self.move_history = []
         self.move_list_view.clear_entries()
-        self.pending_classification_index = -1
-        self.last_eval = None
-        self.pending_before_eval = None
+        self.classifier.reset()
 
         self.board_widget.load_fen(fen, chess960=self.is_chess960)
         self.update_opening_db(fen)
@@ -244,8 +282,7 @@ class ExplorerView(
         self.board = chess.Board(self.starting_fen, chess960=self.is_chess960)
         self.move_history = []
         self.move_list_view.clear_entries()
-        self.pending_classification_index = -1
-        self.last_eval = None
+        self.classifier.reset()
 
         # Temporarily disconnect move_made so replaying does not classify.
         try:
@@ -307,14 +344,10 @@ class ExplorerView(
         self._update_material()
         self._refresh_engine(fen)
 
-        if self.classify_enabled and self.chk_engine.isChecked():
-            self._start_backlog_classification()
+        if self.classify_enabled:
+            self._enqueue_classifications()
 
     def on_move_made(self, fen):
-        # Clear backlog classification when the user makes a manual move.
-        self._classify_queue.clear()
-        self._classify_before_eval = None
-
         self._update_material()
         if not self.board_widget.board.move_stack:
             return
@@ -333,26 +366,23 @@ class ExplorerView(
             self.move_history = self.move_history[
                 : self.move_list_view.current_index + 1
             ]
+            self.classifier.truncate(len(self.move_history) - 1)
 
+        prev_uci = self.move_history[-1][0].uci() if self.move_history else None
         self.move_history.append((move, fen_before, fen_after, san))
         self.move_list_view.append_entry(MoveListEntry(san=san))
-
-        self.pending_classification_index = len(self.move_history) - 1
-        self.pending_before_eval = dict(self.last_eval) if self.last_eval else None
+        index = len(self.move_history) - 1
 
         if self.classify_enabled:
-            self.move_list_view.set_pending(
-                self.pending_classification_index, True
+            self.classifier.enqueue_move(
+                index,
+                move,
+                fen_before,
+                fen_after,
+                san,
+                prev_uci=prev_uci,
+                chess960=self.is_chess960,
             )
-
-        # Instant book check by UCI to avoid SAN ambiguity.
-        node_id = self.opening_db.get_node_by_fen(position_key(fen_before))
-        if self._is_book_move(node_id, move.uci(), fen_before) and self.classify_enabled:
-            self.move_list_view.set_classification(
-                self.pending_classification_index, "Book"
-            )
-            self.pending_classification_index = -1
-            self.board_widget.last_move_classification = "Book"
 
         self._refresh_engine(fen_after)
         self.update_opening_db(fen_after)
@@ -367,7 +397,7 @@ class ExplorerView(
 
         # Step forward/back by one move instead of replaying the whole game.
         if is_step_forward and current_idx >= -1 and index < len(self.move_history):
-            if not self._sync_board_before_move(index):
+            if not self._ensure_board_before_move(index):
                 return
             self.board.push(self.move_history[index][0])
         elif is_step_back and current_idx >= 0 and self.board.move_stack:
@@ -398,18 +428,32 @@ class ExplorerView(
         self._refresh_engine(fen)
         self.update_opening_db(fen)
 
-        if is_step_forward:
-            if not self.move_list_view.entries[index].classification:
-                self.pending_classification_index = index
-                self.pending_before_eval = (
-                    dict(self.last_eval) if self.last_eval else None
-                )
-            else:
-                self.pending_classification_index = -1
-                self.pending_before_eval = None
-        else:
-            self.pending_classification_index = -1
-            self.pending_before_eval = None
+    def _ensure_board_before_move(self, index: int) -> bool:
+        """Make sure a forward navigation starts from the authored FEN."""
+        if not 0 <= index < len(self.move_history):
+            return False
+
+        _move, fen_before, _fen_after, _san = self.move_history[index]
+        if self.board.fen() == fen_before:
+            return True
+
+        board = chess.Board(self.starting_fen, chess960=self.is_chess960)
+        try:
+            for history_move, *_ in self.move_history[:index]:
+                board.push(history_move)
+        except (AssertionError, ValueError) as exc:
+            logger.error(f"Cannot rewind explorer board for move {index}: {exc}")
+            return False
+
+        if board.fen() != fen_before:
+            logger.error(
+                f"Explorer board rewind mismatch at move {index}: "
+                f"{board.fen()} != {fen_before}"
+            )
+            return False
+
+        self.board = board
+        return True
 
     # ------------------------------------------------------------------
     # Shared board helpers

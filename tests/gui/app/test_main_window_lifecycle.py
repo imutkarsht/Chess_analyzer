@@ -124,4 +124,7 @@ def test_mainwindow_lifecycle_and_page_switch(qapp, qtbot, monkeypatch):
     assert window.current_game.game_id == "active_1"
 
     window.analysis_controller.worker = None
+    classifier = MagicMock()
+    window.explorer_view.classifier = classifier
     window.close()
+    classifier.shutdown.assert_called()

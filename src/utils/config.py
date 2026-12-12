@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 from copy import deepcopy
+from pathlib import Path
 
 from src.config.analysis_presets import (
     CUSTOM_PRESET,
@@ -57,6 +59,7 @@ class ConfigManager:
         if not os.path.exists(self.config_path):
             cfg = deepcopy(self.DEFAULT_CONFIG)
             self._ensure_default_profile(cfg)
+            cfg["polyglot_books_migrated"] = True
             return cfg
 
         try:
@@ -80,6 +83,7 @@ class ConfigManager:
 
         changed = self._migrate_legacy_llm(data) or changed
         changed = self._migrate_tinted_theme(data) or changed
+        changed = self._migrate_polyglot_books(data) or changed
         changed = self._migrate_secrets(data) or changed
         if "schema_version" not in data:
             data["schema_version"] = self.SCHEMA_VERSION
@@ -166,6 +170,37 @@ class ConfigManager:
         data["theme_mode"] = "dark"
         data["tint_enabled"] = True
         return True
+
+    def _migrate_polyglot_books(self, data: dict) -> bool:
+        """Turn the retired single Polyglot path into a one-book library."""
+        changed = False
+        legacy = str(data.get("polyglot_book_path") or "").strip()
+        if legacy:
+            # The library owns book paths after migration. Keeping the old key
+            # would resurrect a removed book on the next load.
+            data["polyglot_book_path"] = ""
+            changed = True
+
+        if data.get("polyglot_books_migrated"):
+            return changed
+
+        data["polyglot_books_migrated"] = True
+        changed = True
+        if legacy and not data.get("polyglot_books"):
+            path = Path(legacy).expanduser()
+            book_id = hashlib.sha1(
+                str(path).encode("utf-8")
+            ).hexdigest()[:12]
+            data["polyglot_books"] = [
+                {
+                    "id": f"book-{book_id}",
+                    "name": path.stem or "Polyglot Book",
+                    "path": str(path),
+                    "enabled": True,
+                }
+            ]
+            logger.info("Config: migrated Polyglot path to book library")
+        return changed
 
     def _migrate_secrets(self, data: dict) -> bool:
         """Move legacy inline secrets into secrets.json."""
@@ -496,6 +531,37 @@ class ConfigManager:
     def polyglot_book_path(self) -> str:
         return str(
             self.get("polyglot_book_path", self._setting_default("polyglot_book_path"))
+            or ""
+        )
+
+    @property
+    def polyglot_books(self) -> list[dict]:
+        value = self.get(
+            "polyglot_books", self._setting_default("polyglot_books") or []
+        )
+        return value if isinstance(value, list) else []
+
+    @property
+    def polyglot_lookup_mode(self) -> str:
+        return self.get_choice(
+            "polyglot_lookup_mode",
+            str(self._setting_default("polyglot_lookup_mode") or "first"),
+        )
+
+    @property
+    def polyglot_explorer_source(self) -> str:
+        return self.get_choice(
+            "polyglot_explorer_source",
+            str(self._setting_default("polyglot_explorer_source") or "auto"),
+        )
+
+    @property
+    def polyglot_active_book(self) -> str:
+        return str(
+            self.get(
+                "polyglot_active_book",
+                self._setting_default("polyglot_active_book"),
+            )
             or ""
         )
 

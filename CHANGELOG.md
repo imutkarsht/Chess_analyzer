@@ -4,6 +4,10 @@
 
 ### Features
 
+- **Polyglot book library**: manage multiple `.bin` books with enable/disable toggles, priority ordering, active-book selection, and First-match or Merge lookup. Existing single-path configs migrate automatically.
+- **Polyglot book inspector**: inspect file metadata, starting/current-position moves, normalized weight shares, and optionally scan for unique positions, move codes, branching, zero-weight entries, and learn data.
+- **Polyglot book builder**: build standard `.bin` books from PGNs with background progress, cancellation, side/depth/minimum-game/weighting controls, atomic validation, and one-click Add to Library.
+- **Explorer opening-source selector**: switch between Auto, Lichess, Polyglot, and Built-in ECO, choose a specific book, and see normalized weight bars and shares for local book moves.
 - **Piece theme management**: imported themes can be deleted from the gallery with confirmation; the built-in Standard theme is protected. Re-importing the same 12 piece files is blocked by a content fingerprint, while same-name themes with different artwork remain allowed.
 
 ### Improvements
@@ -15,6 +19,9 @@
 
 ### Bug Fixes
 
+- **Stable Explorer move classification**: classification now runs in a dedicated background worker with the same depth, time cap, and Multi-PV settings as full analysis. It never moves the board, continues across navigation and new moves, resumes after leaving the page, retries orphaned pending entries, and shuts down cleanly on exit.
+- **Polyglot book matching correctness**: book checks now use the position before the move, ignore zero-weight entries, sort weighted candidates, support multiple enabled books and Chess960 boards, and expose candidate weights on book results.
+- **ECO move rows elide long opening names** instead of forcing horizontal scrolling.
 - **Explorer polish**: Black/White player rows now align with the board, Book/Best classification badges are restored when navigating classified moves, and stale classification callbacks can no longer push an already-played move and crash the app.
 - **Annotated PGN export no longer freezes the UI**: rendering runs in a separate process, so the window stays responsive with visible progress and working cancellation. Export now scales linearly with move count instead of replaying the game for every ply.
 - **Fixed a scroll-time crash**: removed a Python callback that ran while Qt animations were being destroyed.

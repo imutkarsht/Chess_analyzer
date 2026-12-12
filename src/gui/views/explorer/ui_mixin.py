@@ -22,6 +22,9 @@ from src.gui.components import (
     CheckboxVariant,
     Label,
     RichTextLabel,
+    SegmentedControl,
+    Select,
+    SelectSize,
     TextRole,
     TextTone,
 )
@@ -209,6 +212,54 @@ class ExplorerUiMixin:
         right_layout.addWidget(self.lines_widget, stretch=0)
 
     def _build_book_section(self, right_layout: QVBoxLayout) -> None:
+        controls_row = QHBoxLayout()
+        controls_row.setContentsMargins(0, 0, 0, 0)
+        controls_row.setSpacing(8)
+        controls_row.addWidget(
+            Label("Source", role=TextRole.MICRO, tone=TextTone.MUTED)
+        )
+        self.book_source_control = SegmentedControl(
+            (
+                ("Auto", "auto"),
+                ("Lichess", "lichess"),
+                ("Polyglot", "polyglot"),
+                ("ECO", "eco"),
+            ),
+            value=self._book_source(),
+            parent=self,
+        )
+        self.book_source_control.valueChanged.connect(
+            self._on_book_source_changed
+        )
+        controls_row.addWidget(self.book_source_control)
+        controls_row.addSpacing(8)
+        self.book_select_label = Label(
+            "Book", role=TextRole.MICRO, tone=TextTone.MUTED
+        )
+        controls_row.addWidget(self.book_select_label)
+        self.book_select = Select(
+            [("All enabled", "")],
+            value="",
+            size=SelectSize.SM,
+            min_width=170,
+            on_change=self._on_book_selected,
+            parent=self,
+        )
+        controls_row.addWidget(self.book_select)
+        self.inspect_book_btn = Button(
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.XS,
+            icon="search",
+            icon_position="only",
+            tooltip="Inspect the active Polyglot book",
+            on_click=self._open_book_inspector,
+            parent=self,
+        )
+        controls_row.addWidget(self.inspect_book_btn)
+        controls_row.addStretch(1)
+        right_layout.addLayout(controls_row)
+        self._refresh_book_select()
+
         self.book_toggle = Button(
             "▶  Book Moves",
             ButtonVariant.GHOST,
@@ -233,6 +284,9 @@ class ExplorerUiMixin:
         self.book_scroll = QScrollArea()
         self.book_scroll.setObjectName("BookScroll")
         self.book_scroll.setWidgetResizable(True)
+        self.book_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
 
         self.book_container = QWidget()
         Styles.apply_background(self.book_container, "surface")
@@ -308,3 +362,6 @@ class ExplorerUiMixin:
             skeleton.refresh_styles()
         self.move_list_view.refresh_styles()
         self.move_controls.refresh_styles()
+        self.book_source_control.refresh_styles()
+        self.book_select.refresh_styles()
+        self.inspect_book_btn.refresh_styles()

@@ -2,7 +2,8 @@
 
 import chess
 import pytest
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, QPointF, Qt
+from PyQt6.QtGui import QMouseEvent
 
 from src.backend.models.game_info import GameInfo
 from src.backend.storage.game_identity import game_identity_key
@@ -331,18 +332,35 @@ def _proxy_row_for(view: GameImportView, *, in_history: bool) -> int:
     ],
 )
 def test_clicking_row_cell_toggles_only_new_games(
-    qtbot, column: int, in_history: bool, expected_count: int
+    qapp, qtbot, column: int, in_history: bool, expected_count: int
 ):
     view = GameImportView()
     qtbot.addWidget(view)
     view.resize(960, 420)
     view.set_batch(_batch())
     view.show()
+    qtbot.waitExposed(view)
+    qapp.processEvents()
 
     row = _proxy_row_for(view, in_history=in_history)
     index = view.proxy.index(row, column)
+    view.table.scrollTo(index)
+    qapp.processEvents()
+    viewport = view.table.viewport()
     center = view.table.visualRect(index).center()
-    qtbot.mouseMove(view.table.viewport(), pos=center)
+    assert view.table.rowAt(center.y()) == row
+    qapp.sendEvent(
+        viewport,
+        QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(center),
+            QPointF(viewport.mapToGlobal(center)),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        ),
+    )
+    qapp.processEvents()
     assert view.table.property("hoveredRow") == row
     qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=center)
 
