@@ -388,6 +388,12 @@ class ConfigManager:
         return self.get_bool("sound_enabled", bool(self._setting_default("sound_enabled")))
 
     @property
+    def sound_theme(self) -> str:
+        return self.get_choice(
+            "sound_theme", str(self._setting_default("sound_theme"))
+        )
+
+    @property
     def sound_volume(self) -> int:
         return self.get_int("sound_volume", int(self._setting_default("sound_volume")))
 

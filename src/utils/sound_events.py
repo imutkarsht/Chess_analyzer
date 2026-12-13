@@ -39,6 +39,19 @@ MISTAKE_SOUND = "mistake"
 BRILLIANT_SOUND = "brilliant"
 
 
+# Sound themes: complete packs that change timbre, never meaning. Every
+# theme ships every event WAV, and classic_wood is the permanent fallback.
+SOUND_THEME_CLASSIC = "classic_wood"
+SOUND_THEME_STONE = "stone"
+SOUND_THEME_SOFT = "soft"
+SOUND_THEMES: tuple[str, ...] = (
+    SOUND_THEME_CLASSIC,
+    SOUND_THEME_STONE,
+    SOUND_THEME_SOFT,
+)
+DEFAULT_SOUND_THEME = SOUND_THEME_CLASSIC
+
+
 @dataclass(frozen=True)
 class SoundEvent:
     """Backing file and category for one sound event."""
@@ -80,6 +93,30 @@ def resolve_coaching_sound(classification: str | None) -> str | None:
     if not classification:
         return None
     return _COACHING_BY_CLASSIFICATION.get(classification)
+
+
+def resolve_selected_move_sound(
+    fen_before: str,
+    san: str,
+    classification: str | None = None,
+    *,
+    coaching_enabled: bool = False,
+) -> str:
+    """Exactly one cue for a move shown in review: the biggest fact wins.
+
+    Priority: a mating move beats everything; with coaching enabled the
+    coaching annotation outranks the physical move facts (a blunder capture
+    announces the blunder); otherwise the board priority applies
+    (promotion > check > capture > castle > move). No stacked cues.
+    """
+    event = resolve_move_sound(fen_before, san)
+    if event == GAME_END_SOUND:
+        return event
+    if coaching_enabled:
+        coaching = resolve_coaching_sound(classification)
+        if coaching:
+            return coaching
+    return event
 
 
 def resolve_move_sound(fen_before: str, san: str) -> str:
@@ -148,13 +185,19 @@ __all__ = [
     "MISTAKE_SOUND",
     "MOVE_SOUND",
     "PROMOTION_SOUND",
+    "DEFAULT_SOUND_THEME",
     "SOUND_CATEGORY_BOARD",
     "SOUND_CATEGORY_COACHING",
     "SOUND_CATEGORY_FEEDBACK",
     "SOUND_CATEGORY_GAME",
     "SOUND_EVENTS",
+    "SOUND_THEMES",
+    "SOUND_THEME_CLASSIC",
+    "SOUND_THEME_SOFT",
+    "SOUND_THEME_STONE",
     "SoundEvent",
     "resolve_coaching_sound",
     "resolve_move_sound",
     "resolve_played_move_sound",
+    "resolve_selected_move_sound",
 ]

@@ -5,7 +5,12 @@ from PyQt6.QtGui import QIcon
 
 from src.utils.logger import logger
 from src.utils.path_utils import get_resource_path
-from src.utils.sound_events import SOUND_EVENTS
+from src.utils.sound_events import (
+    DEFAULT_SOUND_THEME,
+    SOUND_EVENTS,
+    SOUND_THEMES,
+    resolve_selected_move_sound,
+)
 
 try:
     from PyQt6.QtMultimedia import QSoundEffect
@@ -62,15 +67,18 @@ class ResourceManager:
 
         # Cache
         self._icon_cache = {}
-        # Each sound is backed by a small pool of QSoundEffect instances so
-        # that rapid retriggers (e.g. stepping through a game move by move)
-        # do not collide with a still-playing instance. A single QSoundEffect
-        # silently drops reentrant play() calls while it is still busy, which
-        # previously caused the move sound to be inaudible from the 4th step
-        # onwards.
-        self.SOUND_POOL_SIZE = 4
-        self.sounds = {}              # name -> list[QSoundEffect]
-        self._sound_index = {}        # name -> next pool index (round-robin)
+        # Voice pool per (theme, event). Rapid stepping retriggers the same
+        # cue faster than it finishes; a fixed pool with oldest-steal keeps
+        # that graceful: up to SOUND_POOL_SIZE instances overlap naturally
+        # (like lichess/Howler), and a wrap stops the oldest instance so
+        # the newest play always wins -- nothing dropped, nothing stacked.
+        # The size follows the big-app rule: pool x fastest retrigger must
+        # exceed the longest frequent cue. The slowest voice is the soft
+        # felt pat (200 ms) and key autorepeat is ~30 ms, so 6 x 30 ms =
+        # 180 ms lands the steal inside the cue's gated fade-to-zero tail.
+        self.SOUND_POOL_SIZE = 6
+        self.sounds = {}              # theme -> name -> list[QSoundEffect]
+        self._sound_index = {}        # (theme, name) -> next pool index
         # ConfigManager is cached once: its config dict is shared at class
         # level, so live settings changes remain visible without re-creating
         # the instance (and its SecretStore) on every play.
@@ -82,23 +90,30 @@ class ResourceManager:
         self._preload_sounds()
 
     def _preload_sounds(self):
-        """Pre-load each sound into a pool of QSoundEffect instances."""
+        """Pre-load every theme's sounds into pools of QSoundEffect instances."""
         if not _SOUND_AVAILABLE:
             logger.warning("QtMultimedia is unavailable; sound effects are disabled.")
             return
-        for name, filename in self.sound_map.items():
-            path = self.sounds_path / filename
-            if not path.exists():
-                logger.warning(f"Sound file not found: {path}")
+        for theme in SOUND_THEMES:
+            theme_dir = self.sounds_path / theme
+            if not theme_dir.exists():
+                logger.warning(f"Sound theme directory not found: {theme_dir}")
                 continue
-            pool = []
-            for _ in range(self.SOUND_POOL_SIZE):
-                effect = QSoundEffect()
-                effect.setSource(QUrl.fromLocalFile(str(path)))
-                effect.setVolume(0.5)
-                pool.append(effect)
-            self.sounds[name] = pool
-            self._sound_index[name] = 0
+            pools = {}
+            for name, filename in self.sound_map.items():
+                path = theme_dir / filename
+                if not path.exists():
+                    logger.warning(f"Sound file not found: {path}")
+                    continue
+                pool = []
+                for _ in range(self.SOUND_POOL_SIZE):
+                    effect = QSoundEffect()
+                    effect.setSource(QUrl.fromLocalFile(str(path)))
+                    effect.setVolume(0.5)
+                    pool.append(effect)
+                pools[name] = pool
+                self._sound_index[(theme, name)] = 0
+            self.sounds[theme] = pools
 
     def get_icon(self, name: str) -> QIcon:
         """Returns QIcon for the given classification name."""
@@ -144,12 +159,19 @@ class ResourceManager:
         if not config.sound_enabled:
             return
 
-        pool = self.sounds.get(name)
+        # Unknown or missing themes fall back to the default pack; a missing
+        # single file inside a pack falls back to that file's default cue.
+        theme = getattr(config, "sound_theme", DEFAULT_SOUND_THEME)
+        pools = self.sounds.get(theme, {})
+        pool = pools.get(name)
+        if pool is None:
+            theme = DEFAULT_SOUND_THEME
+            pool = self.sounds.get(theme, {}).get(name)
         if not pool:
             return
-        idx = self._sound_index[name]
+        idx = self._sound_index[(theme, name)]
         effect = pool[idx]
-        self._sound_index[name] = (idx + 1) % len(pool)
+        self._sound_index[(theme, name)] = (idx + 1) % len(pool)
         # Read per play so volume changes apply without rebuilding the pool.
         try:
             volume = config.sound_volume
@@ -162,10 +184,22 @@ class ResourceManager:
             effect.stop()
         effect.play()
 
-    def play_coaching_sound(self, name: str):
-        """Plays a coaching cue, gated by its own opt-in setting."""
+    def play_selected_move_sound(
+        self, fen_before: str, san: str, classification: str | None = None
+    ):
+        """Plays exactly one cue for a move shown in review navigation.
+
+        A move can be several things at once (a brilliant promotion
+        checkmate); stacking a cue per fact is audio mush, so the unified
+        resolver picks the single most newsworthy event. Coaching is gated
+        by its own opt-in setting here, keeping navigation call sites dumb.
+        """
         if not _SOUND_AVAILABLE:
             return
-        if not self._get_config().sound_coaching_enabled:
-            return
-        self.play_sound(name)
+        event = resolve_selected_move_sound(
+            fen_before,
+            san,
+            classification,
+            coaching_enabled=self._get_config().sound_coaching_enabled,
+        )
+        self.play_sound(event)

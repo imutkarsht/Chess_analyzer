@@ -16,9 +16,11 @@ from src.utils.sound_events import (
     MOVE_SOUND,
     PROMOTION_SOUND,
     SOUND_EVENTS,
+    SOUND_THEMES,
     resolve_coaching_sound,
     resolve_move_sound,
     resolve_played_move_sound,
+    resolve_selected_move_sound,
 )
 
 START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -174,8 +176,44 @@ def test_resolve_coaching_sound(classification, expected):
     assert resolve_coaching_sound(classification) == expected
 
 
+@pytest.mark.parametrize(
+    ("fen", "san", "classification", "coaching_enabled", "expected"),
+    [
+        # Mate outranks everything, including a coaching annotation.
+        (
+            "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+            "Re8#",
+            "Brilliant",
+            True,
+            GAME_END_SOUND,
+        ),
+        # Coaching enabled: the annotation outranks the physical facts.
+        ("8/P7/8/4k3/8/8/8/4K3 w - - 0 1", "a8=Q", "Brilliant", True, BRILLIANT_SOUND),
+        ("8/P7/8/4k3/8/8/8/4K3 w - - 0 1", "a8=Q", None, True, PROMOTION_SOUND),
+        (START_FEN, "e4", "Blunder", True, BLUNDER_SOUND),
+        (CASTLE_FEN, "O-O", "Mistake", True, MISTAKE_SOUND),
+        # Coaching disabled (the default): the board priority applies.
+        ("8/P7/8/4k3/8/8/8/4K3 w - - 0 1", "a8=Q", "Brilliant", False, PROMOTION_SOUND),
+        (START_FEN, "e4", "Blunder", False, MOVE_SOUND),
+        (CASTLE_FEN, "O-O", "Mistake", False, CASTLE_SOUND),
+        # No classification on the move: plain board sound either way.
+        (START_FEN, "e4", None, True, MOVE_SOUND),
+    ],
+)
+def test_resolve_selected_move_sound_picks_one_cue(
+    fen, san, classification, coaching_enabled, expected
+):
+    """One move, one sound: the most newsworthy fact wins, never stacked."""
+    assert (
+        resolve_selected_move_sound(
+            fen, san, classification, coaching_enabled=coaching_enabled
+        )
+        == expected
+    )
+
+
 def test_every_registry_sound_is_regenerable():
-    """Each registry WAV must be produced by the generator script."""
+    """The score-based generator covers every registry event for every theme."""
     import importlib.util
     from pathlib import Path
 
@@ -185,8 +223,24 @@ def test_every_registry_sound_is_regenerable():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    for event in SOUND_EVENTS.values():
-        assert event.filename in module.GENERATORS
-    for _name, generator in module.GENERATORS.items():
-        signal = generator()
-        assert signal is not None and signal.size > 0
+    # The script's event names and themes must match the app registry exactly.
+    assert set(module.SCORES) == set(SOUND_EVENTS)
+    assert set(module.THEMES) == set(SOUND_THEMES)
+    for theme in SOUND_THEMES:
+        for name in SOUND_EVENTS:
+            signal = module.render(name, theme)
+            assert signal is not None and signal.size > 0, f"{theme}/{name}"
+
+
+def test_every_theme_directory_ships_every_event():
+    """Bundled theme packs are complete: no event holes in any pack."""
+    from pathlib import Path
+
+    sounds_dir = Path("assets/sounds")
+    for theme in SOUND_THEMES:
+        theme_dir = sounds_dir / theme
+        assert theme_dir.exists(), f"missing theme directory: {theme_dir}"
+        for event in SOUND_EVENTS.values():
+            assert (theme_dir / event.filename).exists(), (
+                f"{theme} misses {event.filename}"
+            )

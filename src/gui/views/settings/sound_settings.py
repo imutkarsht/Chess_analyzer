@@ -23,6 +23,8 @@ class SoundSettings(QGroupBox):
         self.binder = SettingsBinder(self.config_manager, self.form, self)
         outer.addWidget(self.form)
 
+        self.theme_select = self.binder.add("sound_theme")
+
         self.sound_checkbox = self.binder.add("sound_enabled")
 
         self.coaching_checkbox = self.binder.add("sound_coaching_enabled")

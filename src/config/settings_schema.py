@@ -552,6 +552,23 @@ def _specs() -> tuple[SettingSpec, ...]:
             ),
         ),
         SettingSpec(
+            "sound_theme",
+            "Appearance",
+            "Sound & Feedback",
+            "Sound theme",
+            "Sound pack for every effect. Classic Wood is the default "
+            "tournament feel; Stone is hard slate clacks; Soft is muted "
+            "felt for quiet sessions.",
+            "choice",
+            "classic_wood",
+            apply="live",
+            choices=(
+                Choice("classic_wood", "Classic Wood"),
+                Choice("stone", "Stone"),
+                Choice("soft", "Soft"),
+            ),
+        ),
+        SettingSpec(
             "sound_enabled",
             "Appearance",
             "Sound & Feedback",

@@ -12,21 +12,34 @@ The sound effects in `assets/sounds/` were **synthesized from scratch** for
 this project. They are dedicated to the public domain under
 [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 
-| File | Purpose | Description |
+Three complete themes ship, one directory each. Every event is a physical
+gesture — the same rhythm and pitch shape in every theme, played on that
+theme's three instruments (a struck note, a crossing slide, and a resonant
+ring):
+
+- `classic_wood/` — wooden knocks and wood-on-board scraping (root A3)
+- `stone/` — hard mineral pings and glassy cracks, stone-on-slate scrapes (root A5)
+- `soft/` — airy felt pats and cloth brushing (root D4)
+
+Peak levels are per event (frequent cues are the quietest: move −15 dBFS,
+illegal −15 dBFS, brilliant −15 dBFS, others −13 dBFS), so nothing normalizes
+to full volume.
+
+| File | Purpose | Gesture (all themes) |
 |------|---------|-------------|
-| `move.wav` | Piece moved | Short 220 Hz + 440 Hz click, ~140 ms |
-| `capture.wav` | Piece captured | Low 80 Hz thunk + noise burst, ~180 ms |
-| `check.wav` | King in check | Bright 880 Hz / 1320 Hz tone with vibrato, ~220 ms |
-| `castle.wav` | Castling | Soft C5 + G5 sine chord, ~320 ms |
-| `promotion.wav` | Pawn promotes | Bright E5→B5 ascending chime with sparkle, ~350 ms |
-| `game_start.wav` | Guided tour begins | Short E5 + A5 greeting ping, ~180 ms |
-| `game_load.wav` | Game loaded | Soft G4→C5 ready cue, ~400 ms |
-| `game_end.wav` | Game ends | Rising C5-E5-G5-C6 arpeggio, ~580 ms |
-| `analysis_complete.wav` | Engine analysis finished | Bright G5-C6-E6 triad, ~400 ms |
-| `illegal.wav` | Move attempt rejected | Low 85 Hz buzz-thud, ~180 ms |
-| `blunder.wav` | Blunder coaching cue | Dissonant A4→D#4 tritone descent, ~450 ms |
-| `mistake.wav` | Mistake coaching cue | E4→C4 minor-third fall, ~350 ms |
-| `brilliant.wav` | Brilliant coaching cue | Fast C6-E6-G6-C7 sparkle arpeggio, ~450 ms |
+| `move.wav` | Piece moved | One piece set down |
+| `capture.wav` | Piece captured | Collision, then the taken piece rattles away |
+| `check.wav` | King in check | Urgent knock-knock, high |
+| `castle.wav` | Castling | Two pieces cross and both settle |
+| `promotion.wav` | Pawn promotes | Royal fanfare: ta-ta-TAA with ringing chord |
+| `game_start.wav` | Guided tour begins | One opening gong |
+| `game_load.wav` | Game loaded | A quick scatter of light taps |
+| `game_end.wav` | Game ends | Two closing chords: tension, then rest |
+| `analysis_complete.wav` | Engine analysis finished | Ticking that speeds up, then "done" |
+| `illegal.wav` | Move attempt rejected | Short stuttering "brrp" — the move is stuck |
+| `blunder.wav` | Blunder coaching cue | Heavy "dun... dun... DUNN", low and sour |
+| `mistake.wav` | Mistake coaching cue | "Uh-oh": two plain notes, the second lower |
+| `brilliant.wav` | Brilliant coaching cue | Twinkle: high notes alternating and growing |
 
 All sounds are 16-bit PCM mono WAV at 44.1 kHz.
 
