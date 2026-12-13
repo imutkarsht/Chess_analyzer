@@ -398,6 +398,25 @@ class ConfigManager:
         return self.get_int("sound_volume", int(self._setting_default("sound_volume")))
 
     @property
+    def sound_board_enabled(self) -> bool:
+        return self.get_bool(
+            "sound_board_enabled", bool(self._setting_default("sound_board_enabled"))
+        )
+
+    @property
+    def sound_game_enabled(self) -> bool:
+        return self.get_bool(
+            "sound_game_enabled", bool(self._setting_default("sound_game_enabled"))
+        )
+
+    @property
+    def sound_feedback_enabled(self) -> bool:
+        return self.get_bool(
+            "sound_feedback_enabled",
+            bool(self._setting_default("sound_feedback_enabled")),
+        )
+
+    @property
     def sound_coaching_enabled(self) -> bool:
         return self.get_bool(
             "sound_coaching_enabled", bool(self._setting_default("sound_coaching_enabled"))

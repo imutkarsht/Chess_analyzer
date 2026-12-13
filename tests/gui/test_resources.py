@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Resource manager degradation when QtMultimedia is unavailable."""
+"""Resource manager: pools, themes, category gating, and user packs."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
+
+import pytest
 
 import src.gui.resources as resources
 from src.utils.sound_events import (
@@ -14,6 +16,33 @@ from src.utils.sound_events import (
     SOUND_THEME_STONE,
     SOUND_THEMES,
 )
+
+
+class _FakeEffect:
+    """A QSoundEffect stand-in with observable state."""
+
+    def __init__(self):
+        self.volume = 0.5
+        self.playing = False
+        self.plays = 0
+        self.stopped = 0
+
+    def setSource(self, _url):
+        pass
+
+    def setVolume(self, volume):
+        self.volume = volume
+
+    def isPlaying(self):
+        return self.playing
+
+    def stop(self):
+        self.stopped += 1
+        self.playing = False
+
+    def play(self):
+        self.plays += 1
+        self.playing = True
 
 
 def test_sound_is_disabled_when_qtmultimedia_is_unavailable(qapp, monkeypatch):
@@ -114,36 +143,138 @@ def test_rapid_retrigger_steals_the_oldest_instance(qapp, monkeypatch):
     assert sum(effect.plays for effect in pool) == pool_size + 1
 
 
-def _manager_with_fake_effects(monkeypatch):
-    """A ResourceManager whose effects are fakes, with every pool preloaded."""
+def _config(**overrides):
+    """A stub config with every sound setting at its default."""
+    base = dict(
+        sound_enabled=True,
+        sound_volume=50,
+        sound_theme=SOUND_THEME_CLASSIC,
+        sound_board_enabled=True,
+        sound_game_enabled=True,
+        sound_feedback_enabled=True,
+        sound_coaching_enabled=True,
+    )
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def test_play_sound_respects_category_toggles(qapp, monkeypatch):
+    """Each category's switch gates only its own events."""
+    manager = _manager_with_fake_effects(monkeypatch)
+    played = []
+    monkeypatch.setattr(
+        manager, "_emit", lambda config, name, theme: played.append(name)
+    )
+
+    monkeypatch.setattr(
+        manager, "_get_config", lambda: _config(sound_board_enabled=False)
+    )
+    manager.play_sound("move")
+    manager.play_sound("game_end")
+
+    monkeypatch.setattr(
+        manager, "_get_config", lambda: _config(sound_game_enabled=False)
+    )
+    manager.play_sound("castle")
+
+    assert played == ["game_end", "castle"]
+
+
+def test_effective_volume_uses_the_single_master_volume(qapp, monkeypatch):
+    """One volume governs every cue, clamped to [0, 1]."""
+    manager = _manager_with_fake_effects(monkeypatch)
+
+    assert manager._effective_volume(_config(sound_volume=50), "game_end") == pytest.approx(
+        0.5
+    )
+    assert manager._effective_volume(_config(sound_volume=200), "move") == 1.0
+    assert manager._effective_volume(_config(sound_volume=0), "blunder") == 0.0
+
+
+def test_every_event_belongs_to_exactly_one_switch(qapp, monkeypatch):
+    """No cue is governed by two categories: coaching has its own switch."""
+    manager = _manager_with_fake_effects(monkeypatch)
+    played = []
+    monkeypatch.setattr(
+        manager, "_emit", lambda config, name, theme: played.append(name)
+    )
+
+    # Turning feedback off must not silence coaching cues.
+    monkeypatch.setattr(
+        manager, "_get_config", lambda: _config(sound_feedback_enabled=False)
+    )
+    manager.play_sound("blunder")
+
+    # The coaching switch silences only coaching cues.
+    monkeypatch.setattr(
+        manager, "_get_config", lambda: _config(sound_coaching_enabled=False)
+    )
+    manager.play_sound("mistake")
+    manager.play_sound("analysis_complete")
+
+    assert played == ["blunder", "analysis_complete"]
+
+
+def test_preview_sound_ignores_enable_gates(qapp, monkeypatch):
+    """Previews must be audible even when sounds are switched off."""
+    manager = _manager_with_fake_effects(monkeypatch)
+    config = _config(sound_enabled=False, sound_board_enabled=False)
+    monkeypatch.setattr(manager, "_get_config", lambda: config)
+
+    manager.preview_sound("move")
+
+    assert manager.sounds[SOUND_THEME_CLASSIC]["move"][0].plays == 1
+
+
+def test_preview_sound_uses_the_requested_theme(qapp, monkeypatch):
+    manager = _manager_with_fake_effects(monkeypatch)
+    config = _config(sound_theme=SOUND_THEME_STONE)
+    monkeypatch.setattr(manager, "_get_config", lambda: config)
+
+    manager.preview_sound("move")
+
+    assert manager.sounds[SOUND_THEME_STONE]["move"][0].plays == 1
+    assert manager.sounds[SOUND_THEME_CLASSIC]["move"][0].plays == 0
+
+
+def test_user_pack_pools_load_and_fall_back_per_event(qapp, monkeypatch, tmp_path):
+    """A partial imported pack plays its own files and defaults for the rest."""
+    import wave as wave_module
+
     monkeypatch.setattr(resources.ResourceManager, "_instance", None)
-
-    class _FakeEffect:
-        def __init__(self):
-            self.volume = 0.5
-            self.playing = False
-            self.plays = 0
-            self.stopped = 0
-
-        def setSource(self, _url):
-            pass
-
-        def setVolume(self, volume):
-            self.volume = volume
-
-        def isPlaying(self):
-            return self.playing
-
-        def stop(self):
-            self.stopped += 1
-            self.playing = False
-
-        def play(self):
-            self.plays += 1
-            self.playing = True
+    monkeypatch.setattr("src.utils.sound_packs.get_user_data_dir", lambda: str(tmp_path))
+    packs_dir = tmp_path / "sound_themes" / "MyPack"
+    packs_dir.mkdir(parents=True)
+    with wave_module.open(str(packs_dir / "move.wav"), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(44100)
+        handle.writeframes(b"\x00\x00" * 100)
 
     monkeypatch.setattr(resources, "QSoundEffect", _FakeEffect)
     monkeypatch.setattr(resources, "_SOUND_AVAILABLE", True)
+    manager = resources.ResourceManager()
+
+    assert "MyPack" in manager.sounds
+    # Only the shipped event has a pool; the rest fall back at play time.
+    assert set(manager.sounds["MyPack"]) == {"move"}
+
+    config = _config(sound_theme="MyPack")
+    monkeypatch.setattr(manager, "_get_config", lambda: config)
+    manager.play_sound("move")
+    manager.play_sound("capture")  # missing in the pack
+
+    assert manager.sounds["MyPack"]["move"][0].plays == 1
+    assert manager.sounds[SOUND_THEME_CLASSIC]["capture"][0].plays == 1
+
+
+def _manager_with_fake_effects(monkeypatch):
+    """A ResourceManager whose effects are fakes, with every pool preloaded."""
+    monkeypatch.setattr(resources.ResourceManager, "_instance", None)
+    monkeypatch.setattr(resources, "QSoundEffect", _FakeEffect)
+    monkeypatch.setattr(resources, "_SOUND_AVAILABLE", True)
+    # Isolate from packs the developer may have imported into real user data.
+    monkeypatch.setattr(resources, "scan_user_packs", lambda: [])
 
     manager = resources.ResourceManager()
     # Every bundled theme is complete, so the full preload succeeds.

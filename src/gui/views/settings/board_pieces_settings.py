@@ -36,6 +36,7 @@ from src.gui.components import (
     CardSize,
     CardVariant,
     IconLabel,
+    InfoButton,
     Label,
     SliderCounter,
     Tabs,
@@ -44,6 +45,7 @@ from src.gui.components import (
     TextTone,
     ToastManager,
     confirm_dialog,
+    show_info_dialog,
 )
 from src.gui.styles import Styles
 from src.gui.theme.palette import BOARD_THEMES
@@ -57,6 +59,87 @@ from src.gui.views.settings.components import SettingsBinder, SettingsForm
 
 _GALLERY_SPACING = 8
 _GALLERY_MAX_VISIBLE_ROWS = 3
+
+_PIECE_HELP_LEAD = (
+    "A piece set is a folder of 12 SVG files — one per piece, per colour. "
+    "Both the compact and descriptive names are accepted, case-insensitive."
+)
+
+# piece, white compact, white descriptive, black compact, black descriptive
+_PIECE_HELP_ROWS = (
+    ("King", "wk.svg", "white-king.svg", "bk.svg", "black-king.svg"),
+    ("Queen", "wq.svg", "white-queen.svg", "bq.svg", "black-queen.svg"),
+    ("Rook", "wr.svg", "white-rook.svg", "br.svg", "black-rook.svg"),
+    ("Bishop", "wb.svg", "white-bishop.svg", "bb.svg", "black-bishop.svg"),
+    ("Knight", "wn.svg", "white-knight.svg", "bn.svg", "black-knight.svg"),
+    ("Pawn", "wp.svg", "white-pawn.svg", "bp.svg", "black-pawn.svg"),
+)
+
+
+def _piece_help_content() -> QWidget:
+    """Structured body for the piece-theme help dialog: a piece/file table."""
+    body = QWidget()
+    layout = QVBoxLayout(body)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(10)
+
+    layout.addWidget(Label("File names", role=TextRole.CAPTION_STRONG))
+
+    table = QWidget()
+    grid = QGridLayout(table)
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(18)
+    grid.setVerticalSpacing(6)
+
+    for column, heading in enumerate(("Piece", "White", "Black")):
+        grid.addWidget(
+            Label(
+                heading,
+                role=TextRole.CAPTION_STRONG,
+                tone=TextTone.SECONDARY,
+            ),
+            0,
+            column,
+        )
+
+    for row_index, (piece, wc, wd, bc, bd) in enumerate(_PIECE_HELP_ROWS, start=1):
+        grid.addWidget(Label(piece, role=TextRole.MICRO_STRONG), row_index, 0)
+        grid.addWidget(
+            Label(
+                f"{wc} · {wd}",
+                role=TextRole.MONO,
+                size=11,
+                tone=TextTone.SECONDARY,
+            ),
+            row_index,
+            1,
+        )
+        grid.addWidget(
+            Label(
+                f"{bc} · {bd}",
+                role=TextRole.MONO,
+                size=11,
+                tone=TextTone.SECONDARY,
+            ),
+            row_index,
+            2,
+        )
+
+    grid.setColumnStretch(1, 1)
+    grid.setColumnStretch(2, 1)
+    layout.addWidget(table)
+
+    layout.addWidget(
+        Label(
+            "Each SVG must be square, have a transparent background, and "
+            "render as non-empty. Imported sets are your files — you are "
+            "responsible for their licence.",
+            role=TextRole.CAPTION,
+            tone=TextTone.SECONDARY,
+            wrap=True,
+        )
+    )
+    return body
 _GALLERY_PIECE_WIDTH = 150
 _GALLERY_PIECE_HEIGHT = 126
 _GALLERY_PIECE_MAX_COLUMNS = 4
@@ -253,9 +336,23 @@ class BoardPiecesSettings(QGroupBox):
             parent=self,
         )
         self.import_theme_btn.setMaximumWidth(170)
-        gallery_panel_layout.addWidget(
-            self.import_theme_btn, 0, Qt.AlignmentFlag.AlignLeft
+
+        self.theme_help_button = InfoButton(
+            "What files does a piece theme need?",
+            on_click=self.show_theme_help,
+            parent=self,
         )
+        import_row = QWidget()
+        Styles.apply_transparent(import_row)
+        import_layout = QHBoxLayout(import_row)
+        import_layout.setContentsMargins(0, 0, 0, 0)
+        import_layout.setSpacing(6)
+        import_layout.addWidget(self.import_theme_btn)
+        import_layout.addWidget(self.theme_help_button)
+        import_layout.addStretch(1)
+        self.import_row = import_row
+        self.import_row.setVisible(False)  # Boards is the default tab
+        gallery_panel_layout.addWidget(import_row, 0, Qt.AlignmentFlag.AlignLeft)
 
         gallery_row.addWidget(self.gallery_panel, 0, Qt.AlignmentFlag.AlignTop)
         self.preview = BoardThemePreview(self)
@@ -496,7 +593,10 @@ class BoardPiecesSettings(QGroupBox):
         for card in self.texture_cards.values():
             card.refresh_styles()
 
-    def _on_tab_changed(self, _index: int) -> None:
+    def _on_tab_changed(self, index: int) -> None:
+        # Import and its help affordance belong to the Pieces tab only;
+        # texture and board galleries never import piece sets.
+        self.import_row.setVisible(index == 1)
         self._render_gallery()
 
     # ------------------------------------------------------------------
@@ -670,6 +770,16 @@ class BoardPiecesSettings(QGroupBox):
         self.wheel_navigation_checkbox = self.binder.add(
             "board_wheel_navigation",
             on_change=lambda _value: self.theme_refreshed.emit(),
+        )
+
+    def show_theme_help(self) -> None:
+        """Explain the accepted piece-theme files and rules."""
+        show_info_dialog(
+            self,
+            "Custom piece themes",
+            _PIECE_HELP_LEAD,
+            content=_piece_help_content(),
+            max_width=560,
         )
 
     def import_theme(self):

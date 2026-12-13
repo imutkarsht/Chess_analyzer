@@ -110,6 +110,68 @@ def confirm_dialog(
     return dialog.exec() == QDialog.DialogCode.Accepted
 
 
+def show_info_dialog(
+    parent,
+    title: str,
+    message: str,
+    close_label: str = "Got it",
+    *,
+    content: QWidget | None = None,
+    max_width: int = 520,
+) -> None:
+    """Show a themed informational dialog with a single close action.
+
+    ``content`` replaces the plain body with a structured widget (used for
+    grouped file lists); ``message`` stays as the short lead paragraph.
+    """
+    widget: QWidget | None = parent if isinstance(parent, QWidget) else None
+
+    if widget is not None:
+        try:
+            from src.gui.components.feedback.overlay_manager import OverlayManager
+
+            manager = OverlayManager.for_window(widget)
+            card = manager.create_card(
+                title=title,
+                description=message,
+                max_width=max_width,
+            )
+            if content is not None:
+                content.setParent(card)
+                card.set_content(content)
+            close_btn = Button(close_label, ButtonVariant.PRIMARY, on_click=card.accept)
+            card.add_action(close_btn, primary=True)
+            card.set_initial_focus(close_btn)
+            manager.open_blocking(card)
+            return
+        except Exception:
+            logger.warning("show_info_dialog overlay failed, falling back", exc_info=True)
+
+    from PyQt6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout
+
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setModal(True)
+    dialog.setMinimumWidth(420)
+
+    root = QVBoxLayout(dialog)
+    root.setContentsMargins(24, 20, 24, 20)
+    root.setSpacing(16)
+    root.addWidget(Label(title, role=TextRole.SUBHEADING, weight=700))
+    root.addWidget(
+        Label(message, role=TextRole.BODY, tone=TextTone.SECONDARY, wrap=True)
+    )
+    if content is not None:
+        root.addWidget(content)
+    button_row = QHBoxLayout()
+    button_row.addStretch()
+    button_row.addWidget(
+        Button(close_label, ButtonVariant.PRIMARY, on_click=dialog.accept)
+    )
+    root.addLayout(button_row)
+    dialog.exec()
+
+
 def show_error_dialog(
     parent,
     title: str,

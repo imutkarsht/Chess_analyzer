@@ -7,6 +7,7 @@ from src.gui.components.controls.checkbox import Checkbox, CheckboxVariant
 from src.gui.components.controls.date_picker import DatePicker
 from src.gui.components.controls.filter_chip import FilterChip
 from src.gui.components.controls.form_field import FormField
+from src.gui.components.controls.info_button import InfoButton
 from src.gui.components.controls.input import (
     TEXT_INPUT_TYPES,
     DecimalInput,
@@ -31,6 +32,7 @@ from src.gui.components.dialogs import (
     open_feedback_dialog,
     open_llm_settings,
     show_error_dialog,
+    show_info_dialog,
 )
 from src.gui.components.display.avatar import Avatar
 from src.gui.components.display.card import (
@@ -154,6 +156,7 @@ __all__ = [
     'IconLabel',
     'IconSpec',
     'IconVariant',
+    'InfoButton',
     'Input',
     'Label',
     'LinkLabel',
@@ -193,6 +196,7 @@ __all__ = [
     'SelectOption',
     'SelectSize',
     'show_error_dialog',
+    'show_info_dialog',
     'Sidebar',
     'SmoothScroll',
     'install_smooth_scrolling',
