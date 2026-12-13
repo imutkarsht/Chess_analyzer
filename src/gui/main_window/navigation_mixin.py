@@ -17,7 +17,7 @@ from src.constants import (
 from src.gui.components import TEXT_INPUT_TYPES, Select
 from src.gui.utils.clock import compute_clock_times
 from src.gui.utils.shortcut_manager import ShortcutManager
-from src.utils.sound_events import resolve_move_sound
+from src.utils.sound_events import resolve_coaching_sound, resolve_move_sound
 
 
 class NavigationMixin:
@@ -506,8 +506,14 @@ class NavigationMixin:
 
             if 0 <= index < len(moves) and not silent:
                 move = moves[index]
-                event = resolve_move_sound(move.fen_before, move.san)
-                self.resource_manager.play_sound(event)
+                self.resource_manager.play_sound(
+                    resolve_move_sound(move.fen_before, move.san)
+                )
+                coaching_event = resolve_coaching_sound(
+                    getattr(move, "classification", None)
+                )
+                if coaching_event:
+                    self.resource_manager.play_coaching_sound(coaching_event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_F1 or (event.key() == Qt.Key.Key_Question):

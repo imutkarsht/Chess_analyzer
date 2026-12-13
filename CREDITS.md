@@ -18,8 +18,15 @@ this project. They are dedicated to the public domain under
 | `capture.wav` | Piece captured | Low 80 Hz thunk + noise burst, ~180 ms |
 | `check.wav` | King in check | Bright 880 Hz / 1320 Hz tone with vibrato, ~220 ms |
 | `castle.wav` | Castling | Soft C5 + G5 sine chord, ~320 ms |
-| `game_start.wav` | Game begins | Short E5 + A5 greeting ping, ~180 ms |
+| `promotion.wav` | Pawn promotes | Bright E5→B5 ascending chime with sparkle, ~350 ms |
+| `game_start.wav` | Guided tour begins | Short E5 + A5 greeting ping, ~180 ms |
+| `game_load.wav` | Game loaded | Soft G4→C5 ready cue, ~400 ms |
 | `game_end.wav` | Game ends | Rising C5-E5-G5-C6 arpeggio, ~580 ms |
+| `analysis_complete.wav` | Engine analysis finished | Bright G5-C6-E6 triad, ~400 ms |
+| `illegal.wav` | Move attempt rejected | Low 85 Hz buzz-thud, ~180 ms |
+| `blunder.wav` | Blunder coaching cue | Dissonant A4→D#4 tritone descent, ~450 ms |
+| `mistake.wav` | Mistake coaching cue | E4→C4 minor-third fall, ~350 ms |
+| `brilliant.wav` | Brilliant coaching cue | Fast C6-E6-G6-C7 sparkle arpeggio, ~450 ms |
 
 All sounds are 16-bit PCM mono WAV at 44.1 kHz.
 

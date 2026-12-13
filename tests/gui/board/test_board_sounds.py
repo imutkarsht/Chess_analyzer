@@ -17,6 +17,7 @@ from src.utils.sound_events import (
     CASTLE_SOUND,
     ILLEGAL_SOUND,
     MOVE_SOUND,
+    PROMOTION_SOUND,
 )
 
 CASTLE_FEN = "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1"
@@ -82,13 +83,12 @@ def test_castling_move_emits_castle_event(board):
     assert events == [CASTLE_SOUND]
 
 
-def test_promotion_move_emits_move_event(board):
-    """Promotion keeps the plain-move click until its own event exists."""
+def test_promotion_move_emits_promotion_event(board):
     widget, events = board
     widget.load_fen(fen=PROMOTION_FEN)
     widget.attempt_move(chess.A7, chess.A8, promotion=chess.QUEEN)
 
-    assert events == [MOVE_SOUND]
+    assert events == [PROMOTION_SOUND]
 
 
 def test_rejected_attempt_move_emits_illegal_event(board):

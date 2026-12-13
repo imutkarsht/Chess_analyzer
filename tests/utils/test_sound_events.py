@@ -6,12 +6,17 @@ from __future__ import annotations
 import pytest
 
 from src.utils.sound_events import (
+    BLUNDER_SOUND,
+    BRILLIANT_SOUND,
     CAPTURE_SOUND,
     CASTLE_SOUND,
     CHECK_SOUND,
     GAME_END_SOUND,
+    MISTAKE_SOUND,
     MOVE_SOUND,
+    PROMOTION_SOUND,
     SOUND_EVENTS,
+    resolve_coaching_sound,
     resolve_move_sound,
     resolve_played_move_sound,
 )
@@ -44,11 +49,10 @@ CHESS960_FEN = "4r1kr/8/8/8/8/8/8/4R1KR w KQkq - 0 1"
         # Chess960 castling with rooks off the a/h files.
         (CHESS960_FEN, "O-O", CASTLE_SOUND),
         (CHESS960_FEN.replace(" w ", " b "), "O-O", CASTLE_SOUND),
-        # Promotion without capture or check keeps the plain-move click until
-        # the dedicated promotion event lands (plan: new-events phase).
-        ("8/P7/8/4k3/8/8/8/4K3 w - - 0 1", "a8=Q", MOVE_SOUND),
-        # Capture-promotion with check: check outranks capture.
-        ("3rkr2/4P3/8/8/8/8/8/4K3 w - - 0 1", "exd8=Q+", CHECK_SOUND),
+        # Promotion outranks check and capture: the new queen is the news.
+        ("8/P7/8/4k3/8/8/8/4K3 w - - 0 1", "a8=Q", PROMOTION_SOUND),
+        # Capture-promotion with check still announces the promotion.
+        ("3rkr2/4P3/8/8/8/8/8/4K3 w - - 0 1", "exd8=Q+", PROMOTION_SOUND),
         # Check without mate.
         ("5k2/8/8/8/8/8/8/4R1K1 w - - 0 1", "Re8+", CHECK_SOUND),
         # Mate, including compound capture-mate: mate outranks everything.
@@ -135,5 +139,54 @@ def test_registry_files_are_unique():
 
 def test_registry_covers_resolver_constants():
     """Event name constants stay in sync with the registry keys."""
-    for name in (MOVE_SOUND, CAPTURE_SOUND, CHECK_SOUND, CASTLE_SOUND, GAME_END_SOUND):
+    for name in (
+        MOVE_SOUND,
+        CAPTURE_SOUND,
+        CHECK_SOUND,
+        CASTLE_SOUND,
+        PROMOTION_SOUND,
+        GAME_END_SOUND,
+    ):
         assert name in SOUND_EVENTS
+
+
+@pytest.mark.parametrize(
+    ("classification", "expected"),
+    [
+        ("Brilliant", BRILLIANT_SOUND),
+        ("Blunder", BLUNDER_SOUND),
+        ("Mistake", MISTAKE_SOUND),
+        # Deliberately silent classifications: coaching stays sparse so a
+        # cue still means something.
+        ("Inaccuracy", None),
+        ("Miss", None),
+        ("Best", None),
+        ("Excellent", None),
+        ("Good", None),
+        ("Book", None),
+        (None, None),
+        ("", None),
+        ("Unknown", None),
+    ],
+)
+def test_resolve_coaching_sound(classification, expected):
+    """Only Brilliant, Mistake, and Blunder get coaching audio."""
+    assert resolve_coaching_sound(classification) == expected
+
+
+def test_every_registry_sound_is_regenerable():
+    """Each registry WAV must be produced by the generator script."""
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "_generate_sounds", Path("assets/sounds/_generate_sounds.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    for event in SOUND_EVENTS.values():
+        assert event.filename in module.GENERATORS
+    for _name, generator in module.GENERATORS.items():
+        signal = generator()
+        assert signal is not None and signal.size > 0

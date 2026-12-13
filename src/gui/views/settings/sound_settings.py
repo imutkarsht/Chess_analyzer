@@ -25,6 +25,8 @@ class SoundSettings(QGroupBox):
 
         self.sound_checkbox = self.binder.add("sound_enabled")
 
+        self.coaching_checkbox = self.binder.add("sound_coaching_enabled")
+
         self.volume_input = SliderCounter(0, 100, step=5, parent=self)
         self.volume_input.setMaximumWidth(220)
         self.binder.add(

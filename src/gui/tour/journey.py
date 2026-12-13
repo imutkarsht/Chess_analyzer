@@ -15,6 +15,7 @@ from src.gui.components import OverlayManager, ToastManager
 from src.gui.tour import anchors
 from src.gui.tour.manager import TourManager
 from src.gui.tour.overlay import TourOverlay
+from src.utils.sound_events import GAME_START_SOUND
 
 _PRE_ANALYSIS_STEPS = frozenset(
     {
@@ -65,6 +66,8 @@ class FirstAnalysisJourneyController(QObject):
         if tour.id != FIRST_ANALYSIS_JOURNEY_ID:
             self._unwire_app()
             return
+        # The tour is the one moment a game genuinely "begins" in the app.
+        self._host.resource_manager.play_sound(GAME_START_SOUND)
         self._paused_for_analysis = False
         self._last_step_id = None
         self._wire_app()

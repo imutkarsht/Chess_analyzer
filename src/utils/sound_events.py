@@ -28,11 +28,15 @@ MOVE_SOUND = "move"
 CAPTURE_SOUND = "capture"
 CHECK_SOUND = "check"
 CASTLE_SOUND = "castle"
+PROMOTION_SOUND = "promotion"
+GAME_START_SOUND = "game_start"
 GAME_END_SOUND = "game_end"
-NOTIFY_SOUND = "notify"
-# Rejected move feedback. The backing WAV arrives with the new synthesized
-# events phase; until then playback of this event is a silent no-op.
+GAME_LOAD_SOUND = "game_load"
+ANALYSIS_COMPLETE_SOUND = "analysis_complete"
 ILLEGAL_SOUND = "illegal"
+BLUNDER_SOUND = "blunder"
+MISTAKE_SOUND = "mistake"
+BRILLIANT_SOUND = "brilliant"
 
 
 @dataclass(frozen=True)
@@ -48,11 +52,34 @@ SOUND_EVENTS: dict[str, SoundEvent] = {
     CAPTURE_SOUND: SoundEvent("capture.wav", SOUND_CATEGORY_BOARD),
     CHECK_SOUND: SoundEvent("check.wav", SOUND_CATEGORY_BOARD),
     CASTLE_SOUND: SoundEvent("castle.wav", SOUND_CATEGORY_BOARD),
+    PROMOTION_SOUND: SoundEvent("promotion.wav", SOUND_CATEGORY_BOARD),
+    GAME_START_SOUND: SoundEvent("game_start.wav", SOUND_CATEGORY_GAME),
     GAME_END_SOUND: SoundEvent("game_end.wav", SOUND_CATEGORY_GAME),
-    # Historical name kept for the game-load cue; a distinct synthesized
-    # game_load sound replaces this mapping in the new-events phase.
-    NOTIFY_SOUND: SoundEvent("game_start.wav", SOUND_CATEGORY_GAME),
+    GAME_LOAD_SOUND: SoundEvent("game_load.wav", SOUND_CATEGORY_GAME),
+    ANALYSIS_COMPLETE_SOUND: SoundEvent(
+        "analysis_complete.wav", SOUND_CATEGORY_FEEDBACK
+    ),
+    ILLEGAL_SOUND: SoundEvent("illegal.wav", SOUND_CATEGORY_FEEDBACK),
+    BLUNDER_SOUND: SoundEvent("blunder.wav", SOUND_CATEGORY_COACHING),
+    MISTAKE_SOUND: SoundEvent("mistake.wav", SOUND_CATEGORY_COACHING),
+    BRILLIANT_SOUND: SoundEvent("brilliant.wav", SOUND_CATEGORY_COACHING),
 }
+
+# Coaching coverage is deliberately sparse so an audio cue still means
+# something: only the classifications a player must see. Inaccuracy and Miss
+# stay silent by design.
+_COACHING_BY_CLASSIFICATION: dict[str, str] = {
+    "Blunder": BLUNDER_SOUND,
+    "Mistake": MISTAKE_SOUND,
+    "Brilliant": BRILLIANT_SOUND,
+}
+
+
+def resolve_coaching_sound(classification: str | None) -> str | None:
+    """Coaching event for a move classification, or ``None`` to stay silent."""
+    if not classification:
+        return None
+    return _COACHING_BY_CLASSIFICATION.get(classification)
 
 
 def resolve_move_sound(fen_before: str, san: str) -> str:
@@ -94,6 +121,10 @@ def _classify_move(board: chess.Board, move: chess.Move) -> str:
     board.push(move)
     if board.is_checkmate():
         return GAME_END_SOUND
+    # A promotion is the rarest thing a move can be, so it outranks check
+    # and capture: exd8=Q+ announces the new queen, not the check.
+    if move.promotion:
+        return PROMOTION_SOUND
     if board.is_check():
         return CHECK_SOUND
     if is_capture:
@@ -104,19 +135,26 @@ def _classify_move(board: chess.Board, move: chess.Move) -> str:
 
 
 __all__ = [
+    "ANALYSIS_COMPLETE_SOUND",
+    "BLUNDER_SOUND",
+    "BRILLIANT_SOUND",
     "CAPTURE_SOUND",
     "CASTLE_SOUND",
     "CHECK_SOUND",
     "GAME_END_SOUND",
+    "GAME_LOAD_SOUND",
+    "GAME_START_SOUND",
     "ILLEGAL_SOUND",
+    "MISTAKE_SOUND",
     "MOVE_SOUND",
-    "NOTIFY_SOUND",
+    "PROMOTION_SOUND",
     "SOUND_CATEGORY_BOARD",
     "SOUND_CATEGORY_COACHING",
     "SOUND_CATEGORY_FEEDBACK",
     "SOUND_CATEGORY_GAME",
     "SOUND_EVENTS",
     "SoundEvent",
+    "resolve_coaching_sound",
     "resolve_move_sound",
     "resolve_played_move_sound",
 ]

@@ -392,6 +392,12 @@ class ConfigManager:
         return self.get_int("sound_volume", int(self._setting_default("sound_volume")))
 
     @property
+    def sound_coaching_enabled(self) -> bool:
+        return self.get_bool(
+            "sound_coaching_enabled", bool(self._setting_default("sound_coaching_enabled"))
+        )
+
+    @property
     def settings_mode(self) -> str:
         return self.get_choice("settings_mode", str(self._setting_default("settings_mode")))
 

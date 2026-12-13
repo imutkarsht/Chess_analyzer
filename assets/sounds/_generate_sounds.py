@@ -253,6 +253,100 @@ def sound_game_end():
     return np.concatenate(segments)[:-int(gap * SAMPLE_RATE)]
 
 
+def _plucked_note(t, freq, delay, decay, amp):
+    """A fast-attack decaying sine entering at ``delay`` seconds."""
+    t_d = np.maximum(0.0, t - delay)
+    sig = amp * np.sin(2 * math.pi * freq * t_d) * np.exp(-t_d / decay)
+    sig = sig * np.minimum(1.0, t_d / 0.003)
+    out = np.zeros_like(t)
+    out[t >= delay] = sig[t >= delay]
+    return out
+
+
+def sound_promotion():
+    """Bright ascending two-note chime -- a pawn reaching the final rank."""
+    duration = 0.35
+    t = np.linspace(0.0, duration, int(duration * SAMPLE_RATE), endpoint=False)
+    signal = _plucked_note(t, 659.25, 0.00, 0.12, 0.55)   # E5
+    signal += _plucked_note(t, 987.77, 0.12, 0.12, 0.45)  # B5
+    # sparkle overtone riding the second note
+    signal += _plucked_note(t, 1975.53, 0.12, 0.06, 0.12)
+    return signal
+
+
+def sound_game_load():
+    """Soft two-note ready cue -- a game is on the board.
+
+    G4 then C5 with a slow, pad-like attack; deliberately gentler and lower
+    than the cascading game_start greeting.
+    """
+    duration = 0.4
+    t = np.linspace(0.0, duration, int(duration * SAMPLE_RATE), endpoint=False)
+    signal = _plucked_note(t, 392.00, 0.00, 0.16, 0.35)  # G4
+    signal += _plucked_note(t, 523.25, 0.14, 0.16, 0.30)  # C5
+    # soft fifth underneath for warmth
+    signal += _plucked_note(t, 261.63, 0.14, 0.14, 0.12)  # C4
+    return signal
+
+
+def sound_analysis_complete():
+    """Bright G5-C6-E6 triad -- the engine finished its work."""
+    duration = 0.4
+    t = np.linspace(0.0, duration, int(duration * SAMPLE_RATE), endpoint=False)
+    signal = _plucked_note(t, 783.99, 0.00, 0.11, 0.40)    # G5
+    signal += _plucked_note(t, 1046.50, 0.09, 0.11, 0.35)  # C6
+    signal += _plucked_note(t, 1318.51, 0.18, 0.12, 0.30)  # E6
+    return signal
+
+
+def sound_illegal():
+    """Dull low buzz-thud -- a rejected move attempt (< 0.2 s)."""
+    duration = 0.18
+    n = int(duration * SAMPLE_RATE)
+    t = np.linspace(0.0, duration, n, endpoint=False)
+    # 85 Hz square-ish growl with a fast decay
+    carrier = np.sign(np.sin(2 * math.pi * 85.0 * t)) * 0.35
+    carrier += 0.25 * np.sin(2 * math.pi * 170.0 * t)
+    # muffled thud noise on the strike
+    rng = np.random.default_rng(7)
+    thud = rng.uniform(-1.0, 1.0, n) * np.exp(-t / 0.008) * 0.25
+    env = np.exp(-t / 0.05)
+    return (carrier + thud) * env
+
+
+def sound_blunder():
+    """Dissonant tritone descent -- a serious mistake."""
+    duration = 0.45
+    t = np.linspace(0.0, duration, int(duration * SAMPLE_RATE), endpoint=False)
+    signal = _plucked_note(t, 440.00, 0.00, 0.10, 0.45)   # A4
+    # D#4 a tritone below, slightly detuned pair for beating roughness
+    signal += _plucked_note(t, 311.13, 0.14, 0.14, 0.30)  # Eb4
+    signal += _plucked_note(t, 313.00, 0.14, 0.14, 0.22)  # detuned unison
+    return signal
+
+
+def sound_mistake():
+    """Minor third fall -- a noticeable but recoverable error."""
+    duration = 0.35
+    t = np.linspace(0.0, duration, int(duration * SAMPLE_RATE), endpoint=False)
+    signal = _plucked_note(t, 329.63, 0.00, 0.10, 0.40)  # E4
+    signal += _plucked_note(t, 261.63, 0.12, 0.13, 0.35)  # C4
+    return signal
+
+
+def sound_brilliant():
+    """Fast sparkling C6-E6-G6-C7 arpeggio -- a brilliant find."""
+    duration = 0.45
+    t = np.linspace(0.0, duration, int(duration * SAMPLE_RATE), endpoint=False)
+    signal = _plucked_note(t, 1046.50, 0.00, 0.09, 0.30)
+    signal += _plucked_note(t, 1318.51, 0.07, 0.09, 0.30)
+    signal += _plucked_note(t, 1567.98, 0.14, 0.09, 0.32)
+    signal += _plucked_note(t, 2093.00, 0.21, 0.12, 0.34)
+    # shimmer partial above the top note
+    signal += _plucked_note(t, 3135.96, 0.21, 0.05, 0.10)
+    return signal
+
+
 # --------------------------------------------------------------------------- #
 # Main                                                                          #
 # --------------------------------------------------------------------------- #
@@ -264,6 +358,13 @@ GENERATORS = {
     "castle.wav": sound_castle,
     "game_start.wav": sound_game_start,
     "game_end.wav": sound_game_end,
+    "promotion.wav": sound_promotion,
+    "game_load.wav": sound_game_load,
+    "analysis_complete.wav": sound_analysis_complete,
+    "illegal.wav": sound_illegal,
+    "blunder.wav": sound_blunder,
+    "mistake.wav": sound_mistake,
+    "brilliant.wav": sound_brilliant,
 }
 
 

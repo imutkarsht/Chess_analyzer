@@ -18,6 +18,7 @@ from src.gui.utils.worker_registry import (
     remove_worker,
 )
 from src.utils.logger import logger
+from src.utils.sound_events import GAME_LOAD_SOUND
 from src.workers.imports import PgnIndexWorker
 
 if TYPE_CHECKING:
@@ -312,7 +313,7 @@ class GameLoadingController(QObject):
 
         self.host.analysis_controller._update_analyze_button(running=False)
         logger.info(f"Game loaded: {game.metadata.white} vs {game.metadata.black}")
-        self.host.resource_manager.play_sound("notify")
+        self.host.resource_manager.play_sound(GAME_LOAD_SOUND)
         self.game_loaded.emit(game)
 
     def enrich_game_metadata(self, game, source_data):

@@ -576,6 +576,17 @@ def _specs() -> tuple[SettingSpec, ...]:
             step=5,
         ),
         SettingSpec(
+            "sound_coaching_enabled",
+            "Appearance",
+            "Sound & Feedback",
+            "Coaching sounds",
+            "Play a cue for brilliant moves, mistakes, and blunders while "
+            "reviewing a game.",
+            "bool",
+            False,
+            apply="live",
+        ),
+        SettingSpec(
             "history_view_mode",
             "Appearance",
             "Game History",

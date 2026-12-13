@@ -74,9 +74,7 @@ class ResourceManager:
         # ConfigManager is cached once: its config dict is shared at class
         # level, so live settings changes remain visible without re-creating
         # the instance (and its SecretStore) on every play.
-        self._config = None
-
-        # Mappings
+        self._config = None        # Mappings
         self.icon_map = CLASSIFICATION_ICONS
         self.sound_map = {name: event.filename for name, event in SOUND_EVENTS.items()}
 
@@ -124,6 +122,14 @@ class ResourceManager:
         self._icon_cache[name] = icon
         return icon
 
+    def _get_config(self):
+        """The shared ConfigManager, created lazily on first playback."""
+        if self._config is None:
+            from src.utils.config import ConfigManager
+
+            self._config = ConfigManager()
+        return self._config
+
     def play_sound(self, name: str):
         """Plays the sound for the given event name using QSoundEffect.
 
@@ -134,11 +140,7 @@ class ResourceManager:
         if not _SOUND_AVAILABLE:
             return
 
-        if self._config is None:
-            from src.utils.config import ConfigManager
-
-            self._config = ConfigManager()
-        config = self._config
+        config = self._get_config()
         if not config.sound_enabled:
             return
 
@@ -159,3 +161,11 @@ class ResourceManager:
         if effect.isPlaying():
             effect.stop()
         effect.play()
+
+    def play_coaching_sound(self, name: str):
+        """Plays a coaching cue, gated by its own opt-in setting."""
+        if not _SOUND_AVAILABLE:
+            return
+        if not self._get_config().sound_coaching_enabled:
+            return
+        self.play_sound(name)
