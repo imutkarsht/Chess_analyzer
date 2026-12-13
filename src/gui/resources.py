@@ -1,10 +1,11 @@
-import os
+from pathlib import Path
 
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QIcon
 
 from src.utils.logger import logger
 from src.utils.path_utils import get_resource_path
+from src.utils.sound_events import SOUND_EVENTS
 
 try:
     from PyQt6.QtMultimedia import QSoundEffect
@@ -43,18 +44,18 @@ class ResourceManager:
         self._initialized = True
 
         # Base paths
-        self.assets_dir = get_resource_path("assets")
+        self.assets_dir = Path(get_resource_path("assets"))
         logger.info(f"ResourceManager: Assets dir resolved to: {self.assets_dir}")
 
-        self.images_path = os.path.join(self.assets_dir, "images")
-        self.sounds_path = os.path.join(self.assets_dir, "sounds")
+        self.images_path = self.assets_dir / "images"
+        self.sounds_path = self.assets_dir / "sounds"
 
         logger.info(f"ResourceManager: Images path: {self.images_path}")
-        if not os.path.exists(self.images_path):
+        if not self.images_path.exists():
             logger.error("ResourceManager: Images path does not exist!")
         else:
             try:
-                files = os.listdir(self.images_path)
+                files = list(self.images_path.iterdir())
                 logger.info(f"ResourceManager: Found {len(files)} files in images path")
             except Exception as e:
                 logger.error(f"ResourceManager: Failed to list images path: {e}")
@@ -70,18 +71,14 @@ class ResourceManager:
         self.SOUND_POOL_SIZE = 4
         self.sounds = {}              # name -> list[QSoundEffect]
         self._sound_index = {}        # name -> next pool index (round-robin)
+        # ConfigManager is cached once: its config dict is shared at class
+        # level, so live settings changes remain visible without re-creating
+        # the instance (and its SecretStore) on every play.
+        self._config = None
 
         # Mappings
         self.icon_map = CLASSIFICATION_ICONS
-
-        self.sound_map = {
-            "move": "move.wav",
-            "capture": "capture.wav",
-            "check": "check.wav",
-            "castle": "castle.wav",
-            "game_end": "game_end.wav",
-            "notify": "game_start.wav",
-        }
+        self.sound_map = {name: event.filename for name, event in SOUND_EVENTS.items()}
 
         # Pre-load sounds
         self._preload_sounds()
@@ -92,14 +89,14 @@ class ResourceManager:
             logger.warning("QtMultimedia is unavailable; sound effects are disabled.")
             return
         for name, filename in self.sound_map.items():
-            path = os.path.join(self.sounds_path, filename)
-            if not os.path.exists(path):
+            path = self.sounds_path / filename
+            if not path.exists():
                 logger.warning(f"Sound file not found: {path}")
                 continue
             pool = []
             for _ in range(self.SOUND_POOL_SIZE):
                 effect = QSoundEffect()
-                effect.setSource(QUrl.fromLocalFile(path))
+                effect.setSource(QUrl.fromLocalFile(str(path)))
                 effect.setVolume(0.5)
                 pool.append(effect)
             self.sounds[name] = pool
@@ -114,13 +111,13 @@ class ResourceManager:
             return self._icon_cache[name]
 
         filename = self.icon_map[name]
-        path = os.path.join(self.images_path, filename)
+        path = self.images_path / filename
 
-        if not os.path.exists(path):
+        if not path.exists():
             logger.error(f"Icon file not found: {path}")
             return QIcon()
 
-        icon = QIcon(path)
+        icon = QIcon(str(path))
         if icon.isNull():
             logger.error(f"Failed to load icon from {path}")
 
@@ -137,8 +134,11 @@ class ResourceManager:
         if not _SOUND_AVAILABLE:
             return
 
-        from src.utils.config import ConfigManager
-        config = ConfigManager()
+        if self._config is None:
+            from src.utils.config import ConfigManager
+
+            self._config = ConfigManager()
+        config = self._config
         if not config.sound_enabled:
             return
 
