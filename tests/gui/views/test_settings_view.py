@@ -31,6 +31,12 @@ def test_sound_card_gallery_lists_packs_with_import_and_delete(
         b"\x00\x00\x00\x00"
     )
 
+    # A fresh manager registers the imported pack as a valid theme value,
+    # exactly as app startup does.
+    import src.gui.resources as resources
+
+    monkeypatch.setattr(resources.ResourceManager, "_instance", None)
+
     with patch(
         "src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)
     ):

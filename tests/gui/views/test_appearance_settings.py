@@ -547,11 +547,12 @@ def test_sound_volume_defaults_and_persists(qapp):
     widget.deleteLater()
 
 
-def test_sound_volume_is_advanced_only(qapp):
+def test_sound_volume_is_always_visible(qapp):
+    """Volume is a core control now; only board annotation rows are advanced."""
     widget = SoundSettings(make_config())
 
     widget.set_advanced_visible(False)
 
-    assert widget.volume_input.parentWidget().isHidden() is True
+    assert widget.volume_input.parentWidget().isHidden() is False
     assert widget.sound_checkbox.parentWidget().isHidden() is False
     widget.deleteLater()

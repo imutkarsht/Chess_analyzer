@@ -78,7 +78,10 @@ Pre-configure your usernames to make loading games faster:
 - **Board & Piece Themes**: Select a board theme (Green, Blue, Brown, Gray, Purple, Teal, Cherry, Neon) and piece set (cburnett, merida, alpha, cardinal, chess7) to update the visual board immediately. New installs start on the warm **Brown** theme.
 - **Board Display**: Toggle coordinates and move-quality badges independently; both apply live to the Analysis and Explorer boards.
 - **Custom SVG Theme Import**: You can import any folder of 12 SVG piece images (`wk.svg`, `wK.svg`, `white-king.svg`, etc.) in Appearance Settings. Filenames are matched case-insensitively, and each piece is rendered inside its own board square, so artwork can never spill into a neighbouring square. Imported themes can be deleted from the Pieces gallery; the built-in Standard theme cannot be deleted.
-- **Sound Effects**: Check or uncheck **Enable Sound Effects** in **Settings > Appearance** to toggle audio feedback on moves, captures, checks, and castles.
+- **Sound Feedback**: Control everything under **Settings → Appearance → Sound & Feedback**:
+  - **Sound packs**: choose Classic Wood, Stone, or Soft; selecting a pack auditions its move cue. Three switches (Board, Game, Feedback) plus **Coaching sounds** control which cue families play.
+  - **Volume** sets one level for every cue. **Test cue** auditions any event with the current pack and volume.
+  - **Custom sound packs**: click **Import Pack...** and choose a folder of WAV files named after the app's events (`move.wav`, `capture.wav`, `check.wav`, `castle.wav`, `promotion.wav`, `game_start.wav`, `game_load.wav`, `game_end.wav`, `analysis_complete.wav`, `illegal.wav`, `brilliant.wav`, `mistake.wav`, `blunder.wav`). Missing files fall back to Classic Wood, so partial packs work. Imported packs appear in the gallery and can be deleted with the trash action; the ⓘ button explains the exact file list. Imported packs are your own files — you are responsible for their licence.
 
 ---
 
