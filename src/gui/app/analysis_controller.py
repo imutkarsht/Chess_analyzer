@@ -14,6 +14,7 @@ from src.gui.components import ToastManager, open_feedback_dialog, show_error_di
 from src.gui.dialogs.engine_error_dialog import open_engine_not_found
 from src.gui.dialogs.review_prompt_dialog import open_review_prompt
 from src.utils.logger import logger
+from src.utils.sound_events import ANALYSIS_COMPLETE_SOUND
 from src.workers.analysis import AnalysisWorker
 
 if TYPE_CHECKING:
@@ -564,6 +565,7 @@ class AnalysisController(QObject):
         self.host.analysis_panel.set_analysis_running(False)
         self.host._set_engine_state("ready")
         self.host._set_status("Analysis complete", "success")
+        self.host.resource_manager.play_sound(ANALYSIS_COMPLETE_SOUND)
         self._finish_analysis_toast("Analysis complete!", "success")
         logger.info("Analysis finished successfully.")
         self._update_analyze_button(running=False)

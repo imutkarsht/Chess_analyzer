@@ -1,10 +1,18 @@
-import os
+from pathlib import Path
 
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QIcon
 
+from src.config.settings_schema import register_choice_values
 from src.utils.logger import logger
 from src.utils.path_utils import get_resource_path
+from src.utils.sound_events import (
+    DEFAULT_SOUND_THEME,
+    SOUND_EVENTS,
+    SOUND_THEMES,
+    resolve_selected_move_sound,
+)
+from src.utils.sound_packs import get_user_packs_dir, scan_user_packs
 
 try:
     from PyQt6.QtMultimedia import QSoundEffect
@@ -43,67 +51,93 @@ class ResourceManager:
         self._initialized = True
 
         # Base paths
-        self.assets_dir = get_resource_path("assets")
+        self.assets_dir = Path(get_resource_path("assets"))
         logger.info(f"ResourceManager: Assets dir resolved to: {self.assets_dir}")
 
-        self.images_path = os.path.join(self.assets_dir, "images")
-        self.sounds_path = os.path.join(self.assets_dir, "sounds")
+        self.images_path = self.assets_dir / "images"
+        self.sounds_path = self.assets_dir / "sounds"
 
         logger.info(f"ResourceManager: Images path: {self.images_path}")
-        if not os.path.exists(self.images_path):
+        if not self.images_path.exists():
             logger.error("ResourceManager: Images path does not exist!")
         else:
             try:
-                files = os.listdir(self.images_path)
+                files = list(self.images_path.iterdir())
                 logger.info(f"ResourceManager: Found {len(files)} files in images path")
             except Exception as e:
                 logger.error(f"ResourceManager: Failed to list images path: {e}")
 
         # Cache
         self._icon_cache = {}
-        # Each sound is backed by a small pool of QSoundEffect instances so
-        # that rapid retriggers (e.g. stepping through a game move by move)
-        # do not collide with a still-playing instance. A single QSoundEffect
-        # silently drops reentrant play() calls while it is still busy, which
-        # previously caused the move sound to be inaudible from the 4th step
-        # onwards.
-        self.SOUND_POOL_SIZE = 4
-        self.sounds = {}              # name -> list[QSoundEffect]
-        self._sound_index = {}        # name -> next pool index (round-robin)
-
-        # Mappings
+        # Voice pool per (theme, event). Rapid stepping retriggers the same
+        # cue faster than it finishes; a fixed pool with oldest-steal keeps
+        # that graceful: up to SOUND_POOL_SIZE instances overlap naturally
+        # (like lichess/Howler), and a wrap stops the oldest instance so
+        # the newest play always wins -- nothing dropped, nothing stacked.
+        # The size follows the big-app rule: pool x fastest retrigger must
+        # exceed the longest frequent cue. The slowest voice is the soft
+        # felt pat (200 ms) and key autorepeat is ~30 ms, so 6 x 30 ms =
+        # 180 ms lands the steal inside the cue's gated fade-to-zero tail.
+        self.SOUND_POOL_SIZE = 6
+        self.sounds = {}              # theme -> name -> list[QSoundEffect]
+        self._sound_index = {}        # (theme, name) -> next pool index
+        # ConfigManager is cached once: its config dict is shared at class
+        # level, so live settings changes remain visible without re-creating
+        # the instance (and its SecretStore) on every play.
+        self._config = None        # Mappings
         self.icon_map = CLASSIFICATION_ICONS
-
-        self.sound_map = {
-            "move": "move.wav",
-            "capture": "capture.wav",
-            "check": "check.wav",
-            "castle": "castle.wav",
-            "game_end": "game_end.wav",
-            "notify": "game_start.wav",
-        }
+        self.sound_map = {name: event.filename for name, event in SOUND_EVENTS.items()}
 
         # Pre-load sounds
         self._preload_sounds()
 
     def _preload_sounds(self):
-        """Pre-load each sound into a pool of QSoundEffect instances."""
+        """Pre-load every bundled theme and imported user pack."""
         if not _SOUND_AVAILABLE:
             logger.warning("QtMultimedia is unavailable; sound effects are disabled.")
             return
+        for theme in SOUND_THEMES:
+            self._preload_theme(theme, self.sounds_path / theme)
+        user_packs = scan_user_packs()
+        if user_packs:
+            # Imported pack names become valid sound_theme values so they
+            # survive ConfigManager validation and a restart.
+            register_choice_values("sound_theme", user_packs)
+        for pack in user_packs:
+            self._preload_theme(pack, get_user_packs_dir() / pack)
+
+    def _preload_theme(self, theme: str, theme_dir):
+        """Build one theme's pools. Missing files degrade per event."""
+        bundled = theme in SOUND_THEMES
+        if not theme_dir.exists():
+            if bundled:
+                logger.warning(f"Sound theme directory not found: {theme_dir}")
+            return
+        pools = {}
         for name, filename in self.sound_map.items():
-            path = os.path.join(self.sounds_path, filename)
-            if not os.path.exists(path):
-                logger.warning(f"Sound file not found: {path}")
+            path = theme_dir / filename
+            if not path.exists():
+                if bundled:
+                    logger.warning(f"Sound file not found: {path}")
+                # Partial user packs are legitimate: missing events fall
+                # back to the default pack per event at play time.
                 continue
             pool = []
             for _ in range(self.SOUND_POOL_SIZE):
                 effect = QSoundEffect()
-                effect.setSource(QUrl.fromLocalFile(path))
+                effect.setSource(QUrl.fromLocalFile(str(path)))
                 effect.setVolume(0.5)
                 pool.append(effect)
-            self.sounds[name] = pool
-            self._sound_index[name] = 0
+            pools[name] = pool
+            self._sound_index[(theme, name)] = 0
+        if pools:
+            self.sounds[theme] = pools
+
+    def reload_packs(self):
+        """Rebuild every pool after a user pack import or delete."""
+        self.sounds = {}
+        self._sound_index = {}
+        self._preload_sounds()
 
     def get_icon(self, name: str) -> QIcon:
         """Returns QIcon for the given classification name."""
@@ -114,18 +148,76 @@ class ResourceManager:
             return self._icon_cache[name]
 
         filename = self.icon_map[name]
-        path = os.path.join(self.images_path, filename)
+        path = self.images_path / filename
 
-        if not os.path.exists(path):
+        if not path.exists():
             logger.error(f"Icon file not found: {path}")
             return QIcon()
 
-        icon = QIcon(path)
+        icon = QIcon(str(path))
         if icon.isNull():
             logger.error(f"Failed to load icon from {path}")
 
         self._icon_cache[name] = icon
         return icon
+
+    def _get_config(self):
+        """The shared ConfigManager, created lazily on first playback."""
+        if self._config is None:
+            from src.utils.config import ConfigManager
+
+            self._config = ConfigManager()
+        return self._config
+
+    def _category_settings_key(self, name: str) -> str:
+        """Settings prefix for an event's category.
+
+        Every event belongs to exactly one category, so one cue is never
+        governed by two switches. Coaching has its own category, which is
+        also its opt-in setting.
+        """
+        spec = SOUND_EVENTS.get(name)
+        if spec is None:
+            return "sound_feedback"
+        return f"sound_{spec.category}"
+
+    def _category_enabled(self, config, name: str) -> bool:
+        """Whether the event's category is switched on."""
+        if SOUND_EVENTS.get(name) is None:
+            return True
+        return bool(getattr(config, f"{self._category_settings_key(name)}_enabled", True))
+
+    def _effective_volume(self, config, name: str) -> float:
+        """The single master volume, clamped to [0, 1]."""
+        try:
+            volume = config.sound_volume
+        except (TypeError, ValueError):
+            volume = 50
+        return max(0.0, min(1.0, volume / 100.0))
+
+    def _resolve_pool(self, name: str, theme: str):
+        """Pool for one event, falling back to the default pack."""
+        pools = self.sounds.get(theme, {})
+        pool = pools.get(name)
+        if pool is None:
+            theme = DEFAULT_SOUND_THEME
+            pool = self.sounds.get(theme, {}).get(name)
+        return theme, pool
+
+    def _emit(self, config, name: str, theme: str) -> None:
+        """Resolve, set level, and trigger one pool instance."""
+        resolved_theme, pool = self._resolve_pool(name, theme)
+        if not pool:
+            return
+        idx = self._sound_index[(resolved_theme, name)]
+        effect = pool[idx]
+        self._sound_index[(resolved_theme, name)] = (idx + 1) % len(pool)
+        effect.setVolume(self._effective_volume(config, name))
+        # Explicitly stop first: a QSoundEffect in a still-playing state
+        # silently drops reentrant play() calls, so we always reset.
+        if effect.isPlaying():
+            effect.stop()
+        effect.play()
 
     def play_sound(self, name: str):
         """Plays the sound for the given event name using QSoundEffect.
@@ -137,25 +229,43 @@ class ResourceManager:
         if not _SOUND_AVAILABLE:
             return
 
-        from src.utils.config import ConfigManager
-        config = ConfigManager()
+        config = self._get_config()
         if not config.sound_enabled:
             return
-
-        pool = self.sounds.get(name)
-        if not pool:
+        if not self._category_enabled(config, name):
             return
-        idx = self._sound_index[name]
-        effect = pool[idx]
-        self._sound_index[name] = (idx + 1) % len(pool)
-        # Read per play so volume changes apply without rebuilding the pool.
-        try:
-            volume = config.sound_volume
-        except (TypeError, ValueError):
-            volume = 50
-        effect.setVolume(max(0.0, min(1.0, volume / 100.0)))
-        # Explicitly stop first: a QSoundEffect in a still-playing state
-        # silently drops reentrant play() calls, so we always reset.
-        if effect.isPlaying():
-            effect.stop()
-        effect.play()
+
+        self._emit(config, name, getattr(config, "sound_theme", DEFAULT_SOUND_THEME))
+
+    def preview_sound(self, name: str, theme: str | None = None):
+        """Audition one event from the settings card, ignoring enable gates.
+
+        Volume math still applies, so the preview is what playback would
+        sound like; the currently selected theme is used unless overridden.
+        """
+        if not _SOUND_AVAILABLE:
+            return
+        config = self._get_config()
+        if theme is None:
+            theme = getattr(config, "sound_theme", DEFAULT_SOUND_THEME)
+        self._emit(config, name, theme)
+
+    def play_selected_move_sound(
+        self, fen_before: str, san: str, classification: str | None = None
+    ):
+        """Plays exactly one cue for a move shown in review navigation.
+
+        A move can be several things at once (a brilliant promotion
+        checkmate); stacking a cue per fact is audio mush, so the unified
+        resolver picks the single most newsworthy event. Coaching is gated
+        by its own opt-in setting here, keeping navigation call sites dumb.
+        """
+        if not _SOUND_AVAILABLE:
+            return
+        event = resolve_selected_move_sound(
+            fen_before,
+            san,
+            classification,
+            coaching_enabled=self._get_config().sound_coaching_enabled,
+        )
+        self.play_sound(event)

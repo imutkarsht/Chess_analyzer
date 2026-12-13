@@ -10,6 +10,144 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.delenv("LICHESS_TOKEN", raising=False)
     return tmp_path / "config.json"
 
+
+def test_sound_card_gallery_lists_packs_with_import_and_delete(
+    qapp, qtbot, isolated_config, monkeypatch
+):
+    """Sound packs render as selectable cards, imported ones deletable."""
+    from src.gui.views.settings_view import SettingsView
+    from src.utils.sound_events import SOUND_EVENTS
+    from src.utils.sound_packs import get_user_packs_dir
+
+    # Seed one imported pack before the card is built.
+    monkeypatch.setattr(
+        "src.utils.sound_packs.get_user_data_dir", lambda: str(isolated_config.parent)
+    )
+    pack_dir = get_user_packs_dir() / "Night Club"
+    pack_dir.mkdir(parents=True)
+    (pack_dir / "move.wav").write_bytes(
+        b"RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+        b"\x44\xac\x00\x00\x00\x00\x00\x00\x02\x00\x10\x00data"
+        b"\x00\x00\x00\x00"
+    )
+
+    # A fresh manager registers the imported pack as a valid theme value,
+    # exactly as app startup does.
+    import src.gui.resources as resources
+
+    monkeypatch.setattr(resources.ResourceManager, "_instance", None)
+
+    with patch(
+        "src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)
+    ):
+        view = SettingsView()
+        qtbot.addWidget(view)
+        card = view.sound_settings
+
+        # Every bundled pack plus the imported one gets a gallery card.
+        assert set(card.pack_cards) == {
+            "classic_wood",
+            "stone",
+            "soft",
+            "Night Club",
+        }
+        for name in ("classic_wood", "stone", "soft"):
+            assert card.pack_cards[name].delete_button is None
+        assert card.pack_cards["Night Club"].delete_button is not None
+
+        # The configured pack is the selected card.
+        assert card.pack_group.selected_ids() == ["classic_wood"]
+
+        # Selecting an imported pack persists it.
+        card._select_pack("Night Club")
+        assert view.config_manager.sound_theme == "Night Club"
+        assert card.pack_group.selected_ids() == ["Night Club"]
+
+        # One import action plus a help button that explains pack files.
+        assert card.import_pack_button.text() == "Import Pack..."
+        assert card.pack_help_button.toolTip() == "What files does a sound pack need?"
+        assert card.test_play_button.text() == "Play"
+        assert card.test_event_select.count() == len(SOUND_EVENTS)
+
+        # Category switches stay on the card.
+        assert card.board_checkbox is not None
+        assert card.game_checkbox is not None
+        assert card.feedback_checkbox is not None
+
+def test_pack_help_dialog_lists_required_files(
+    qapp, qtbot, isolated_config, monkeypatch
+):
+    """The info button opens a structured file list, not inline text."""
+    from src.gui.views.settings_view import SettingsView
+
+    with patch(
+        "src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)
+    ):
+        view = SettingsView()
+        qtbot.addWidget(view)
+        card = view.sound_settings
+
+        captured = {}
+        monkeypatch.setattr(
+            "src.gui.views.settings.sound_settings.show_info_dialog",
+            lambda parent, title, message, **kwargs: captured.update(
+                title=title, message=message, **kwargs
+            ),
+        )
+        card.show_pack_help()
+
+        assert captured["title"] == "Custom sound packs"
+        content = captured["content"]
+        texts = " ".join(label.text() for label in content.findChildren(type(view.sound_settings.subtitle)))
+        for filename in (
+            "move.wav",
+            "promotion.wav",
+            "game_load.wav",
+            "analysis_complete.wav",
+            "brilliant.wav",
+        ):
+            assert filename in texts
+        assert "Board" in texts and "Coaching" in texts
+
+
+def test_piece_theme_help_lists_required_files(
+    qapp, qtbot, isolated_config, monkeypatch
+):
+    """Piece themes get the same info affordance with their file list."""
+    from src.gui.views.settings_view import SettingsView
+
+    with patch(
+        "src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)
+    ):
+        view = SettingsView()
+        qtbot.addWidget(view)
+        card = view.board_pieces_settings
+
+        captured = {}
+        monkeypatch.setattr(
+            "src.gui.views.settings.board_pieces_settings.show_info_dialog",
+            lambda parent, title, message, **kwargs: captured.update(
+                title=title, message=message, **kwargs
+            ),
+        )
+        card.show_theme_help()
+
+        assert captured["title"] == "Custom piece themes"
+        content = captured["content"]
+        texts = " ".join(label.text() for label in content.findChildren(type(view.sound_settings.subtitle)))
+        assert "wk.svg" in texts
+        assert "white-king.svg" in texts
+        assert "black-pawn.svg" in texts
+        assert card.theme_help_button.toolTip() == "What files does a piece theme need?"
+
+        # Import and its help affordance live under the Pieces tab only.
+        assert card.import_row.isHidden() is True
+        card.tabs.set_current_index(1)
+        assert card.import_row.isHidden() is False
+        card.tabs.set_current_index(0)
+        assert card.import_row.isHidden() is True
+
+
 def test_settings_view_clamping_without_token(qapp, qtbot, isolated_config):
     """The recent-game limit is capped at 50 without a Lichess token."""
     from src.gui.views.settings_view import SettingsView
@@ -209,9 +347,9 @@ def test_appearance_page_groups_five_cards(qapp, qtbot, isolated_config):
             view.sound_settings,
         ]
 
-        # Board annotation and volume rows are advanced-only.
+        # Board annotation rows are advanced-only; volume stays basic.
         assert view.best_move_arrow_checkbox.parentWidget().isHidden() is True
-        assert view.sound_volume_input.parentWidget().isHidden() is True
+        assert view.sound_volume_input.parentWidget().isHidden() is False
 
         view.mode_toggle_btn.click()  # -> Advanced
         assert view.best_move_arrow_checkbox.parentWidget().isHidden() is False

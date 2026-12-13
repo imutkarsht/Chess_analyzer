@@ -29,6 +29,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.engine_lines import EngineLinesConfig, EngineLinesWidget
+from src.gui.resources import ResourceManager
 from src.gui.styles import Styles
 
 
@@ -123,6 +124,9 @@ class ExplorerUiMixin:
 
         self.board_widget = Board(BoardConfig(classification_overlay="last_move"))
         self.board_widget.move_made.connect(self.on_move_made)
+        # Same free-board audio as the landing board: user moves and rejected
+        # attempts resolve to sound events; replayed positions stay silent.
+        self.board_widget.sound_event.connect(self.on_sound_event)
         self.board_panel = BoardPanel(
             self.board_widget,
             self.white_header_widget,
@@ -365,3 +369,7 @@ class ExplorerUiMixin:
         self.book_source_control.refresh_styles()
         self.book_select.refresh_styles()
         self.inspect_book_btn.refresh_styles()
+
+    def on_sound_event(self, event: str) -> None:
+        """Play the sound event resolved by the explorer board."""
+        ResourceManager().play_sound(event)

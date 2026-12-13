@@ -505,17 +505,13 @@ class NavigationMixin:
 
             if 0 <= index < len(moves) and not silent:
                 move = moves[index]
-                san = move.san
-                if "#" in san or "mate" in san.lower():
-                    self.resource_manager.play_sound("game_end")
-                elif "+" in san:
-                    self.resource_manager.play_sound("check")
-                elif "x" in san:
-                    self.resource_manager.play_sound("capture")
-                elif "O-O" in san:
-                    self.resource_manager.play_sound("castle")
-                else:
-                    self.resource_manager.play_sound("move")
+                # One cue per move: the unified resolver picks the single
+                # most newsworthy event (mate > coaching > promotion > ...).
+                self.resource_manager.play_selected_move_sound(
+                    move.fen_before,
+                    move.san,
+                    classification=getattr(move, "classification", None),
+                )
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_F1 or (event.key() == Qt.Key.Key_Question):
