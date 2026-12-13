@@ -13,6 +13,7 @@ from src.utils.sound_events import (
     MOVE_SOUND,
     SOUND_EVENTS,
     resolve_move_sound,
+    resolve_played_move_sound,
 )
 
 START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -75,6 +76,43 @@ def test_unparseable_input_falls_back_to_plain_move():
     """Corrupt FEN or SAN never breaks navigation."""
     assert resolve_move_sound("not a fen", "e4") == MOVE_SOUND
     assert resolve_move_sound(START_FEN, "Zz9??") == MOVE_SOUND
+
+
+@pytest.mark.parametrize(
+    ("fen", "san"),
+    [
+        (START_FEN, "e4"),
+        (CASTLE_FEN, "O-O"),
+        ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "exd6"),
+        ("6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", "Re8#"),
+    ],
+)
+def test_played_move_resolver_agrees_with_san_resolver(fen, san):
+    """The board-object entry point classifies identically to the SAN one."""
+    import chess
+
+    board = chess.Board(fen, chess960=True)
+    move = board.parse_san(san)
+    assert resolve_played_move_sound(board, move) == resolve_move_sound(fen, san)
+
+
+def test_played_move_resolver_never_mutates_the_callers_board():
+    """The board widget resolves before pushing; its board must stay intact."""
+    import chess
+
+    board = chess.Board(START_FEN, chess960=True)
+    board.push_san("e4")
+    board.push_san("e5")
+    board.push_san("d4")  # give the stack history and set up a capture
+    fen_before = board.fen()
+    stack_before = list(board.move_stack)
+    move = board.parse_san("exd4")
+
+    event = resolve_played_move_sound(board, move)
+
+    assert event == CAPTURE_SOUND
+    assert board.fen() == fen_before
+    assert list(board.move_stack) == stack_before
 
 
 def test_resolver_only_returns_registered_events():

@@ -17,6 +17,7 @@ from src.gui.board.canvas import (
     cached_piece_pixmap,
 )
 from src.gui.board.promotion_dialog import PromotionDialog
+from src.utils.sound_events import ILLEGAL_SOUND, resolve_played_move_sound
 
 
 class BoardInteractionMixin:
@@ -168,6 +169,12 @@ class BoardInteractionMixin:
                 self.drag_start_pos = None
                 return
 
+            if sq is not None and sq != self.drag_start_sq:
+                # Deliberate drop on a non-destination square: audible
+                # rejection. Dropping the piece back on its origin square
+                # is a cancel, not an illegal attempt, so it stays silent.
+                self.sound_event.emit(ILLEGAL_SOUND)
+
             self.svg_widget.update()
             self.draw_interactive_overlays()
 
@@ -245,6 +252,8 @@ class BoardInteractionMixin:
 
         move = chess.Move(from_sq, to_sq, promotion=promotion)
         if move in self.board.legal_moves:
+            # Resolve before pushing: the flags need the pre-move position.
+            event = resolve_played_move_sound(self.board, move)
             moving_pieces = self._moving_pieces(move) if animate else []
             self.board.push(move)
             self.selected_square = None
@@ -255,3 +264,9 @@ class BoardInteractionMixin:
             self.draw_interactive_overlays()
             self._start_piece_transition(moving_pieces)
             self.move_made.emit(self.board.fen())
+            self.sound_event.emit(event)
+        else:
+            # A completed attempt that the rules rejected (stale book move,
+            # programmatic replay mismatch). Audible feedback only; the
+            # board state is untouched.
+            self.sound_event.emit(ILLEGAL_SOUND)

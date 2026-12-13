@@ -821,6 +821,9 @@ class MainWindow(
 
         # Wire board move_made to historic move detector
         self.board_widget.move_made.connect(self._on_board_move_made)
+        # Free-board audio: the board resolves each user-driven move (and
+        # rejected attempts) to a sound event name.
+        self.board_widget.sound_event.connect(self._on_board_sound_event)
 
         splitter.addWidget(self.center_widget)
 
@@ -958,6 +961,10 @@ class MainWindow(
         self.sidebar.set_active(1)
         self.switch_page(1)
         self.explorer_view.load_fen(self.board_widget.board.fen())
+
+    def _on_board_sound_event(self, event: str) -> None:
+        """Play the sound event resolved by the board for a user move."""
+        self.resource_manager.play_sound(event)
 
     def _on_board_move_made(self, new_fen: str):
         """Called every time the user makes a move on the interactive landing board.

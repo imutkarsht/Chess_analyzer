@@ -75,6 +75,9 @@ class Board(
     """Interactive chess board with playback, annotation and free-play modes."""
 
     move_made = pyqtSignal(str)  # Emits board FEN after any move is played
+    # Sound event name for a user-driven move or a rejected attempt. Replayed
+    # positions (explorer resync, navigation) push directly and never emit.
+    sound_event = pyqtSignal(str)
     board_side_changed = pyqtSignal(int)  # Emits the rendered square board size
     wheel_navigate = pyqtSignal(int)  # -1 previous move, +1 next move
 

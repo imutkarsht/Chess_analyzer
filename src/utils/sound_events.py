@@ -30,6 +30,9 @@ CHECK_SOUND = "check"
 CASTLE_SOUND = "castle"
 GAME_END_SOUND = "game_end"
 NOTIFY_SOUND = "notify"
+# Rejected move feedback. The backing WAV arrives with the new synthesized
+# events phase; until then playback of this event is a silent no-op.
+ILLEGAL_SOUND = "illegal"
 
 
 @dataclass(frozen=True)
@@ -66,7 +69,24 @@ def resolve_move_sound(fen_before: str, san: str) -> str:
     except ValueError:
         logger.warning(f"Sound resolver: unplayable move {san!r} from FEN {fen_before!r}")
         return MOVE_SOUND
+    return _classify_move(board, move)
 
+
+def resolve_played_move_sound(board: chess.Board, move: chess.Move) -> str:
+    """Return the event name for a legal ``move`` about to hit ``board``.
+
+    The caller's board is never mutated: classification runs on a copy, so
+    the board widget can resolve before it pushes the move itself.
+    """
+    work = board.copy(stack=False)
+    return _classify_move(work, move)
+
+
+def _classify_move(board: chess.Board, move: chess.Move) -> str:
+    """Single classification core shared by both resolver entry points.
+
+    ``board`` must be the pre-move position and may be mutated in place.
+    """
     # Capture and castling flags must be read against the pre-move position.
     is_capture = board.is_capture(move)
     is_castling = board.is_castling(move)
@@ -88,6 +108,7 @@ __all__ = [
     "CASTLE_SOUND",
     "CHECK_SOUND",
     "GAME_END_SOUND",
+    "ILLEGAL_SOUND",
     "MOVE_SOUND",
     "NOTIFY_SOUND",
     "SOUND_CATEGORY_BOARD",
@@ -97,4 +118,5 @@ __all__ = [
     "SOUND_EVENTS",
     "SoundEvent",
     "resolve_move_sound",
+    "resolve_played_move_sound",
 ]
