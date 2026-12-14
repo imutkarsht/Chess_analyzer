@@ -13,7 +13,6 @@ The class is still named GroqService for backward compatibility with all
 existing import sites.
 """
 
-import locale
 import os
 import re
 from typing import Any
@@ -79,41 +78,20 @@ _MAX_FACTS_CHARS = 3_500
 
 
 def _detect_ui_locale_code() -> str:
-    """Return the two-letter language code (e.g. 'de', 'en') of the UI locale.
+    """Two-letter code of the active interface language.
 
-    Same resolution as _detect_ui_language but stops at the code; used to
-    look up _SECTION_LABELS.
+    Resolved by ``src.i18n`` from the ``app_language`` setting (System follows
+    the OS locale). The same resolver drives the UI, LLM prose, and the LLM
+    cache key, so those can never disagree.
     """
-    try:
-        lang_env = os.environ.get("LANG") or os.environ.get("LANGUAGE") or ""
-        code = lang_env.split(".")[0].split("_")[0].lower()
-        if not code:
-            loc = locale.getlocale()
-            code = (loc[0] or "").split("_")[0].lower()
-        return code or "en"
-    except Exception:
-        return "en"
+    from src.i18n import configured_language
+
+    return configured_language()
 
 
 def _detect_ui_language() -> str:
-    """
-    Return a human-readable language name that matches the current system UI
-    locale so LLM responses can be requested in the user's language.
-
-    Resolution order:
-      1. LANG / LANGUAGE environment variables  (most reliable on Linux)
-      2. Python locale.getlocale()
-      3. Falls back to 'English'
-    """
-    try:
-        lang_env = os.environ.get("LANG") or os.environ.get("LANGUAGE") or ""
-        code = lang_env.split(".")[0].split("_")[0].lower()
-        if not code:
-            loc = locale.getlocale()
-            code = (loc[0] or "").split("_")[0].lower()
-    except Exception:
-        code = ""
-    return _LANG_NAMES.get(code, "English")
+    """Human-readable name for the active interface language."""
+    return _LANG_NAMES.get(_detect_ui_locale_code(), "English")
 
 
 # ---------------------------------------------------------------------------

@@ -97,6 +97,12 @@ def main():
         app = QApplication(sys.argv)
         app.setStyle("Fusion")
 
+        # Activate the interface language once, before any window is built.
+        # Changing app_language takes effect on the next launch.
+        from src.i18n import initialize as initialize_i18n
+
+        initialize_i18n()
+
         from src.gui.theme import ThemeManager
 
         ThemeManager.apply_app_stylesheet()

@@ -35,6 +35,7 @@
 
 ### Under the Hood
 
+- **Language-ready interface foundation**: one key-based JSON catalog runtime under `src/i18n` with English fallback, named placeholders, plural rules, deterministic locale resolution, and a Language selector under Settings → Keyboard. Adding a language is data-only: a mirrored `catalog/<code>/` folder plus one `languages.json` entry; no code changes.
 - Removed duplicated per-card button/frame QSS chrome rules and added architecture and changed-line hygiene guardrails (`tests/architecture/test_widget_ownership.py` and `scripts/check_changed_hygiene.py`) enforcing central `Card` ownership, card object names, `selected`/`card*` properties, and `#*Card` QSS selectors.
 
 ## v2.7.0 - 2026-11-29

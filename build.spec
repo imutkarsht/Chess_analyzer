@@ -52,6 +52,7 @@ a = Analysis(
     binaries=my_binaries,
     datas=[
         ('assets', 'assets'),
+        ('src/i18n/catalog', 'src/i18n/catalog'),
         ('.env.sample', '.'),
         ('LICENSE', '.'),
         ('THIRD-PARTY-NOTICES.md', '.'),

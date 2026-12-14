@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FORBIDDEN = ("PyQt6", "src.gui")
-PURE_PACKAGES = ("backend", "utils", "config")
+PURE_PACKAGES = ("backend", "utils", "config", "i18n")
 WORKER_FORBIDDEN = ("PyQt6.QtWidgets", "PyQt6.QtGui", "src.gui")
 
 
