@@ -62,7 +62,7 @@ def set_language(code: str | None) -> str:
     if target != "en":
         try:
             catalog = load_language_catalog(target, catalog_root())
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - a broken catalog must not break startup
             logger.error(f"i18n: cannot load language {target!r}: {exc}")
             catalog = {}
         if not catalog:
@@ -110,7 +110,7 @@ def initialize() -> str:
         value = ConfigManager().app_language
         if isinstance(value, str) and value:
             setting = value
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - fall back to system when config is unavailable
         logger.warning("i18n: could not read app_language; using system", exc_info=True)
 
     code = resolve_language(setting, system_language_code(), root=catalog_root())
@@ -128,7 +128,7 @@ def configured_language() -> str:
         value = ConfigManager().app_language
         if isinstance(value, str) and value:
             setting = value
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - fall back to system when config is unavailable
         pass
     return resolve_language(setting, system_language_code(), root=catalog_root())
 

@@ -35,12 +35,12 @@ from src.i18n.catalog import (  # noqa: E402 - path setup above
     read_json_object,
     validate_value_shape,
 )
-from src.i18n.locales import (  # noqa: E402
+from src.i18n.locales import (  # noqa: E402 - imports follow sys.path setup
     SOURCE_STATUS,
     SUPPORTED_STATUS,
     load_languages,
 )
-from src.i18n.plurals import required_categories  # noqa: E402
+from src.i18n.plurals import required_categories  # noqa: E402 - imports follow sys.path setup
 
 SOURCE_ROOT = ROOT / "src"
 
@@ -271,7 +271,7 @@ def sync_settings(root: Path | None = None) -> int:
     root = _resolved_root(str(root) if root else None)
     try:
         from src.config.settings_schema import SETTINGS
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - report schema import failure to the user
         _report(f"error: cannot import settings schema: {exc}", error=True)
         return 1
 
