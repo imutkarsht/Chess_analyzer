@@ -1,0 +1,7 @@
+{
+  "settings.app_language.choice.system": "System",
+  "settings.app_language.description": "Interface language. A new language takes effect after restarting the app.",
+  "settings.app_language.label": "Language",
+  "settings.app_language.restart_toast": "Restart the app to apply the new language.",
+  "settings.app_language.row_label": "Interface language"
+}

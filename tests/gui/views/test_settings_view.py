@@ -331,6 +331,21 @@ def test_analysis_page_groups_cards_and_mirrors_shortcuts(qapp, qtbot, isolated_
         assert emitted == [True, True]
 
 
+def test_keyboard_page_hosts_language_before_shortcuts(qapp, qtbot, isolated_config):
+    """The sparse Keyboard page now carries the interface-language card."""
+    from src.gui.views.settings_view import SettingsView
+
+    with patch("src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)):
+        view = SettingsView()
+        qtbot.addWidget(view)
+
+        assert view._settings_pages["Keyboard"] == [
+            view.language_settings,
+            view.shortcut_settings,
+        ]
+        assert view.app_language_combo is view.language_settings.app_language_combo
+
+
 def test_appearance_page_groups_five_cards(qapp, qtbot, isolated_config):
     """Appearance is split into theme, board, layout, dashboard, and sound cards."""
     from src.gui.views.settings_view import SettingsView

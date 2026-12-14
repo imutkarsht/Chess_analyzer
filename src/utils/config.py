@@ -325,6 +325,12 @@ class ConfigManager:
         return self.get_choice("theme_mode", str(self._setting_default("theme_mode")))
 
     @property
+    def app_language(self) -> str:
+        return self.get_choice(
+            "app_language", str(self._setting_default("app_language"))
+        )
+
+    @property
     def motion_mode(self) -> str:
         return self.get_choice(
             "motion_mode", str(self._setting_default("motion_mode"))

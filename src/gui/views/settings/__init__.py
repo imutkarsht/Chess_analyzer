@@ -11,6 +11,7 @@ from src.gui.views.settings.danger_settings import DangerSettings
 from src.gui.views.settings.dashboard_layout_settings import DashboardLayoutSettings
 from src.gui.views.settings.engine_settings import EngineSettings
 from src.gui.views.settings.full_analysis_settings import FullAnalysisSettings
+from src.gui.views.settings.language_settings import LanguageSettings
 from src.gui.views.settings.links_settings import LinksSettings
 from src.gui.views.settings.live_analysis_settings import LiveAnalysisSettings
 from src.gui.views.settings.maintenance_settings import MaintenanceSettings
@@ -41,6 +42,7 @@ __all__ = [
     'ChessComCard',
     'LichessCard',
     'ImportNetworkCard',
+    'LanguageSettings',
     'ShortcutSettings',
     'ThemeAccentSettings',
     'BoardPiecesSettings',

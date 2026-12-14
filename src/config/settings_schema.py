@@ -893,6 +893,17 @@ def _specs() -> tuple[SettingSpec, ...]:
         # Keyboard / internal UI state
         # ------------------------------------------------------------
         SettingSpec(
+            "app_language",
+            "Keyboard",
+            "Language",
+            "Language",
+            "Interface language. A new language takes effect after restarting the app.",
+            "choice",
+            "system",
+            apply="restart",
+            choices=(Choice("system", "System"), Choice("en", "English")),
+        ),
+        SettingSpec(
             "shortcut_preset",
             "Keyboard",
             "Presets",

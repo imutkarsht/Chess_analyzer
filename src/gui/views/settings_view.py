@@ -41,6 +41,7 @@ from src.gui.views.settings import (
     DashboardLayoutSettings,
     EngineSettings,
     FullAnalysisSettings,
+    LanguageSettings,
     LinksSettings,
     LiveAnalysisSettings,
     MaintenanceSettings,
@@ -200,6 +201,7 @@ class SettingsView(QWidget):
         self.danger_settings = DangerSettings(self)
         self.links_settings = LinksSettings(self)
         self.tour_settings = TourSettings(self)
+        self.language_settings = LanguageSettings(self.config_manager, self)
         self.shortcut_settings = ShortcutSettings(self.config_manager, self)
 
         # Category pages. Existing cards are reused until the generic binder
@@ -229,7 +231,7 @@ class SettingsView(QWidget):
                 self.backup_settings,
                 self.danger_settings,
             ],
-            "Keyboard": [self.shortcut_settings],
+            "Keyboard": [self.language_settings, self.shortcut_settings],
             "About & Links": [self.links_settings, self.tour_settings],
         }
         for _category, cards in self._settings_pages.items():
@@ -318,6 +320,7 @@ class SettingsView(QWidget):
         self.piece_combo = None
         self.sound_checkbox = self.sound_settings.sound_checkbox
         self.sound_volume_input = self.sound_settings.volume_input
+        self.app_language_combo = self.language_settings.app_language_combo
         self.coordinates_checkbox = self.board_pieces_settings.coordinates_checkbox
         self.classification_checkbox = self.board_pieces_settings.classification_checkbox
         self.best_move_arrow_checkbox = (
@@ -366,6 +369,7 @@ class SettingsView(QWidget):
         self.coach_settings.sync_explanation_settings()
         self.api_settings._update_active_label()
         self.shortcut_settings.reload_from_config()
+        self.language_settings.reload_from_config()
         self.retention_settings.reload_from_config()
         self.storage_settings.refresh_stats()
 
@@ -685,6 +689,7 @@ class SettingsView(QWidget):
         self.danger_settings.set_advanced_visible(is_advanced)
         self.links_settings.set_advanced_visible(is_advanced)
         self.tour_settings.set_advanced_visible(is_advanced)
+        self.language_settings.set_advanced_visible(is_advanced)
         self.shortcut_settings.set_advanced_visible(is_advanced)
         self._sync_section_dividers()
         self._search_index = self._build_search_index()
@@ -761,6 +766,7 @@ class SettingsView(QWidget):
             (self.window_layout_settings, "binder"),
             (self.sound_settings, "binder"),
             (self.shortcut_settings, "binder"),
+            (self.language_settings, "binder"),
             (self.coach_settings, "binder"),
             (self.retention_settings, "binder"),
         )
@@ -820,6 +826,7 @@ class SettingsView(QWidget):
             getattr(self, 'danger_settings', None),
             getattr(self, 'links_settings', None),
             getattr(self, 'tour_settings', None),
+            getattr(self, 'language_settings', None),
             getattr(self, 'shortcut_settings', None),
         )
         for card in cards:
