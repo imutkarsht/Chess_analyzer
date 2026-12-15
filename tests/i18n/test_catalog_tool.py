@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 from scripts import i18n_catalog as tool
+from src.i18n import available_languages, runtime
 
 
 def _write(path, data):
@@ -105,3 +106,60 @@ def test_sync_settings_scaffolds_missing_keys_in_temp_catalog(tmp_path, capsys):
 def test_sync_settings_reports_zero_missing_on_repo_catalog(capsys):
     assert tool.sync_settings() == 0
     assert "sync-settings: 0 key(s) added" in capsys.readouterr().out
+
+
+def test_referenced_key_missing_from_english_fails_check(tmp_path, capsys):
+    _write(tmp_path / "languages.json", {"en": {"native": "English", "status": "source"}})
+    _write(tmp_path / "en" / "common.json", {"common.ok": "OK"})
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
+    (src_dir / "widget.py").write_text("x = tr('common.missing_key')\n", encoding="utf-8")
+
+    assert tool.check_catalog(tmp_path, source_root=src_dir) == 1
+    assert "missing from catalog" in capsys.readouterr().err
+
+
+def test_strict_check_fails_on_unused_english_key(tmp_path, capsys):
+    _write(tmp_path / "languages.json", {"en": {"native": "English", "status": "source"}})
+    _write(tmp_path / "en" / "common.json", {"common.ok": "OK", "common.unused": "Stale"})
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
+    (src_dir / "widget.py").write_text("x = tr('common.ok')\n", encoding="utf-8")
+
+    assert tool.check_catalog(tmp_path, source_root=src_dir, strict=False) == 0
+    assert "warning:" in capsys.readouterr().err
+    assert tool.check_catalog(tmp_path, source_root=src_dir, strict=True) == 1
+    assert "error:" in capsys.readouterr().err
+
+
+def test_duplicate_keys_within_and_across_files_fail_check(tmp_path, capsys):
+    _write(tmp_path / "languages.json", {"en": {"native": "English", "status": "source"}})
+    (tmp_path / "en").mkdir()
+    (tmp_path / "en" / "common.json").write_text(
+        '{"common.dup": "First", "common.dup": "Second"}\n',
+        encoding="utf-8",
+    )
+    assert tool.check_catalog(tmp_path) == 1
+    assert "Duplicate key" in capsys.readouterr().err
+
+    _write(tmp_path / "en" / "common.json", {"common.shared": "First"})
+    _write(tmp_path / "en" / "navigation.json", {"common.shared": "Second"})
+    assert tool.check_catalog(tmp_path) == 1
+    assert "Duplicate key" in capsys.readouterr().err
+
+
+def test_drop_in_language_pack_works_without_code_changes(tmp_path):
+    _catalog(tmp_path, fr_status="supported", fr_value="Bonjour, {name}!")
+    langs = json.loads((tmp_path / "languages.json").read_text(encoding="utf-8"))
+    langs["es"] = {"native": "Español", "status": "supported"}
+    _write(tmp_path / "languages.json", langs)
+    _write(tmp_path / "es" / "common.json", {"common.hello": "Hola, {name}!"})
+
+    assert tool.check_catalog(tmp_path, strict=True) == 0
+    try:
+        runtime.set_catalog_root(tmp_path)
+        assert ("es", "Español") in available_languages(tmp_path)
+        assert runtime.set_language("es") == "es"
+        assert runtime.tr("common.hello", name="Ada") == "Hola, Ada!"
+    finally:
+        runtime.reset()

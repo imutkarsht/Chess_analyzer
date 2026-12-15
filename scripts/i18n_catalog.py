@@ -6,7 +6,7 @@ Stdlib only. Never touches runtime imports: the same catalog functions serve
 the app and this tool, with ``strict=True`` for duplicate keys.
 
 Usage:
-    python scripts/i18n_catalog.py check
+    python scripts/i18n_catalog.py check [--strict]
     python scripts/i18n_catalog.py sort
     python scripts/i18n_catalog.py find fork
     python scripts/i18n_catalog.py missing fr
@@ -43,6 +43,7 @@ from src.i18n.locales import (  # noqa: E402 - imports follow sys.path setup
 from src.i18n.plurals import required_categories  # noqa: E402 - imports follow sys.path setup
 
 SOURCE_ROOT = ROOT / "src"
+_UNSET = object()
 
 
 def _resolved_root(value: str | None) -> Path:
@@ -82,10 +83,10 @@ def _validate_messages(catalog: dict, *, language: str) -> list[str]:
     return errors
 
 
-def _used_keys() -> set[str]:
-    """Every static key passed to tr()/trn() in src/."""
+def _used_keys(source_root: Path = SOURCE_ROOT) -> set[str]:
+    """Every static key passed to tr()/trn() under ``source_root`` (plus visible SettingSpecs)."""
     used: set[str] = set()
-    for path in SOURCE_ROOT.rglob("*.py"):
+    for path in source_root.rglob("*.py"):
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError):
@@ -100,17 +101,18 @@ def _used_keys() -> set[str]:
             first = node.args[0]
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 used.add(first.value)
-    try:
-        from src.config.settings_schema import SETTINGS
-    except Exception:  # noqa: BLE001 - schema lookup failure is reported separately
-        SETTINGS = ()
-    for spec in SETTINGS:
-        if not spec.ui or spec.tier == "internal":
-            continue
-        used.add(spec.label)
-        used.add(spec.description)
-        for choice in spec.choices:
-            used.add(choice.label)
+    if source_root == SOURCE_ROOT:
+        try:
+            from src.config.settings_schema import SETTINGS
+        except Exception:  # noqa: BLE001 - schema lookup failure is reported separately
+            SETTINGS = ()
+        for spec in SETTINGS:
+            if not spec.ui or spec.tier == "internal":
+                continue
+            used.add(spec.label)
+            used.add(spec.description)
+            for choice in spec.choices:
+                used.add(choice.label)
     return used
 
 
@@ -131,7 +133,15 @@ def _context_errors(root: Path, english: dict) -> list[str]:
     return errors
 
 
-def check_catalog(root: Path | None = None) -> int:
+def check_catalog(
+    root: Path | None = None,
+    *,
+    source_root: Path | None | object = _UNSET,
+    strict: bool = False,
+) -> int:
+    resolved_source = (
+        SOURCE_ROOT if root is None else None
+    ) if source_root is _UNSET else source_root
     root = _resolved_root(str(root) if root else None)
     languages = load_languages(root)
     if "en" not in languages:
@@ -190,13 +200,21 @@ def check_catalog(root: Path | None = None) -> int:
                     f"{code}:{key} placeholders {sorted(actual)} != {sorted(expected)}"
                 )
 
-    used = _used_keys()
-    stale = sorted(set(english) - used)
-    if stale:
-        warnings.append(
-            f"en: {len(stale)} keys not found in tr()/trn() calls "
-            f"(first: {stale[0]})"
-        )
+    if resolved_source is not None:
+        used = _used_keys(resolved_source)
+        missing_en = sorted(used - set(english))
+        if missing_en:
+            errors.append(
+                f"en: {len(missing_en)} referenced keys missing from catalog "
+                f"(first: {missing_en[0]})"
+            )
+        stale = sorted(set(english) - used)
+        if stale:
+            msg = (
+                f"en: {len(stale)} keys not found in tr()/trn() calls "
+                f"(first: {stale[0]})"
+            )
+            (errors if strict else warnings).append(msg)
 
     for warning in warnings:
         _report(f"warning: {warning}", error=True)
@@ -321,7 +339,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", help="catalog root (default: src/i18n/catalog)")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("check", help="validate catalogs")
+    check_cmd = sub.add_parser("check", help="validate catalogs")
+    check_cmd.add_argument(
+        "--strict",
+        action="store_true",
+        help="fail on unused English catalog keys as well as errors",
+    )
     sub.add_parser("sort", help="sort every catalog file")
     find = sub.add_parser("find", help="search keys and text")
     find.add_argument("term")
@@ -335,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = args.root
     if args.command == "check":
-        return check_catalog(root)
+        return check_catalog(root, strict=args.strict)
     if args.command == "sort":
         return sort_catalog(root)
     if args.command == "find":
