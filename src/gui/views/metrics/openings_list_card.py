@@ -28,7 +28,9 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.gui.tactics_meta import color_label
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 
 
 class OpeningsListCard(MetricCard):
@@ -52,13 +54,16 @@ class OpeningsListCard(MetricCard):
 
         # Header Action Widget: Sort Control [Most Played | Win Rate]
         self.sort_control = SegmentedControl(
-            options=[("Most Played", "played"), ("Win Rate", "winrate")],
+            options=[
+                (tr("stats.openings.sort.played"), "played"),
+                (tr("stats.openings.sort.winrate"), "winrate"),
+            ],
             value=self.current_sort,
         )
         self.sort_control.valueChanged.connect(self.set_sort)
 
         super().__init__(
-            "Opening Repertoire",
+            tr("stats.openings.title.all"),
             parent=parent,
             min_height=380,
             action_widget=self.sort_control,
@@ -92,11 +97,11 @@ class OpeningsListCard(MetricCard):
         active_color = self.stats.get("filter_applied", {}).get("color", "All Colors")
         if hasattr(self, "lbl_title"):
             if active_color == "White":
-                self.lbl_title.setText("White Repertoire")
+                self.lbl_title.setText(tr("stats.openings.title.white"))
             elif active_color == "Black":
-                self.lbl_title.setText("Black Defenses")
+                self.lbl_title.setText(tr("stats.openings.title.black"))
             else:
-                self.lbl_title.setText("Opening Repertoire")
+                self.lbl_title.setText(tr("stats.openings.title.all"))
 
         self._render_view()
 
@@ -150,13 +155,30 @@ class OpeningsListCard(MetricCard):
 
         if total_openings > 0:
             if active_color == "White":
-                summary_text = f"{total_openings} White openings ({total_games} games)"
+                summary_text = tr(
+                    "stats.openings.summary.white",
+                    openings=total_openings,
+                    games=total_games,
+                )
             elif active_color == "Black":
-                summary_text = f"{total_openings} Black defenses ({total_games} games)"
+                summary_text = tr(
+                    "stats.openings.summary.black",
+                    openings=total_openings,
+                    games=total_games,
+                )
             else:
-                summary_text = f"{total_openings} openings ({total_games} games)"
+                summary_text = tr(
+                    "stats.openings.summary.all",
+                    openings=total_openings,
+                    games=total_games,
+                )
         else:
-            summary_text = f"No openings found for {active_color.lower()}"
+            if active_color == "White":
+                summary_text = tr("stats.openings.empty_color.white")
+            elif active_color == "Black":
+                summary_text = tr("stats.openings.empty_color.black")
+            else:
+                summary_text = tr("stats.openings.empty_color.all")
 
         summary_lbl = Label(
             summary_text,
@@ -170,7 +192,7 @@ class OpeningsListCard(MetricCard):
 
         if not openings_list:
             main_vbox.addWidget(
-                EmptyState("No openings data found for the selected filters."), stretch=1
+                EmptyState(tr("stats.openings.empty_body")), stretch=1
             )
             self.set_content(self.content_widget)
             return
@@ -208,7 +230,7 @@ class OpeningsListCard(MetricCard):
 
     def _create_opening_row(self, item: dict, show_color_tag: bool = False) -> Card:
         """Creates an individual opening card row with stacked W/D/L bar."""
-        name = item.get("name", "Unknown Opening")
+        name = item.get("name", tr("stats.openings.unknown_name"))
         eco = item.get("eco", "")
         total = item.get("total", 1)
         wins = item.get("wins", 0)
@@ -236,7 +258,7 @@ class OpeningsListCard(MetricCard):
             radius=8,
             clickable=True,
             object_name="opening_item",
-            tooltip=f"Show games played in {name}",
+            tooltip=tr("stats.openings.row_tooltip", name=name),
             on_click=lambda op_name=name: self.drill_down_requested.emit("openings", op_name),
         )
         c_layout = card.body_layout
@@ -261,15 +283,19 @@ class OpeningsListCard(MetricCard):
 
         name_lbl = Label(name, role=TextRole.BODY, weight=700)
         name_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
-        name_lbl.setToolTip(f"Show games played in {name}")
+        name_lbl.setToolTip(tr("stats.openings.row_tooltip", name=name))
         line1.addWidget(name_lbl)
 
         # Subtle Side Badge (if in All view)
         if show_color_tag:
             side_text = (
-                "White"
+                color_label("white")
                 if as_white > 0 and as_black == 0
-                else ("Black" if as_black > 0 and as_white == 0 else "Both")
+                else (
+                    color_label("black")
+                    if as_black > 0 and as_white == 0
+                    else tr("stats.openings.side.both")
+                )
             )
             side_badge = StatusBadge(
                 side_text,
@@ -285,7 +311,7 @@ class OpeningsListCard(MetricCard):
 
         # Win Rate text
         wr_lbl = Label(
-            f"{win_rate:.0f}% Win Rate",
+            tr("stats.openings.win_rate", pct=f"{win_rate:.0f}"),
             role=TextRole.CAPTION,
             weight=700,
             tone=wr_tone,
@@ -293,7 +319,7 @@ class OpeningsListCard(MetricCard):
         line1.addWidget(wr_lbl)
 
         games_lbl = Label(
-            f"({total} {'game' if total == 1 else 'games'})",
+            trn("stats.openings.games_count", total, count=total),
             role=TextRole.MICRO,
             weight=500,
             tone=TextTone.SECONDARY,
@@ -306,7 +332,9 @@ class OpeningsListCard(MetricCard):
         if variations:
             var_text = " • ".join(variations[:2])
             if len(variations) > 2:
-                var_text += f" +{len(variations) - 2} more"
+                var_text += " " + tr(
+                    "stats.openings.more_variations", count=len(variations) - 2
+                )
             var_lbl = Label(var_text, role=TextRole.MICRO, tone=TextTone.MUTED)
             var_lbl.setToolTip(" • ".join(variations))
             c_layout.addWidget(var_lbl)
@@ -319,7 +347,11 @@ class OpeningsListCard(MetricCard):
                     (
                         max(1, int(wins * 100 / total)),
                         Styles.COLOR_BEST,
-                        f"Wins: {wins} ({wins / total * 100:.0f}%)",
+                        tr(
+                            "stats.openings.bar.wins",
+                            count=wins,
+                            pct=f"{wins / total * 100:.0f}",
+                        ),
                     )
                 )
             if draws > 0:
@@ -327,7 +359,11 @@ class OpeningsListCard(MetricCard):
                     (
                         max(1, int(draws * 100 / total)),
                         Styles.COLOR_BORDER,
-                        f"Draws: {draws} ({draws / total * 100:.0f}%)",
+                        tr(
+                            "stats.openings.bar.draws",
+                            count=draws,
+                            pct=f"{draws / total * 100:.0f}",
+                        ),
                     )
                 )
             if losses > 0:
@@ -335,7 +371,11 @@ class OpeningsListCard(MetricCard):
                     (
                         max(1, int(losses * 100 / total)),
                         Styles.COLOR_BLUNDER,
-                        f"Losses: {losses} ({losses / total * 100:.0f}%)",
+                        tr(
+                            "stats.openings.bar.losses",
+                            count=losses,
+                            pct=f"{losses / total * 100:.0f}",
+                        ),
                     )
                 )
 
@@ -356,12 +396,16 @@ class OpeningsListCard(MetricCard):
 
         record_parts = []
         if wins > 0:
-            record_parts.append(f"{wins}W")
+            record_parts.append(tr("stats.openings.record.wins", count=wins))
         if draws > 0:
-            record_parts.append(f"{draws}D")
+            record_parts.append(tr("stats.openings.record.draws", count=draws))
         if losses > 0:
-            record_parts.append(f"{losses}L")
-        record_str = " · ".join(record_parts) if record_parts else "0G"
+            record_parts.append(tr("stats.openings.record.losses", count=losses))
+        record_str = (
+            " · ".join(record_parts)
+            if record_parts
+            else tr("stats.openings.record.zero")
+        )
 
         rec_lbl = Label(
             record_str,
@@ -381,7 +425,7 @@ class OpeningsListCard(MetricCard):
             line4.addWidget(dot_lbl)
 
             acc_lbl = Label(
-                f"{avg_acc:.1f}% avg accuracy",
+                tr("stats.openings.avg_accuracy", pct=f"{avg_acc:.1f}"),
                 role=TextRole.MICRO,
                 weight=500,
                 tone=TextTone.SECONDARY,

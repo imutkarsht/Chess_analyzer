@@ -8,15 +8,31 @@ from src.gui.components import Card, CardSize, CardVariant, Label, TextRole, Tex
 from src.gui.utils.layout import clear_layout
 from src.gui.views.metrics.lazy_view import LazyRenderView
 from src.gui.views.metrics.time.panels import NoClockBanner, StatPanel
+from src.i18n import tr, trn
 
 
 class PaceView(LazyRenderView):
     """Thinking time across phases and decision quality."""
 
     PHASES = (
-        ("Opening", "opening", "chess-pawn", "Moves 1–15"),
-        ("Middlegame", "middlegame", "chess-knight", "Moves 16–35"),
-        ("Endgame", "endgame", "chess-king", "Moves 36+"),
+        (
+            lambda: tr("stats.phase.opening.title"),
+            "opening",
+            "chess-pawn",
+            lambda: tr("stats.phase.opening.moves"),
+        ),
+        (
+            lambda: tr("stats.phase.middlegame.title"),
+            "middlegame",
+            "chess-knight",
+            lambda: tr("stats.phase.middlegame.moves"),
+        ),
+        (
+            lambda: tr("stats.phase.endgame.title"),
+            "endgame",
+            "chess-king",
+            lambda: tr("stats.phase.endgame.moves"),
+        ),
     )
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -34,23 +50,28 @@ class PaceView(LazyRenderView):
 
         if not self._has_clock:
             self._layout.addWidget(
-                NoClockBanner("Move pace analysis requires per-move [%clk] tags.")
+                NoClockBanner(tr("stats.time.pace.no_clock_note"))
             )
             return
 
         phase_pace = self._time_data.get("phase_pace", {})
         pillars_row = QHBoxLayout()
         pillars_row.setSpacing(10)
-        for title, key, icon_name, move_range in self.PHASES:
+        for title_fn, key, icon_name, move_range_fn in self.PHASES:
             info = phase_pace.get(key, {})
             avg_t = info.get("avg_time", 0.0)
             moves = info.get("moves_count", 0)
             pillars_row.addWidget(
                 StatPanel(
                     object_name="pace_pillar",
-                    title=title,
-                    value=f"{avg_t:.1f}s",
-                    description=f"{moves} moves • {move_range}",
+                    title=title_fn(),
+                    value=tr("stats.time.seconds_value", sec=f"{avg_t:.1f}"),
+                    description=trn(
+                        "stats.time.pace.phase_desc",
+                        moves,
+                        moves=moves,
+                        range=move_range_fn(),
+                    ),
                     icon_name=icon_name,
                     variant=CardVariant.SUBTLE,
                     radius=8,
@@ -85,7 +106,7 @@ class PaceView(LazyRenderView):
         layout.setSpacing(8)
 
         title = Label(
-            "Decision Quality vs Thinking Time",
+            tr("stats.time.pace.dq_title"),
             role=TextRole.BODY,
             weight=700,
         )
@@ -96,9 +117,13 @@ class PaceView(LazyRenderView):
         row.addWidget(
             StatPanel(
                 object_name="best_box",
-                title="Best & Brilliant Moves",
-                value=f"{best_t:.1f}s",
-                description=f"{best_m} precision moves • avg/move",
+                title=tr("stats.time.pace.best_title"),
+                value=tr("stats.time.seconds_value", sec=f"{best_t:.1f}"),
+                description=trn(
+                    "stats.time.pace.best_desc",
+                    best_m,
+                    count=best_m,
+                ),
                 title_tone=TextTone.BEST,
                 title_size=11,
                 title_weight=600,
@@ -113,9 +138,13 @@ class PaceView(LazyRenderView):
         row.addWidget(
             StatPanel(
                 object_name="blund_box",
-                title="Blunders & Mistakes",
-                value=f"{blund_t:.1f}s",
-                description=f"{blund_m} tactical errors • avg/move",
+                title=tr("stats.time.pace.blunder_title"),
+                value=tr("stats.time.seconds_value", sec=f"{blund_t:.1f}"),
+                description=trn(
+                    "stats.time.pace.blunder_desc",
+                    blund_m,
+                    count=blund_m,
+                ),
                 title_tone=TextTone.BLUNDER,
                 title_size=11,
                 title_weight=600,
@@ -132,20 +161,16 @@ class PaceView(LazyRenderView):
         if best_t > 0 and blund_t > 0:
             ratio = blund_t / best_t
             if ratio > 1.2:
-                insight_text = (
-                    f"You spend {ratio:.1f}x longer calculating on blunder positions, "
-                    "indicating calculation traps in tricky positions."
+                insight_text = tr(
+                    "stats.time.pace.insight.longer", ratio=f"{ratio:.1f}"
                 )
             elif ratio < 0.8:
                 inv_ratio = 1.0 / ratio
-                insight_text = (
-                    f"You play blunders {inv_ratio:.1f}x faster than your best moves, "
-                    "suggesting premature decisions or impulsive play."
+                insight_text = tr(
+                    "stats.time.pace.insight.faster", ratio=f"{inv_ratio:.1f}"
                 )
             else:
-                insight_text = (
-                    "Your thinking time is evenly distributed between best moves and errors."
-                )
+                insight_text = tr("stats.time.pace.insight.even")
 
             insight = Label(
                 insight_text,

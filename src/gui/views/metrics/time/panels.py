@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
 from src.gui.components import Card, CardSize, CardVariant, IconLabel, Label, TextRole, TextTone
 from src.gui.styles import Styles
+from src.i18n import tr
 
 
 class IconTile(Card):
@@ -131,7 +132,7 @@ class NoClockBanner(QFrame):
         layout.setSpacing(8)
 
         title = Label(
-            "No Clock Timestamps Recorded",
+            tr("stats.time.no_clock_title"),
             role=TextRole.BODY_LARGE,
             weight=700,
         )
@@ -139,8 +140,7 @@ class NoClockBanner(QFrame):
         layout.addWidget(title)
 
         desc = Label(
-            f"{note}\nGames imported from Chess.com or Lichess automatically include clock comments.\n"
-            "View the 'Formats' tab for win rates and accuracy by time control.",
+            tr("stats.time.no_clock_body", note=note),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,

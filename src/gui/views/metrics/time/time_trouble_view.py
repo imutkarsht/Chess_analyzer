@@ -12,6 +12,7 @@ from src.gui.styles import Styles
 from src.gui.utils.layout import clear_layout
 from src.gui.views.metrics.lazy_view import LazyRenderView
 from src.gui.views.metrics.time.panels import NoClockBanner, StatPanel
+from src.i18n import tr, trn
 
 
 class TroubleView(LazyRenderView):
@@ -32,9 +33,7 @@ class TroubleView(LazyRenderView):
 
         if not self._has_clock:
             self._layout.addWidget(
-                NoClockBanner(
-                    "Time trouble analytics require per-move [%clk] tags."
-                )
+                NoClockBanner(tr("stats.time.trouble.no_clock_note"))
             )
             return
 
@@ -53,10 +52,15 @@ class TroubleView(LazyRenderView):
         comparison.addWidget(
             StatPanel(
                 object_name="nc_card",
-                title="Normal Clock",
-                threshold=">15s Bullet, >30s Blitz",
+                title=tr("stats.time.trouble.normal_title"),
+                threshold=tr("stats.time.trouble.normal_threshold"),
                 value=f"{normal_pct:.1f}%",
-                description=f"{normal_blunders} errors across {normal_moves} moves",
+                description=trn(
+                    "stats.time.trouble.normal_desc",
+                    normal_moves,
+                    errors=normal_blunders,
+                    moves=normal_moves,
+                ),
                 icon_name="shield-alt",
                 icon_color=Styles.COLOR_RESULT_WIN,
                 variant=CardVariant.SUBTLE,
@@ -70,11 +74,14 @@ class TroubleView(LazyRenderView):
         comparison.addWidget(
             StatPanel(
                 object_name="tt_card",
-                title="Time Trouble",
-                threshold="≤15s Bullet, ≤30s Blitz",
+                title=tr("stats.time.trouble.trouble_title"),
+                threshold=tr("stats.time.trouble.trouble_threshold"),
                 value=f"{trouble_pct:.1f}%",
-                description=(
-                    f"{trouble_blunders} errors across {trouble_moves} scramble moves"
+                description=trn(
+                    "stats.time.trouble.trouble_desc",
+                    trouble_moves,
+                    errors=trouble_blunders,
+                    moves=trouble_moves,
                 ),
                 icon_name="tachometer-alt",
                 icon_color=Styles.COLOR_BLUNDER,
@@ -126,35 +133,35 @@ class TroubleView(LazyRenderView):
         info.setSpacing(2)
 
         if math.isinf(panic_mult):
-            banner_title = "High Blunder Rate Under Time Pressure"
-            banner_desc = (
-                f"Your tactical errors increase under low clock "
-                f"({trouble_pct:.1f}% vs {normal_pct:.1f}%).\n"
-                "Focus on pace in the opening and middlegame to preserve time reserves."
+            banner_title = tr("stats.time.trouble.banner.inf_title")
+            banner_desc = tr(
+                "stats.time.trouble.banner.high_desc",
+                trouble_pct=f"{trouble_pct:.1f}",
+                normal_pct=f"{normal_pct:.1f}",
             )
             title_tone = TextTone.BLUNDER
         elif panic_mult > 1.2:
-            banner_title = f"{panic_mult:.1f}x Blunder Rate Under Time Pressure"
-            banner_desc = (
-                f"Your tactical errors increase under low clock "
-                f"({trouble_pct:.1f}% vs {normal_pct:.1f}%).\n"
-                "Focus on pace in the opening and middlegame to preserve time reserves."
+            banner_title = tr(
+                "stats.time.trouble.banner.mult_title",
+                mult=f"{panic_mult:.1f}",
+            )
+            banner_desc = tr(
+                "stats.time.trouble.banner.high_desc",
+                trouble_pct=f"{trouble_pct:.1f}",
+                normal_pct=f"{normal_pct:.1f}",
             )
             title_tone = TextTone.BLUNDER
         elif panic_mult <= 0.8 and trouble_moves > 0:
-            banner_title = "Disciplined in Time Scrambles"
-            banner_desc = (
-                f"Your error rate remains lower in time trouble ({trouble_pct:.1f}%) "
-                f"than in regular play ({normal_pct:.1f}%).\n"
-                "You rely successfully on fast tactical intuition when pressed for time."
+            banner_title = tr("stats.time.trouble.banner.disciplined_title")
+            banner_desc = tr(
+                "stats.time.trouble.banner.disciplined_desc",
+                trouble_pct=f"{trouble_pct:.1f}",
+                normal_pct=f"{normal_pct:.1f}",
             )
             title_tone = TextTone.RESULT_WIN
         else:
-            banner_title = "Stable Under Clock Pressure"
-            banner_desc = (
-                "Your error rate remains consistent regardless of clock situation. "
-                "You maintain good stability."
-            )
+            banner_title = tr("stats.time.trouble.banner.stable_title")
+            banner_desc = tr("stats.time.trouble.banner.stable_desc")
             title_tone = TextTone.PRIMARY
 
         title = Label(
@@ -197,7 +204,7 @@ class TroubleView(LazyRenderView):
         pill_layout.addWidget(count)
 
         label = Label(
-            "Timeouts",
+            tr("stats.time.trouble.timeouts"),
             role=TextRole.MICRO,
             size=9,
             weight=600,

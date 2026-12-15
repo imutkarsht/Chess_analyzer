@@ -10,6 +10,26 @@ from src.gui.metrics.charts import create_donut_figure, fig_to_widget
 from src.gui.styles import Styles
 from src.gui.utils.assets import resolve_asset
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr
+
+_TERMINATION_LABELS = {
+    "Checkmate": lambda: tr("stats.ending.type.checkmate"),
+    "Resignation": lambda: tr("stats.ending.type.resignation"),
+    "Time": lambda: tr("stats.ending.type.time"),
+    "Abandon": lambda: tr("stats.ending.type.abandon"),
+    "Draw": lambda: tr("stats.ending.type.draw"),
+    "3-Fold Repetition": lambda: tr("stats.ending.type.threefold"),
+    "Agreement": lambda: tr("stats.ending.type.agreement"),
+    "Stalemate": lambda: tr("stats.ending.type.stalemate"),
+    "Insufficient vs Timeout": lambda: tr("stats.ending.type.timeout_insufficient"),
+    "Insufficient Material": lambda: tr("stats.ending.type.insufficient_material"),
+    "50-Move Rule": lambda: tr("stats.ending.type.fifty_moves"),
+}
+
+
+def _termination_label(key: str) -> str:
+    builder = _TERMINATION_LABELS.get(key)
+    return builder() if builder is not None else key
 
 
 class EndingDistributionCard(MetricCard):
@@ -18,12 +38,17 @@ class EndingDistributionCard(MetricCard):
         self.stats = {}
 
         self.segmented_control = SegmentedControl(
-            options=[("All", "all"), ("Won", "won"), ("Lost", "lost"), ("Drawn", "drawn")],
+            options=[
+                (tr("stats.ending.mode.all"), "all"),
+                (tr("stats.ending.mode.won"), "won"),
+                (tr("stats.ending.mode.lost"), "lost"),
+                (tr("stats.ending.mode.drawn"), "drawn"),
+            ],
             value=self.current_mode,
         )
         self.segmented_control.valueChanged.connect(self.set_mode)
         super().__init__(
-            "Ending Distribution",
+            tr("stats.card.ending_distribution.title"),
             parent=parent,
             max_height=310,
             action_widget=self.segmented_control,
@@ -46,11 +71,11 @@ class EndingDistributionCard(MetricCard):
         if self.current_mode == "won":
             counts = self.stats.get("win_term_counts", {})
             keys = ["Checkmate", "Resignation", "Time", "Abandon"]
-            center_suffix = "Won"
+            center_suffix = tr("stats.ending.mode.won")
         elif self.current_mode == "lost":
             counts = self.stats.get("loss_term_counts", {})
             keys = ["Checkmate", "Resignation", "Time", "Abandon"]
-            center_suffix = "Lost"
+            center_suffix = tr("stats.ending.mode.lost")
         elif self.current_mode == "drawn":
             counts = self.stats.get("draw_term_counts", {})
             keys = [
@@ -61,7 +86,7 @@ class EndingDistributionCard(MetricCard):
                 "Insufficient Material",
                 "50-Move Rule",
             ]
-            center_suffix = "Drawn"
+            center_suffix = tr("stats.ending.mode.drawn")
         else:
             counts = self.stats.get("term_counts", {})
             keys = ["Checkmate", "Resignation", "Time", "Draw", "Abandon"]
@@ -131,11 +156,13 @@ class EndingDistributionCard(MetricCard):
         legend = LegendList(spacing=6)
 
         if total_endings == 0:
-            mode_label = (
-                f"No {self.current_mode} games recorded"
-                if self.current_mode != "all"
-                else "No games recorded"
-            )
+            empty_messages = {
+                "won": lambda: tr("stats.ending.empty.won"),
+                "lost": lambda: tr("stats.ending.empty.lost"),
+                "drawn": lambda: tr("stats.ending.empty.drawn"),
+            }
+            builder = empty_messages.get(self.current_mode)
+            mode_label = builder() if builder is not None else tr("stats.ending.empty.all")
             legend.add_empty(mode_label, italic=True)
         else:
             for k in keys:
@@ -165,7 +192,7 @@ class EndingDistributionCard(MetricCard):
 
                 pct = (v / total_endings * 100) if total_endings > 0 else 0
                 legend.add_row(
-                    k,
+                    _termination_label(k),
                     f"{v} ({pct:.0f}%)",
                     type_colors.get(k, Styles.get_termination_color("")),
                     pixmap,
@@ -180,7 +207,7 @@ class EndingDistributionCard(MetricCard):
             losses = self.stats.get("losses", 0)
             if time_loss_pct >= 25.0 and losses >= 3:
                 alert_lbl = StatusBadge(
-                    f"Clock Alert: {time_loss_pct:.0f}% of losses on time",
+                    tr("stats.ending.clock_alert", pct=f"{time_loss_pct:.0f}"),
                     TextTone.MISTAKE,
                     font_size=11,
                     weight=600,

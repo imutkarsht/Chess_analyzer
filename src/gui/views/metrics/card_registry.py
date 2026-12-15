@@ -5,82 +5,95 @@ to the top of the dashboard. Keys are persisted in config, so they must remain
 stable even if the display labels change.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from src.i18n import tr
 
 
 @dataclass(frozen=True)
 class DashboardCardSpec:
     key: str
-    title: str
-    description: str
+    _title_builder: Callable[[], str]
+    _description_builder: Callable[[], str]
     icon: str
+
+    @property
+    def title(self) -> str:
+        return self._title_builder()
+
+    @property
+    def description(self) -> str:
+        return self._description_builder()
 
 
 SORTABLE_CARDS: tuple[DashboardCardSpec, ...] = (
     DashboardCardSpec(
         "accuracy_trend",
-        "Accuracy Trend",
-        "Accuracy across recent games",
+        lambda: tr("stats.card.accuracy_trend.title"),
+        lambda: tr("stats.card.accuracy_trend.description"),
         "chart-line",
     ),
     DashboardCardSpec(
         "phase_performance",
-        "Phase Performance",
-        "Opening, middlegame, and endgame accuracy",
+        lambda: tr("stats.card.phase_performance.title"),
+        lambda: tr("stats.card.phase_performance.description"),
         "layer-group",
     ),
     DashboardCardSpec(
         "ending_distribution",
-        "Ending Distribution",
-        "How games finish",
+        lambda: tr("stats.card.ending_distribution.title"),
+        lambda: tr("stats.card.ending_distribution.description"),
         "flag-checkered",
     ),
     DashboardCardSpec(
         "move_quality",
-        "Move Quality Distribution",
-        "Classification mix across all moves",
+        lambda: tr("stats.card.move_quality.title"),
+        lambda: tr("stats.card.move_quality.description"),
         "star-half-alt",
     ),
     DashboardCardSpec(
         "time_management",
-        "Time Management",
-        "Clock usage and time pressure",
+        lambda: tr("stats.card.time_management.title"),
+        lambda: tr("stats.card.time_management.description"),
         "clock",
     ),
     DashboardCardSpec(
         "hanging_pieces",
-        "Hanging Pieces",
-        "Recurring material errors",
+        lambda: tr("stats.card.hanging_pieces.title"),
+        lambda: tr("stats.card.hanging_pieces.description"),
         "exclamation-triangle",
     ),
     DashboardCardSpec(
         "tactical_themes",
-        "Tactical Themes",
-        "Motifs behind your mistakes",
+        lambda: tr("stats.card.tactical_themes.title"),
+        lambda: tr("stats.card.tactical_themes.description"),
         "bolt",
     ),
     DashboardCardSpec(
         "advantage_conversion",
-        "Advantage Conversion",
-        "Converting winning positions",
+        lambda: tr("stats.card.advantage_conversion.title"),
+        lambda: tr("stats.card.advantage_conversion.description"),
         "chess-queen",
     ),
     DashboardCardSpec(
         "brilliancy_hall",
-        "Brilliancy Hall",
-        "Your best tactical finds",
+        lambda: tr("stats.card.brilliancy_hall.title"),
+        lambda: tr("stats.card.brilliancy_hall.description"),
         "gem",
     ),
     DashboardCardSpec(
         "openings",
-        "Openings",
-        "Results by opening",
+        lambda: tr("stats.card.openings.title"),
+        lambda: tr("stats.card.openings.description"),
         "book-open",
     ),
     DashboardCardSpec(
         "ai_coach",
-        "AI Coach",
-        "Generated coaching insights",
+        lambda: tr("stats.card.ai_coach.title"),
+        lambda: tr("stats.card.ai_coach.description"),
         "robot",
     ),
 )

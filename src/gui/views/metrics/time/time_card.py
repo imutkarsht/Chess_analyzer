@@ -10,6 +10,7 @@ from src.gui.views.metrics.base_card import MetricCard
 from src.gui.views.metrics.time.time_formats_view import FormatsView
 from src.gui.views.metrics.time.time_pace_view import PaceView
 from src.gui.views.metrics.time.time_trouble_view import TroubleView
+from src.i18n import tr
 
 
 class TimeManagementCard(MetricCard):
@@ -27,16 +28,16 @@ class TimeManagementCard(MetricCard):
 
         self.segmented_control = SegmentedControl(
             options=[
-                ("Formats", "formats"),
-                ("Move Pace", "pace"),
-                ("Time Trouble", "trouble"),
+                (tr("stats.time.tab.formats"), "formats"),
+                (tr("stats.time.tab.pace"), "pace"),
+                (tr("stats.time.tab.trouble"), "trouble"),
             ],
             value=self.current_mode,
         )
         self.segmented_control.valueChanged.connect(self.set_mode)
 
         super().__init__(
-            "Time & Clock Analytics",
+            tr("stats.time.title"),
             parent=parent,
             min_height=320,
             action_widget=self.segmented_control,

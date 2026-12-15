@@ -1,1 +1,12 @@
-{}
+{
+  "classification.best.name": "Best",
+  "classification.blunder.name": "Blunder",
+  "classification.book.name": "Book",
+  "classification.brilliant.name": "Brilliant",
+  "classification.excellent.name": "Excellent",
+  "classification.good.name": "Good",
+  "classification.great.name": "Great",
+  "classification.inaccuracy.name": "Inaccuracy",
+  "classification.miss.name": "Miss",
+  "classification.mistake.name": "Mistake"
+}

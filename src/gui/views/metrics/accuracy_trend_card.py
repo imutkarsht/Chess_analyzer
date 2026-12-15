@@ -7,6 +7,7 @@ from src.gui.components import IconLabel, Label, SegmentedControl, TextRole, Tex
 from src.gui.metrics.charts import create_accuracy_trend_figure, fig_to_widget
 from src.gui.styles import Styles
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr
 
 
 class AccuracyTrendCard(MetricCard):
@@ -20,12 +21,16 @@ class AccuracyTrendCard(MetricCard):
         self.current_window = "20"  # "10", "20", "all"
 
         self.segmented_control = SegmentedControl(
-            options=[("10G", "10"), ("20G", "20"), ("All", "all")],
+            options=[
+                (tr("stats.accuracy.window.10"), "10"),
+                (tr("stats.accuracy.window.20"), "20"),
+                (tr("stats.accuracy.window.all"), "all"),
+            ],
             value=self.current_window,
         )
         self.segmented_control.valueChanged.connect(self.set_window)
         super().__init__(
-            "Accuracy Trend",
+            tr("stats.card.accuracy_trend.title"),
             parent=parent,
             max_height=310,
             action_widget=self.segmented_control,
@@ -55,7 +60,7 @@ class AccuracyTrendCard(MetricCard):
             accuracies = full_history[::-1] if full_history else []
 
         if not accuracies:
-            self.show_empty("No accuracy data available for selected filters.")
+            self.show_empty(tr("stats.accuracy.empty"))
             return
 
         main_vbox = self.new_content(spacing=6).layout()
@@ -105,9 +110,15 @@ class AccuracyTrendCard(MetricCard):
             layout.addWidget(val)
             return frame
 
-        stats_strip.addWidget(make_badge("Avg", f"{avg_acc:.1f}%", TextTone.PRIMARY))
-        stats_strip.addWidget(make_badge("Peak", f"{peak_acc:.1f}%", TextTone.BEST))
-        stats_strip.addWidget(make_badge("Low", f"{low_acc:.1f}%", TextTone.SECONDARY))
+        stats_strip.addWidget(
+            make_badge(tr("stats.accuracy.avg"), f"{avg_acc:.1f}%", TextTone.PRIMARY)
+        )
+        stats_strip.addWidget(
+            make_badge(tr("stats.accuracy.peak"), f"{peak_acc:.1f}%", TextTone.BEST)
+        )
+        stats_strip.addWidget(
+            make_badge(tr("stats.accuracy.low"), f"{low_acc:.1f}%", TextTone.SECONDARY)
+        )
 
         # Momentum badge
         if momentum >= 0.5:
@@ -119,7 +130,7 @@ class AccuracyTrendCard(MetricCard):
             mom_tone = TextTone.BLUNDER
             mom_icon_name = "arrow-down"
         else:
-            mom_text = "Stable"
+            mom_text = tr("stats.accuracy.stable")
             mom_tone = TextTone.SECONDARY
             mom_icon_name = "minus"
 

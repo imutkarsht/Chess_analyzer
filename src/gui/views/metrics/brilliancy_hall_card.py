@@ -33,6 +33,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.utils.assets import resolve_asset
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 
 
 class BrilliancyHallCard(MetricCard):
@@ -57,10 +58,13 @@ class BrilliancyHallCard(MetricCard):
         self.stats: dict = {}
         self.pagination_state = PaginationState(page_size=self.PAGE_SIZE)
 
-        self.action_badge = StatusBadge("0 Brilliancies", tone="neutral")
+        self.action_badge = StatusBadge(
+            trn("stats.brilliancy.badge", 0, count=0),
+            tone="neutral",
+        )
 
         super().__init__(
-            "Brilliancy Hall",
+            tr("stats.card.brilliancy_hall.title"),
             parent=parent,
             min_height=340,
             action_widget=self.action_badge,
@@ -87,13 +91,13 @@ class BrilliancyHallCard(MetricCard):
         self.pagination_state.set_total_items(count)
 
         # Update header badge
-        badge_text = f"{count} Brilliancy" if count == 1 else f"{count} Brilliancies"
+        badge_text = trn("stats.brilliancy.badge", count, count=count)
         self.action_badge.set_text(badge_text)
         self.action_badge.set_tone("brilliant" if count > 0 else "neutral")
         self.action_badge.set_weight(700 if count > 0 else 600)
 
         if not brilliants:
-            self.show_empty("No brilliant moves found in selected games.", stretch=1)
+            self.show_empty(tr("stats.brilliancy.empty"), stretch=1)
             return
 
         main_vbox = self.new_content(spacing=8).layout()
@@ -132,9 +136,13 @@ class BrilliancyHallCard(MetricCard):
         move_num = b.get("move_number", "")
         move_str = f"{move_num}. {san}" if move_num and not san.startswith(str(move_num)) else san
 
-        opp = b.get("opponent", "Unknown Opponent")
+        opp = b.get("opponent", tr("stats.brilliancy.unknown_opponent"))
         elo = b.get("opponent_elo", "")
-        opp_str = f"vs {opp} ({elo})" if elo else f"vs {opp}"
+        opp_str = (
+            tr("stats.brilliancy.vs_opponent_elo", opponent=opp, elo=elo)
+            if elo
+            else tr("stats.brilliancy.vs_opponent", opponent=opp)
+        )
 
         date_str = b.get("date", "")
         opening = b.get("opening_name", "")
@@ -168,7 +176,7 @@ class BrilliancyHallCard(MetricCard):
             radius=8,
             clickable=True,
             object_name="brilliancy_row",
-            tooltip=f"{move_str} in {meta_str}\nOpen move on the Analysis Board",
+            tooltip=tr("stats.brilliancy.row_tooltip", move=move_str, meta=meta_str),
             on_click=on_click,
         )
         r_layout = row.body_layout
@@ -207,11 +215,11 @@ class BrilliancyHallCard(MetricCard):
 
         # 3. Analyze Action Button
         btn_analyze = Button(
-            "Analyze →",
+            tr("stats.brilliancy.analyze_btn"),
             ButtonVariant.OUTLINED,
             ButtonSize.SM,
             accent=Styles.COLOR_BRILLIANT,
-            tooltip="Open this move on the Analysis board",
+            tooltip=tr("stats.brilliancy.analyze_tooltip"),
         )
         btn_analyze.setFixedHeight(24)
         r_layout.addWidget(btn_analyze)
