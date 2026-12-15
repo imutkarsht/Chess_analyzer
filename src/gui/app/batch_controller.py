@@ -37,6 +37,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.history_batch import UpNextEntry
+from src.i18n import tr
 from src.utils.logger import logger
 from src.workers.analysis import BatchAnalysisWorker
 
@@ -141,23 +142,23 @@ class BatchController(QObject):
         coordinator = self.host.analysis_coordinator
         if not coordinator.can_start_batch():
             message = (
-                "A batch analysis is already running."
+                tr("toast.batch.already_running")
                 if coordinator.batch_running
-                else "An analysis is already running. Stop it before starting a batch."
+                else tr("toast.batch.analysis_running_stop_first")
             )
             self.host.show_toast(message, "warning")
             return
         if self._batch_worker is not None:
-            self.host.show_toast("The previous batch is still finishing.", "warning")
+            self.host.show_toast(tr("toast.batch.previous_finishing"), "warning")
             return
         if self.host.analysis_controller.is_running:
-            self.host.show_toast("An analysis is already running.", "warning")
+            self.host.show_toast(tr("toast.analysis.already_running"), "warning")
             return
 
         existing = self.host.history_manager.get_analysis_batch()
         if existing is not None:
             if existing.state == BATCH_RUNNING:
-                self.host.show_toast("A batch analysis is already running.", "warning")
+                self.host.show_toast(tr("toast.batch.already_running"), "warning")
                 return
             if existing.state == BATCH_PAUSED and existing.actionable_items():
                 choice = self._resolve_paused_batch_conflict()
@@ -178,12 +179,12 @@ class BatchController(QObject):
             rows = self.host.history_manager.fetch_game_rows_by_ids(ids)
         except Exception as e:
             logger.error("Failed to prepare batch rows: %s", e)
-            self.host.show_toast(f"Could not prepare batch: {e}", "error")
+            self.host.show_toast(tr("toast.batch.prepare_failed", error=e), "error")
             return
         by_id = {row["id"]: row for row in rows}
         valid_ids = [game_id for game_id in ids if game_id in by_id]
         if not valid_ids:
-            self.host.show_toast("Those games are no longer in History.", "warning")
+            self.host.show_toast(tr("toast.batch.games_missing"), "warning")
             return
 
         items = [
@@ -199,13 +200,13 @@ class BatchController(QObject):
             batch = self.host.history_manager.save_analysis_batch(batch)
         except Exception as e:
             logger.error("Failed to create batch queue: %s", e)
-            self.host.show_toast(f"Could not create batch queue: {e}", "error")
+            self.host.show_toast(tr("toast.batch.create_failed", error=e), "error")
             return
 
         if not coordinator.begin_batch(
             [item.game_id for item in items], total=batch.total
         ):
-            self.host.show_toast("An analysis is already running.", "warning")
+            self.host.show_toast(tr("toast.analysis.already_running"), "warning")
             return
 
         self.host.history_view.on_batch_started(batch)
@@ -217,15 +218,15 @@ class BatchController(QObject):
         coordinator = self.host.analysis_coordinator
         if not coordinator.can_start_batch():
             self.host.show_toast(
-                "An analysis is already running. Finish it before resuming the batch.",
+                tr("toast.batch.analysis_running_finish_first"),
                 "warning",
             )
             return
         if self._batch_worker is not None:
-            self.host.show_toast("The previous batch is still finishing.", "warning")
+            self.host.show_toast(tr("toast.batch.previous_finishing"), "warning")
             return
         if self.host.analysis_controller.is_running:
-            self.host.show_toast("An analysis is already running.", "warning")
+            self.host.show_toast(tr("toast.analysis.already_running"), "warning")
             return
         batch = self.host.history_manager.get_analysis_batch()
         if batch is None or batch.state != BATCH_PAUSED:
@@ -245,11 +246,11 @@ class BatchController(QObject):
         if not coordinator.begin_batch(
             [item.game_id for item in batch.actionable_items()], total=batch.total
         ):
-            self.host.show_toast("An analysis is already running.", "warning")
+            self.host.show_toast(tr("toast.analysis.already_running"), "warning")
             return
         self.host.history_view.on_batch_started(batch)
         self._start_batch_worker(batch)
-        self.host._set_status("Resuming batch analysis", "progress")
+        self.host._set_status(tr("status.batch.resuming"), "progress")
         self.batch_started.emit(batch)
         self.batch_state_changed.emit(BATCH_RUNNING)
 
@@ -285,7 +286,7 @@ class BatchController(QObject):
         self.host._exit_variation()
         self._set_batch_engine_lock(True)
         self.host._set_engine_state("calculating", "Starting...")
-        self.host._set_status("Starting batch analysis...", "progress")
+        self.host._set_status(tr("status.batch.starting"), "progress")
         worker.start()
 
     # ------------------------------------------------------------------
@@ -321,7 +322,10 @@ class BatchController(QObject):
             depth=self.host.analyzer.config.get("depth"),
         )
         self.host._set_engine_state("calculating", f"{position}/{total}")
-        self.host._set_status(f"Batch {position}/{total} · {label}", "progress")
+        self.host._set_status(
+            tr("status.batch.progress", position=position, total=total, label=label),
+            "progress",
+        )
         self.host.analysis_controller._update_analyze_button(running=False)
         self._tick_batch_timing()
 
@@ -378,22 +382,24 @@ class BatchController(QObject):
     def _on_batch_paused(self, _summary) -> None:
         if self._batch_closing:
             return
-        self._finish_batch_state(BATCH_PAUSED, "Batch paused", "info")
+        self._finish_batch_state(BATCH_PAUSED, tr("status.batch.paused"), "info")
 
     def _on_batch_cancelled(self, _summary) -> None:
         if self._batch_closing:
             return
-        self._finish_batch_state(BATCH_CANCELLED, "Batch cancelled", "info")
+        self._finish_batch_state(BATCH_CANCELLED, tr("status.batch.cancelled"), "info")
 
     def _on_batch_finished(self, _summary) -> None:
         if self._batch_closing:
             return
-        self._finish_batch_state(BATCH_COMPLETED, "Batch complete", "success")
+        self._finish_batch_state(BATCH_COMPLETED, tr("status.batch.complete"), "success")
 
     def _on_batch_failed(self, _summary, error) -> None:
         if self._batch_closing:
             return
-        self._finish_batch_state(BATCH_FAILED, f"Batch stopped: {error}", "error")
+        self._finish_batch_state(
+            BATCH_FAILED, tr("status.batch.stopped", error=error), "error"
+        )
 
     def _finish_batch_state(self, state: str, message: str, kind: str) -> None:
         elapsed = self._batch_total_elapsed()
@@ -443,7 +449,7 @@ class BatchController(QObject):
             if self._batch_worker is not None and self._batch_worker.isRunning():
                 self.host.history_view.batch_queue_card.btn_pause.setEnabled(False)
                 self.host.history_view.batch_queue_card.btn_pause.setText("Pausing…")
-                self.host._set_status("Pausing batch...", "warning")
+                self.host._set_status(tr("status.batch.pausing"), "warning")
                 self._batch_worker.pause()
             return
         if action == "resume":
@@ -463,24 +469,22 @@ class BatchController(QObject):
         if worker is not None and worker.isRunning():
             if not confirm_dialog(
                 self.host,
-                "Cancel Batch",
-                "Cancel this batch? The current game's partial analysis will be saved, "
-                "and remaining games will not be analyzed.",
-                confirm_label="Cancel batch",
+                tr("dialog.batch.cancel_title"),
+                tr("dialog.batch.cancel_message"),
+                confirm_label=tr("dialog.batch.cancel_confirm"),
             ):
                 return
             self.host.history_view.batch_queue_card.btn_cancel.setEnabled(False)
-            self.host._set_status("Cancelling batch...", "warning")
+            self.host._set_status(tr("status.batch.cancelling"), "warning")
             worker.cancel()
             return
         if batch.state != BATCH_PAUSED:
             return
         if not confirm_dialog(
             self.host,
-            "Discard Paused Batch",
-            "Discard this paused batch? Partial analysis stays in History, and "
-            "remaining games will not be analyzed.",
-            confirm_label="Discard batch",
+            tr("dialog.batch.discard_title"),
+            tr("dialog.batch.discard_message"),
+            confirm_label=tr("dialog.batch.discard_confirm"),
         ):
             return
         items = [
@@ -491,7 +495,7 @@ class BatchController(QObject):
         ]
         self.host.history_manager.save_analysis_batch_items(items)
         self.host.history_manager.set_analysis_batch_state(BATCH_CANCELLED)
-        self._finish_batch_state(BATCH_CANCELLED, "Batch cancelled", "info")
+        self._finish_batch_state(BATCH_CANCELLED, tr("status.batch.cancelled"), "info")
 
     def _dismiss_batch(self) -> None:
         batch = self._current_batch()
@@ -814,7 +818,7 @@ class BatchController(QObject):
 
     def _resolve_paused_batch_conflict(self) -> str:
         dlg = QDialog(self.host)
-        dlg.setWindowTitle("Batch Already Paused")
+        dlg.setWindowTitle(tr("dialog.batch.conflict_title"))
         dlg.setModal(True)
         dlg.setMinimumWidth(430)
         dlg.setStyleSheet(f"QDialog {{ {Styles.get_dialog_surface_style()} }}")
@@ -822,11 +826,11 @@ class BatchController(QObject):
         root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(14)
         root.addWidget(
-            Label("A paused batch is waiting.", role=TextRole.SUBHEADING, weight=700)
+            Label(tr("dialog.batch.conflict_heading"), role=TextRole.SUBHEADING, weight=700)
         )
         root.addWidget(
             Label(
-                "Resume it, discard it and start the new selection, or cancel.",
+                tr("dialog.batch.conflict_message"),
                 role=TextRole.BODY,
                 tone=TextTone.SECONDARY,
                 wrap=True,
@@ -835,15 +839,15 @@ class BatchController(QObject):
         row = QHBoxLayout()
         row.addStretch()
         cancel = Button(
-            "Cancel", ButtonVariant.HOLLOW, on_click=dlg.reject
+            tr("action.cancel"), ButtonVariant.HOLLOW, on_click=dlg.reject
         )
         discard = Button(
-            "Discard and start new",
+            tr("dialog.batch.discard_and_new"),
             ButtonVariant.DANGER,
             on_click=lambda: dlg.done(2),
         )
         resume = Button(
-            "Resume", ButtonVariant.PRIMARY, on_click=lambda: dlg.done(1)
+            tr("action.resume"), ButtonVariant.PRIMARY, on_click=lambda: dlg.done(1)
         )
         row.addWidget(cancel)
         row.addWidget(discard)

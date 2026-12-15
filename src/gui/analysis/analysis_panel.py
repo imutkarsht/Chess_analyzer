@@ -20,6 +20,7 @@ from src.backend.services.groq_service import GroqService
 from src.gui.analysis.tabs import CoachTab, EvaluationTab, ReportTab, TacticsTab
 from src.gui.components import Tabs, TabVariant
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.config import ConfigManager
 from src.utils.logger import logger
 
@@ -113,7 +114,7 @@ class AnalysisPanel(QWidget):
         self._tactics_cache.clear()
         self._update_tab_availability()
         if running:
-            self.tactics_tab.show_empty("Analysis in progress…")
+            self.tactics_tab.show_empty(tr("empty.tactics.analyzing"))
         elif (
             self._tactics_tab_index is not None
             and self.tabs.current_index() == self._tactics_tab_index
@@ -128,7 +129,7 @@ class AnalysisPanel(QWidget):
         self.current_game = game_analysis
         self.evaluation_tab.clear()
         self._tactics_cache.clear()
-        self.tactics_tab.show_empty("Analyze this game to reveal its tactics.")
+        self.tactics_tab.show_empty(tr("empty.tactics.analyze_game"))
         self.coach_tab.set_game(game_analysis, self._user_side())
         self.refresh()
 
@@ -201,18 +202,18 @@ class AnalysisPanel(QWidget):
     def _ensure_tactics_reports(self) -> None:
         """Build and render both side reports, reusing cached results."""
         if not self.current_game:
-            self.tactics_tab.show_empty("Load a game to see its tactical insights.")
+            self.tactics_tab.show_empty(tr("empty.tactics.load_game"))
             return
 
         moves = getattr(self.current_game, "moves", None) or []
         if not moves:
-            self.tactics_tab.show_empty("Analyze this game to reveal its tactics.")
+            self.tactics_tab.show_empty(tr("empty.tactics.analyze_game"))
             return
         if self._analysis_running:
-            self.tactics_tab.show_empty("Analysis in progress…")
+            self.tactics_tab.show_empty(tr("empty.tactics.analyzing"))
             return
         if not any(getattr(move, "classification", "") for move in moves):
-            self.tactics_tab.show_empty("Analyze this game to reveal its tactics.")
+            self.tactics_tab.show_empty(tr("empty.tactics.analyze_game"))
             return
 
         meta = self.current_game.metadata

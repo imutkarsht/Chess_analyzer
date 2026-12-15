@@ -7,6 +7,7 @@ from src.backend.services.groq_service import GroqService
 from src.gui.icons import IconStyleManager
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -29,11 +30,11 @@ class ThemeMixin:
                 self.move_list_panel.update_engine_path(new_path)
             if hasattr(self, "explorer_view"):
                 self.explorer_view.update_engine_path(new_path)
-            self.show_toast("Engine path updated. Future analyses will use the new engine.", "info")
+            self.show_toast(tr("toast.engine.path_updated"), "info")
         except Exception as e:
             logger.error(f"Failed to update engine: {e}")
             self.show_toast(
-                f"Engine path updated, but failed to initialize: {e}",
+                tr("toast.engine.path_init_failed", error=e),
                 "warning",
             )
         finally:

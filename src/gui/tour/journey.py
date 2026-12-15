@@ -15,6 +15,7 @@ from src.gui.components import OverlayManager, ToastManager
 from src.gui.tour import anchors
 from src.gui.tour.manager import TourManager
 from src.gui.tour.overlay import TourOverlay
+from src.i18n import tr
 from src.utils.sound_events import GAME_START_SOUND
 
 _PRE_ANALYSIS_STEPS = frozenset(
@@ -393,10 +394,10 @@ class FirstAnalysisJourneyController(QObject):
         if step is None or step.id != "journey.analyze_game":
             return
         self._paused_for_analysis = True
-        self._manager.pause("Analyzing your game...")
+        self._manager.pause(tr("toast.tour.analyzing_pause"))
         ToastManager.info(
             self._host,
-            "Analyzing your game — the guided tour will resume when it finishes.",
+            tr("toast.tour.analyzing_resume"),
         )
 
     def _on_analysis_completed(self, _game: object) -> None:
@@ -419,7 +420,7 @@ class FirstAnalysisJourneyController(QObject):
         self._manager.stop_silently()
         ToastManager.info(
             self._host,
-            "Analysis stopped — resume the tour anytime from Settings → Guided Tours.",
+            tr("toast.tour.analysis_stopped"),
         )
 
     def _on_stack_changed(self, page_index: int) -> None:

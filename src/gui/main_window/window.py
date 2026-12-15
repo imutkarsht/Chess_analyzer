@@ -61,6 +61,7 @@ from src.gui.utils.assets import app_logo_path
 from src.gui.views import HistoryView, SettingsView
 from src.gui.views.analysis_view import AnalysisPanel, MoveListPanel
 from src.gui.views.explorer import ExplorerView
+from src.i18n import tr
 from src.utils.config import ConfigManager
 from src.utils.logger import logger
 
@@ -318,18 +319,16 @@ class MainWindow(
         single_running = self.analysis_controller.is_running
         if batch_running or single_running:
             message = (
-                "A batch analysis is still running. If you exit now, the current "
-                "game will be saved as paused and the batch will be paused. You can "
-                "resume it from History next time."
+                tr("dialog.exit.batch_running_message")
                 if batch_running
-                else "An analysis is still running. Stop it and exit?"
+                else tr("dialog.exit.analysis_running_message")
             )
             if not confirm_dialog(
                 self,
-                "Analysis in Progress",
+                tr("dialog.exit.analysis_running_title"),
                 message,
-                confirm_label="Stop and exit",
-                cancel_label="Keep analyzing",
+                confirm_label=tr("dialog.exit.stop_and_exit"),
+                cancel_label=tr("dialog.exit.keep_analyzing"),
             ):
                 event.ignore()
                 return
@@ -666,16 +665,26 @@ class MainWindow(
         hero_actions.setSpacing(10)
         hero_actions.addStretch(1)
 
-        self.btn_hero_load = Button('Load Game', ButtonVariant.PRIMARY, icon='folder-open', on_click=lambda: self.game_loading_controller.open_load_dialog())
+        self.btn_hero_load = Button(
+            tr("empty.workspace.load_game"),
+            ButtonVariant.PRIMARY,
+            icon="folder-open",
+            on_click=lambda: self.game_loading_controller.open_load_dialog(),
+        )
         self.btn_hero_load.setFixedSize(140, 38)
         self.btn_hero_load.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hero_load.setToolTip("Open a local PGN or import a game from Chess.com or Lichess")
+        self.btn_hero_load.setToolTip(tr("empty.workspace.load_game_tooltip"))
         hero_actions.addWidget(self.btn_hero_load)
 
-        self.btn_hero_paste = Button('Paste PGN', ButtonVariant.FILLED, icon='paste', on_click=self.game_loading_controller.paste_pgn_from_clipboard)
+        self.btn_hero_paste = Button(
+            tr("empty.workspace.paste_pgn"),
+            ButtonVariant.FILLED,
+            icon="paste",
+            on_click=self.game_loading_controller.paste_pgn_from_clipboard,
+        )
         self.btn_hero_paste.setFixedSize(130, 38)
         self.btn_hero_paste.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hero_paste.setToolTip("Paste a PGN from the clipboard")
+        self.btn_hero_paste.setToolTip(tr("empty.workspace.paste_pgn_tooltip"))
         hero_actions.addWidget(self.btn_hero_paste)
 
         hero_actions.addStretch(1)
@@ -685,7 +694,7 @@ class MainWindow(
         hint_row.setSpacing(8)
         hint_row.addStretch(1)
 
-        self._hero_hint_default = "Drop a .pgn anywhere"
+        self._hero_hint_default = tr("empty.workspace.drop_hint")
         self.lbl_hero_hint = Label(
             self._hero_hint_default,
             role=TextRole.CAPTION,
@@ -698,7 +707,7 @@ class MainWindow(
         open_key = "⌘O" if sys.platform == "darwin" else "Ctrl+O"
         paste_key = "⌘V" if sys.platform == "darwin" else "Ctrl+V"
         self.lbl_hero_keys = StatusBadge(
-            f"{open_key} open   ·   {paste_key} paste",
+            tr("empty.workspace.keys_hint", open_key=open_key, paste_key=paste_key),
             TextTone.MUTED,
             variant=BadgeVariant.QUIET,
             font_size=11,

@@ -17,6 +17,7 @@ from src.gui.utils.worker_registry import (
     register_worker,
     remove_worker,
 )
+from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.sound_events import GAME_LOAD_SOUND
 from src.workers.imports import PgnIndexWorker
@@ -61,8 +62,7 @@ class GameLoadingController(QObject):
                 return
             else:
                 self.host.show_toast(
-                    "An analysis is currently in progress for another game. "
-                    "Please stop the ongoing analysis first.",
+                    tr("toast.analysis.other_game_running"),
                     "warning",
                 )
                 return
@@ -80,7 +80,7 @@ class GameLoadingController(QObject):
             and action != "view_analysis"
         ):
             self.host.show_toast(
-                "Pause or cancel the batch from History before analyzing another game.",
+                tr("toast.batch.pause_before_analyze"),
                 "warning",
             )
             return
@@ -96,8 +96,7 @@ class GameLoadingController(QObject):
 
         if self.host.analysis_controller.is_running:
             self.host.show_toast(
-                "An analysis is currently in progress for another game. "
-                "Please stop the ongoing analysis first.",
+                tr("toast.analysis.other_game_running"),
                 "warning",
             )
             return
@@ -198,10 +197,10 @@ class GameLoadingController(QObject):
             game = None
         if game is None:
             self.host.show_toast(
-                "Could not read this game. The PGN data may be empty or corrupted.",
+                tr("toast.load_game.corrupt_pgn"),
                 "error",
             )
-            self.game_load_failed.emit("Could not read this game.")
+            self.game_load_failed.emit(tr("toast.load_game.could_not_read"))
             return False
 
         if source_data:
@@ -235,8 +234,8 @@ class GameLoadingController(QObject):
                     game.metadata.chess960 = parsed.metadata.chess960
             except Exception as e:
                 logger.error(f"Failed to parse PGN for history game: {e}")
-                self.host.show_toast("Failed to load game moves.", "error")
-                self.game_load_failed.emit("Failed to load game moves.")
+                self.host.show_toast(tr("toast.load_game.moves_failed"), "error")
+                self.game_load_failed.emit(tr("toast.load_game.moves_failed"))
                 return
 
         # Metadata Enrichment from source data if available
@@ -382,7 +381,7 @@ class GameLoadingController(QObject):
             self._parse_and_load_game(
                 candidate.pgn_text(),
                 source_data=candidate.source_data,
-                status_msg="Game loaded.",
+                status_msg=tr("status.load_game.loaded"),
             )
             return
 
@@ -399,7 +398,7 @@ class GameLoadingController(QObject):
         self._parse_and_load_game(
             pgn_text,
             source_data=source_data,
-            status_msg="Game loaded.",
+            status_msg=tr("status.load_game.loaded"),
         )
 
     def paste_pgn_from_clipboard(self):
@@ -407,13 +406,15 @@ class GameLoadingController(QObject):
         text = QApplication.clipboard().text()
         if len(text) > MAX_PGN_TEXT_CHARS:
             self.host._set_status(
-                "PGN text is too large to paste. Open it as a file instead.",
+                tr("status.load_game.paste_too_large"),
                 "warning",
             )
             return
         text = text.strip()
         if looks_like_pgn(text):
-            self._parse_and_load_game(text, status_msg="Game loaded from clipboard.")
+            self._parse_and_load_game(
+                text, status_msg=tr("status.load_game.loaded_clipboard")
+            )
             return
         self.open_load_dialog(initial_source=1, initial_text=text or None)
 
@@ -423,7 +424,9 @@ class GameLoadingController(QObject):
         self.host._apply_cta_drop_highlight(active)
         if hasattr(self.host, "lbl_hero_hint"):
             self.host.lbl_hero_hint.setText(
-                "Drop to load game" if active else self.host._hero_hint_default
+                tr("empty.workspace.drop_active")
+                if active
+                else self.host._hero_hint_default
             )
             self.host.lbl_hero_hint.set_tone(
                 TextTone.ACCENT if active else TextTone.SECONDARY
@@ -463,13 +466,13 @@ class GameLoadingController(QObject):
             text = event.mimeData().text()
             if len(text) > MAX_PGN_TEXT_CHARS:
                 self.host._set_status(
-                    "PGN text is too large. Open it as a file instead.",
+                    tr("status.load_game.drop_too_large"),
                     "warning",
                 )
                 event.ignore()
                 return
             if self._parse_and_load_game(
-                text.strip(), status_msg="Game loaded from dropped text"
+                text.strip(), status_msg=tr("status.load_game.loaded_drop")
             ):
                 event.acceptProposedAction()
                 return
@@ -483,13 +486,13 @@ class GameLoadingController(QObject):
 
         worker = PgnIndexWorker(path=file_path)
         self._pgn_drop_worker = worker
-        self.host._set_status("Loading PGN file…", "info")
+        self.host._set_status(tr("status.load_game.loading_pgn"), "info")
         worker.completed.connect(
             lambda result, w=worker: self._on_dropped_pgn_indexed(result, w)
         )
         worker.failed.connect(lambda message: self.host._set_status(message, "error"))
         worker.cancelled.connect(
-            lambda: self.host._set_status("PGN load cancelled", "info")
+            lambda: self.host._set_status(tr("status.load_game.pgn_cancelled"), "info")
         )
         worker.finished.connect(
             lambda w=worker: self._release_drop_worker(w)
@@ -506,8 +509,8 @@ class GameLoadingController(QObject):
         if getattr(self, "_pgn_drop_worker", None) is not worker:
             return
         if not index.games:
-            self.host._set_status("No valid games found in this file.", "warning")
+            self.host._set_status(tr("status.load_game.no_valid_games"), "warning")
             return
         self._parse_and_load_game(
-            index.game_text(0), status_msg="Game loaded from file"
+            index.game_text(0), status_msg=tr("status.load_game.loaded_file")
         )

@@ -1,6 +1,7 @@
 from src.backend.analysis.engine import resolve_engine_path
 from src.gui.components import TextTone, ToastManager
 from src.gui.theme import Motion, MotionInterval
+from src.i18n import tr
 
 
 class StatusBarMixin:
@@ -72,15 +73,15 @@ class StatusBarMixin:
                 self._spinner_timer.start(
                     Motion.interval(MotionInterval.STATUS_SPINNER)
                 )
-            self._engine_pill.setText("⬤  Calculating")
+            self._engine_pill.setText(tr("status.engine.calculating"))
             self._engine_pill.set_tone(TextTone.ENGINE_BUSY)
         else:
             self._spinner_timer.stop()
             if state == "ready":
-                self._engine_pill.setText("●  Engine ready")
+                self._engine_pill.setText(tr("status.engine.ready"))
                 self._engine_pill.set_tone(TextTone.ENGINE_READY)
             else:  # offline
-                self._engine_pill.setText("⬤  Engine Offline")
+                self._engine_pill.setText(tr("status.engine.offline"))
                 self._engine_pill.set_tone(TextTone.BLUNDER)
 
     def _tick_spinner(self):
@@ -90,7 +91,7 @@ class StatusBarMixin:
             return
         frame = self._spinner_frames[self._spinner_idx % len(self._spinner_frames)]
         self._spinner_idx += 1
-        self._engine_pill.setText(f"{frame}  Calculating")
+        self._engine_pill.setText(tr("status.engine.calculating_frame", frame=frame))
 
     def _set_status(self, message: str, kind: str = "info"):
         """Update the status label with an icon prefix and matching colour.

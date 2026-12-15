@@ -37,6 +37,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.tactics_meta import classification_tone, motif_meta
 from src.gui.utils.layout import clear_layout
+from src.i18n import tr
 
 _PIECE_ICONS: dict[str, str] = {
     "pawn": "chess-pawn",
@@ -217,7 +218,7 @@ class TacticsTab(QWidget):
         self.scroll.setWidget(self.content)
         layout.addWidget(self.scroll, 1)
 
-        self.show_empty("Analyze this game to reveal its tactics.")
+        self.show_empty(tr("empty.tactics.analyze_game"))
 
     def set_reports(
         self,
@@ -270,10 +271,13 @@ class TacticsTab(QWidget):
 
         if report is None or report.is_empty:
             self.summary_label.clear()
-            message = (
-                f"No confirmed tactics for "
-                f"{self.side_control.value().title()} in this game."
+            side_key = self.side_control.value()
+            side_label = (
+                tr("dialog.promotion.white")
+                if side_key == "white"
+                else tr("dialog.promotion.black")
             )
+            message = tr("empty.tactics.no_side_tactics", side=side_label)
             self._empty_message = message
             self.content_layout.addWidget(EmptyState(message), 1)
             return

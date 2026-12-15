@@ -13,6 +13,7 @@ from src.constants import ANALYSIS_UI_FLUSH_MS
 from src.gui.components import ToastManager, open_feedback_dialog, show_error_dialog
 from src.gui.dialogs.engine_error_dialog import open_engine_not_found
 from src.gui.dialogs.review_prompt_dialog import open_review_prompt
+from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.sound_events import ANALYSIS_COMPLETE_SOUND
 from src.workers.analysis import AnalysisWorker
@@ -83,14 +84,14 @@ class AnalysisController(QObject):
         coordinator = getattr(self.host, "analysis_coordinator", None)
         if coordinator is not None and coordinator.batch_running:
             self.host._set_status(
-                "A batch analysis is running. Pause or cancel it before analyzing.",
+                tr("status.analysis.batch_running"),
                 "warning",
             )
             return
         batch_worker = getattr(self.host, "_batch_worker", None)
         if batch_worker is not None:
             self.host._set_status(
-                "The batch analysis is still finishing. Try again in a moment.",
+                tr("status.analysis.batch_finishing"),
                 "warning",
             )
             return
@@ -102,7 +103,7 @@ class AnalysisController(QObject):
         self.host._exit_variation()
 
         if hasattr(self, "worker") and self.worker and self.worker.isRunning():
-            self.host.show_toast("An analysis is already running.", "warning")
+            self.host.show_toast(tr("toast.analysis.already_running"), "warning")
             return
 
         if not self._ensure_engine_ready():
@@ -114,7 +115,7 @@ class AnalysisController(QObject):
         if coordinator is not None and not coordinator.begin_single(
             getattr(self.host.current_game, "game_id", None)
         ):
-            self.host.show_toast("An analysis is already running.", "warning")
+            self.host.show_toast(tr("toast.analysis.already_running"), "warning")
             return
 
         logger.info("Starting analysis (resume=%s)...", resume)
@@ -155,15 +156,15 @@ class AnalysisController(QObject):
         self.running_changed.emit(True)
         self._update_analyze_button(running=True)
         self.host._set_engine_state("calculating", "Starting...")
-        self.host._set_status("Starting analysis...", "progress")
+        self.host._set_status(tr("status.analysis.starting"), "progress")
 
         previous_toast = getattr(self, "_analysis_toast", None)
         if previous_toast is not None and previous_toast.active:
             previous_toast.dismiss(immediate=True)
         self._analysis_toast = ToastManager.loading(
             self.host,
-            "Analyzing game…",
-            action=("Stop", self.stop_analysis),
+            tr("toast.analysis.analyzing_game"),
+            action=(tr("action.stop"), self.stop_analysis),
         )
         self.host.analysis_panel.set_analysis_running(True)
 
@@ -211,7 +212,7 @@ class AnalysisController(QObject):
         if not getattr(self, "_full_analysis_running", False):
             return
         logger.info("MainWindow: stop_analysis requested by user.")
-        self.host._set_status("Stopping analysis...", "warning")
+        self.host._set_status(tr("status.analysis.stopping"), "warning")
         if hasattr(self.host, "btn_analyze"):
             self.host.btn_analyze.setEnabled(False)
 
@@ -459,18 +460,21 @@ class AnalysisController(QObject):
     def _apply_analysis_progress(self, current: int, total: int) -> None:
         if current > total:
             self.host._set_engine_state("calculating", "Final...")
-            self.host._set_status("Analyzing final position...", "progress")
+            self.host._set_status(tr("status.analysis.final_position"), "progress")
         else:
             self.host._set_engine_state("calculating", f"{current}/{total}")
-            self.host._set_status(f"Analyzing move {current} of {total}", "progress")
+            self.host._set_status(
+                tr("status.analysis.move_progress", current=current, total=total),
+                "progress",
+            )
 
         toast = getattr(self, "_analysis_toast", None)
         if toast is not None and toast.active:
             safe_total = max(1, total)
             toast.update(
-                "Analyzing final position…"
+                tr("toast.analysis.final_position")
                 if current > total
-                else f"Analyzing move {current} of {total}"
+                else tr("toast.analysis.move_progress", current=current, total=total)
             )
             toast.set_progress(min(1.0, current / safe_total))
 
@@ -535,8 +539,8 @@ class AnalysisController(QObject):
         self.running_changed.emit(False)
         self.host.analysis_panel.set_analysis_running(False)
         self.host._set_engine_state("ready")
-        self.host._set_status("Analysis stopped", "info")
-        self._finish_analysis_toast("Analysis stopped", "info")
+        self.host._set_status(tr("status.analysis.stopped"), "info")
+        self._finish_analysis_toast(tr("toast.analysis.stopped"), "info")
         logger.info("Analysis cancelled; partial results preserved.")
         if game and game.pgn_content:
             try:
@@ -564,9 +568,9 @@ class AnalysisController(QObject):
         self.running_changed.emit(False)
         self.host.analysis_panel.set_analysis_running(False)
         self.host._set_engine_state("ready")
-        self.host._set_status("Analysis complete", "success")
+        self.host._set_status(tr("status.analysis.complete"), "success")
         self.host.resource_manager.play_sound(ANALYSIS_COMPLETE_SOUND)
-        self._finish_analysis_toast("Analysis complete!", "success")
+        self._finish_analysis_toast(tr("toast.analysis.complete"), "success")
         logger.info("Analysis finished successfully.")
         self._update_analyze_button(running=False)
         self._restore_analysis_view(game, target_index)
@@ -607,8 +611,8 @@ class AnalysisController(QObject):
         self._update_analyze_button(running=False)
         self.host.analysis_panel.set_analysis_running(False)
         self.host._set_engine_state("ready")
-        self.host._set_status(f"Analysis failed: {error_msg}", "error")
-        self._finish_analysis_toast(f"Analysis failed: {error_msg}", "error")
+        self.host._set_status(tr("status.analysis.failed", error=error_msg), "error")
+        self._finish_analysis_toast(tr("toast.analysis.failed", error=error_msg), "error")
         logger.error(f"Analysis error: {error_msg}")
         if hasattr(self.host, "move_list_panel") and hasattr(self.host.move_list_panel, "session"):
             self.host.move_list_panel.session.resume()
@@ -620,17 +624,17 @@ class AnalysisController(QObject):
             open_feedback_dialog(
                 self.host,
                 initial_tab="bug",
-                initial_title="Analysis Engine Error",
-                initial_message=f"Analysis failed with error:\n{error_msg}",
+                initial_title=tr("error.analysis.feedback_title"),
+                initial_message=tr("error.analysis.feedback_message", error=error_msg),
             )
 
         show_error_dialog(
             self.host,
-            "Analysis Error",
-            f"An error occurred during engine analysis.\n\n{error_msg}",
-            action_label="Report Issue",
+            tr("error.analysis.dialog_title"),
+            tr("error.analysis.dialog_message", error=error_msg),
+            action_label=tr("action.report_issue"),
             on_action=report_issue,
-            close_label="Close",
+            close_label=tr("action.close"),
         )
         self.analysis_failed.emit(error_msg)
 
