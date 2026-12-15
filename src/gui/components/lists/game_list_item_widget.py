@@ -30,6 +30,7 @@ from src.gui.icons import HAS_QTAWESOME, IconSpec
 from src.gui.styles import Styles
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.utils.assets import asset_path, icon_path
+from src.i18n import tr, trn
 from src.utils.time_control import classify_time_control, format_time_control
 
 
@@ -226,7 +227,7 @@ class GameListItemWidget(QWidget):
         move_count = self._get_move_count(game)
         if move_count:
             moves_lbl = Label(
-                f"{move_count}m",
+                tr("history.card.moves_short", count=move_count),
                 role=TextRole.MICRO,
                 tone=TextTone.SECONDARY,
             )
@@ -284,7 +285,7 @@ class GameListItemWidget(QWidget):
             if crown_label:
                 header_layout.addWidget(crown_label)
 
-        vs_label = Label("vs", role=TextRole.CAPTION, tone=TextTone.MUTED)
+        vs_label = Label(tr("common.vs"), role=TextRole.CAPTION, tone=TextTone.MUTED)
         vs_label.setContentsMargins(4, 0, 4, 0)
         header_layout.addWidget(vs_label)
 
@@ -382,7 +383,10 @@ class GameListItemWidget(QWidget):
         # Move count
         move_count = self._get_move_count(game)
         if move_count:
-            moves_widget = self._create_meta_item("chess-pawn", f"{move_count} moves")
+            moves_widget = self._create_meta_item(
+                "chess-pawn",
+                trn("dialog.load_game.moves_count", move_count, count=move_count),
+            )
             meta_layout.addWidget(moves_widget)
 
         # Human-Readable Termination Description
@@ -445,11 +449,11 @@ class GameListItemWidget(QWidget):
 
         if getattr(self, "_is_analyzing", False):
             status_lbl = StatusBadge(
-                "Analyzing...",
+                tr("history.card.status.analyzing"),
                 TextTone.ENGINE_BUSY,
             )
-            action_btn.setToolTip("View ongoing analysis")
-            action_btn.setAccessibleName("View ongoing analysis")
+            action_btn.setToolTip(tr("history.card.action.view_analysis"))
+            action_btn.setAccessibleName(tr("history.card.action.view_analysis"))
             self._set_icon(action_btn, "arrow-right", Styles.COLOR_ENGINE_BUSY)
             action_btn.clicked.connect(
                 lambda: self.action_requested.emit(self._game, "view_analysis")
@@ -459,10 +463,10 @@ class GameListItemWidget(QWidget):
 
         if status == "completed":
             status_lbl = StatusBadge(
-                "Analyzed",
+                tr("history.filter.analysis.analyzed"),
                 TextTone.ENGINE_READY,
             )
-            action_btn.setToolTip("Reanalyze game")
+            action_btn.setToolTip(tr("history.card.action.reanalyze"))
             self._set_icon(action_btn, "sync-alt", Styles.COLOR_TEXT_SECONDARY)
             action_btn.clicked.connect(lambda: self.action_requested.emit(self._game, "reanalyze"))
         elif status == "paused":
@@ -471,18 +475,20 @@ class GameListItemWidget(QWidget):
                 getattr(self._game, "moves", [])
             )
             status_lbl = StatusBadge(
-                f"Paused ({analyzed}/{total})",
+                tr("history.card.status.paused", analyzed=analyzed, total=total),
                 TextTone.ENGINE_BUSY,
             )
-            action_btn.setToolTip(f"Resume analysis ({analyzed}/{total})")
+            action_btn.setToolTip(
+                tr("history.card.action.resume", analyzed=analyzed, total=total)
+            )
             self._set_icon(action_btn, "play", Styles.COLOR_ENGINE_BUSY)
             action_btn.clicked.connect(lambda: self.action_requested.emit(self._game, "resume"))
         else:
             status_lbl = StatusBadge(
-                "Unanalyzed",
+                tr("history.filter.analysis.unanalyzed"),
                 TextTone.MUTED,
             )
-            action_btn.setToolTip("Analyze game")
+            action_btn.setToolTip(tr("history.card.action.analyze"))
             self._set_icon(action_btn, "play", Styles.COLOR_TEXT_SECONDARY)
             action_btn.clicked.connect(lambda: self.action_requested.emit(self._game, "analyze"))
 
@@ -500,7 +506,11 @@ class GameListItemWidget(QWidget):
                     visual_only=True,
                 )
                 checkbox.setAccessibleName(
-                    f"Select {self._game.metadata.white} vs {self._game.metadata.black}"
+                    tr(
+                        "history.card.select_a11y",
+                        white=self._game.metadata.white,
+                        black=self._game.metadata.black,
+                    )
                 )
                 self._selection_checkbox = checkbox
                 self._card_layout.insertWidget(0, checkbox)
@@ -514,7 +524,7 @@ class GameListItemWidget(QWidget):
             self._action_button.setVisible(not enabled)
         if self._delete_button is not None:
             self._delete_button.setVisible(not enabled)
-        self.setToolTip("Select this game" if enabled else "")
+        self.setToolTip(tr("history.card.select_tooltip") if enabled else "")
 
     def set_selected(self, selected: bool) -> None:
         selected = bool(selected)
@@ -546,7 +556,7 @@ class GameListItemWidget(QWidget):
             self._action_button.setVisible(not label)
             self._action_button.setEnabled(not locked and not label)
             self._action_button.setToolTip(
-                "Batch analysis in progress" if locked else self._base_action_tooltip
+                tr("history.card.batch_in_progress") if locked else self._base_action_tooltip
             )
         if self._delete_button is not None:
             self._delete_button.setEnabled(not active)
@@ -563,10 +573,10 @@ class GameListItemWidget(QWidget):
             icon="trash-alt",
             icon_position="only",
             danger=True,
-            tooltip="Delete game",
+            tooltip=tr("history.card.delete_tooltip"),
         )
         del_btn.setFixedSize(btn_size, btn_size)
-        del_btn.setAccessibleName("Delete game")
+        del_btn.setAccessibleName(tr("history.card.delete_tooltip"))
         self._delete_button = del_btn
         game_id = getattr(self._game, "game_id", None)
         del_btn.clicked.connect(lambda: game_id and self.delete_requested.emit(game_id))
@@ -747,7 +757,7 @@ class GameListItemWidget(QWidget):
         from PyQt6.QtWidgets import QMenu
 
         menu = QMenu(self)
-        act_delete = menu.addAction("🗑  Delete from history")
+        act_delete = menu.addAction(tr("history.card.delete_menu"))
         chosen = menu.exec(event.globalPos())
         if chosen is act_delete:
             game_id = getattr(self._game, "game_id", None)

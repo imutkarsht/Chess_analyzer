@@ -129,7 +129,7 @@ class HistoryView(QWidget):
         header_layout.setSpacing(8)
 
         # Title
-        self.header_lbl = Label("Game History", role=TextRole.PAGE_TITLE)
+        self.header_lbl = Label(tr("history.header.title"), role=TextRole.PAGE_TITLE)
         header_layout.addWidget(self.header_lbl)
 
         header_layout.addStretch()
@@ -137,68 +137,68 @@ class HistoryView(QWidget):
         # Batch analysis is explicit: it only appears when at least two games
         # actually need engine time, and bulk mode selects the subset.
         self.btn_batch = Button(
-            "Batch analyze",
+            tr("history.header.batch_btn"),
             ButtonVariant.PRIMARY,
             icon="play-circle",
             on_click=self._on_batch_button_clicked,
-            tooltip="Analyze selected games one by one",
+            tooltip=tr("history.header.batch_tooltip"),
         )
-        self.btn_batch.setAccessibleName("Batch analyze History games")
+        self.btn_batch.setAccessibleName(tr("history.header.batch_a11y"))
         self.btn_batch.setVisible(False)
         header_layout.addWidget(self.btn_batch)
 
         # Action Buttons in Top Header (Import, Export, Clear, Refresh)
         self.btn_import = Button(
-            "Import",
+            tr("history.header.import_btn"),
             ButtonVariant.FILLED,
             icon="file-import",
-            tooltip="Import games from a CSV file",
+            tooltip=tr("history.header.import_tooltip"),
             on_click=self.import_games,
         )
         header_layout.addWidget(self.btn_import)
 
         self.btn_export = Button(
-            "Export",
+            tr("history.header.export_btn"),
             ButtonVariant.FILLED,
             icon="file-export",
-            tooltip="Export the filtered games as CSV or annotated PGN",
+            tooltip=tr("history.header.export_tooltip"),
         )
         self.export_menu = QMenu(self)
-        self.export_csv_action = self.export_menu.addAction("Export CSV")
-        self.export_csv_action.setToolTip("Save the filtered games as a spreadsheet")
+        self.export_csv_action = self.export_menu.addAction(tr("history.export.csv"))
+        self.export_csv_action.setToolTip(tr("history.export.csv_tooltip"))
         self.export_csv_action.triggered.connect(self.export_games)
-        self.export_pgn_action = self.export_menu.addAction("Export Annotated PGN")
-        self.export_pgn_action.setToolTip(
-            "Save with move quality, evaluations, and variations"
+        self.export_pgn_action = self.export_menu.addAction(
+            tr("dialog.report.export_pgn_title")
         )
+        self.export_pgn_action.setToolTip(tr("history.export.pgn_tooltip"))
         self.export_pgn_action.triggered.connect(self.export_annotated_pgn)
         self._refresh_export_menu_icons()
         self.btn_export.setMenu(self.export_menu)
         header_layout.addWidget(self.btn_export)
 
         self.btn_cancel_export = Button(
-            "Cancel export",
+            tr("history.header.cancel_export_btn"),
             ButtonVariant.OUTLINED,
-            tooltip="Stop the annotated PGN export",
+            tooltip=tr("history.header.cancel_export_tooltip"),
             on_click=self._cancel_annotated_pgn_export,
         )
         self.btn_cancel_export.setVisible(False)
         header_layout.addWidget(self.btn_cancel_export)
 
         self.btn_clear = Button(
-            "Delete all games",
+            tr("history.header.delete_all_btn"),
             ButtonVariant.DANGER,
             icon="trash-alt",
-            tooltip="Permanently delete every saved game",
+            tooltip=tr("history.header.delete_all_tooltip"),
             on_click=self.clear_history,
         )
         header_layout.addWidget(self.btn_clear)
 
         self.btn_refresh = Button(
-            "Refresh",
+            tr("history.header.refresh_btn"),
             ButtonVariant.FILLED,
             icon="sync-alt",
-            tooltip="Reload the game list from storage",
+            tooltip=tr("history.header.refresh_tooltip"),
             on_click=self.load_history,
         )
         header_layout.addWidget(self.btn_refresh)
@@ -232,9 +232,9 @@ class HistoryView(QWidget):
             ButtonSize.SM,
             icon="chevron-down",
             on_click=self._expand_batch,
-            tooltip="Show batch details",
+            tooltip=tr("history.batch.show_details_tooltip"),
         )
-        self.batch_collapsed_bar.setAccessibleName("Show batch details")
+        self.batch_collapsed_bar.setAccessibleName(tr("history.batch.show_details_tooltip"))
         self.batch_collapsed_bar.setVisible(False)
         content_layout.addWidget(
             self.batch_collapsed_bar, 0, Qt.AlignmentFlag.AlignLeft
@@ -373,7 +373,7 @@ class HistoryView(QWidget):
         self.analysis_filter.set_value("", emit=False)
         self.analysis_filter.setEnabled(False)
         self.analysis_filter.setToolTip(
-            "Batch mode shows only unanalyzed and paused games"
+            tr("history.batch.filter_locked_tooltip")
         )
         self.batch_selection_bar.setVisible(True)
         self.batch_selection_bar.set_count(0)
@@ -441,23 +441,23 @@ class HistoryView(QWidget):
     def _update_batch_button(self) -> None:
         if self._batch_running:
             self.btn_batch.setVisible(True)
-            self.btn_batch.setText("Batch running")
+            self.btn_batch.setText(tr("history.batch.running_btn"))
             self.btn_batch.setEnabled(False)
             return
         if self._bulk_mode:
             count = len(self._selected_games)
             self.btn_batch.setVisible(True)
-            if count == 1:
-                self.btn_batch.setText("Analyze 1 game")
-            elif count > 1:
-                self.btn_batch.setText(f"Analyze {count} games")
+            if count > 0:
+                self.btn_batch.setText(
+                    trn("history.batch.analyze_count_btn", count, count=count)
+                )
             else:
-                self.btn_batch.setText("Analyze games")
+                self.btn_batch.setText(tr("history.batch.analyze_none_btn"))
             self.btn_batch.setEnabled(count > 0)
             return
         visible = self._batchable_count > 1
         self.btn_batch.setVisible(visible)
-        self.btn_batch.setText("Batch analyze")
+        self.btn_batch.setText(tr("history.header.batch_btn"))
         self.btn_batch.setEnabled(visible)
 
     def _request_batch_start(self) -> None:
@@ -671,18 +671,47 @@ class HistoryView(QWidget):
         processed = min(self._batch_processed, total)
         percent = round(100 * processed / max(1, total))
         if self._batch_state == BATCH_PAUSED:
-            text = f"Batch paused · {processed}/{total} · {percent}%"
+            text = tr(
+                "history.batch.collapsed.paused",
+                processed=processed,
+                total=total,
+                percent=percent,
+            )
         elif self._batch_state == BATCH_COMPLETED:
-            text = f"Batch complete · {processed}/{total}"
+            text = tr(
+                "history.batch.collapsed.complete",
+                processed=processed,
+                total=total,
+            )
         elif self._batch_state == BATCH_CANCELLED:
-            text = f"Batch cancelled · {processed}/{total}"
+            text = tr(
+                "history.batch.collapsed.cancelled",
+                processed=processed,
+                total=total,
+            )
         elif self._batch_state == BATCH_FAILED:
-            text = f"Batch stopped · {processed}/{total}"
+            text = tr(
+                "history.batch.collapsed.stopped",
+                processed=processed,
+                total=total,
+            )
         else:
-            parts = [f"Batch analysis · {processed}/{total} · {percent}%"]
+            parts = [
+                tr(
+                    "history.batch.collapsed.running",
+                    processed=processed,
+                    total=total,
+                    percent=percent,
+                )
+            ]
             if self._batch_eta is not None:
                 parts.append(
-                    f"ETA ~{format_clock(self._batch_eta, pad_minutes=True, round_seconds=True)}"
+                    tr(
+                        "history.batch.collapsed.eta",
+                        eta=format_clock(
+                            self._batch_eta, pad_minutes=True, round_seconds=True
+                        ),
+                    )
                 )
             text = " · ".join(parts)
         self.batch_collapsed_bar.setText(text)
@@ -1217,14 +1246,14 @@ class HistoryView(QWidget):
         self.btn_export.setEnabled(True)
         self.btn_cancel_export.setVisible(False)
         self.btn_cancel_export.setEnabled(True)
-        self.btn_cancel_export.setText("Cancel export")
+        self.btn_cancel_export.setText(tr("history.header.cancel_export_btn"))
 
     def _cancel_annotated_pgn_export(self) -> None:
         if self._export_worker is None:
             return
         self._export_worker.request_cancel()
         self.btn_cancel_export.setEnabled(False)
-        self.btn_cancel_export.setText("Cancelling…")
+        self.btn_cancel_export.setText(tr("history.header.cancelling_export_btn"))
 
     def import_games(self):
         handle: ToastHandle | None = None

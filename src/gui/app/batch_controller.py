@@ -448,7 +448,9 @@ class BatchController(QObject):
         if action == "pause":
             if self._batch_worker is not None and self._batch_worker.isRunning():
                 self.host.history_view.batch_queue_card.btn_pause.setEnabled(False)
-                self.host.history_view.batch_queue_card.btn_pause.setText("Pausing…")
+                self.host.history_view.batch_queue_card.btn_pause.setText(
+                    tr("history.batch.pausing_btn")
+                )
                 self.host._set_status(tr("status.batch.pausing"), "warning")
                 self._batch_worker.pause()
             return

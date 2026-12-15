@@ -18,6 +18,7 @@ from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.display.label import Label
 from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
 T = TypeVar("T")
 
@@ -104,15 +105,20 @@ class PaginationState:
     def slice(self, items: list[T]) -> list[T]:
         return items[self.start_index : self.end_index]
 
-    def range_text(self, empty_text: str = "No items") -> str:
+    def range_text(self, empty_text: str | None = None) -> str:
         if self._total_items <= 0:
-            return empty_text
-        return f"{self.start_index + 1}–{self.end_index} of {self._total_items}"
+            return tr("pagination.empty") if empty_text is None else empty_text
+        return tr(
+            "pagination.range",
+            start=self.start_index + 1,
+            end=self.end_index,
+            total=self._total_items,
+        )
 
     def page_text(self, *, include_total: bool = False) -> str:
-        text = f"Page {self._page + 1} of {self.total_pages}"
+        text = tr("pagination.page", current=self._page + 1, total=self.total_pages)
         if include_total:
-            text += f" ({self._total_items} total)"
+            text += " " + tr("pagination.total_suffix", total=self._total_items)
         return text
 
 
@@ -135,8 +141,8 @@ class PaginationBar(QWidget):
         size: PaginationSize = PaginationSize.CARD,
         page: int = 0,
         total_pages: int = 1,
-        prev_text: str = "‹ Prev",
-        next_text: str = "Next ›",
+        prev_text: str | None = None,
+        next_text: str | None = None,
         margins: tuple[int, int, int, int] | None = None,
         button_height: int | None = None,
         label_font_size: int | None = None,
@@ -144,7 +150,7 @@ class PaginationBar(QWidget):
         hide_when_single_page: bool = False,
         show_range: bool | None = None,
         show_total: bool = False,
-        empty_text: str = "No items",
+        empty_text: str | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -178,23 +184,23 @@ class PaginationBar(QWidget):
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.prev_btn = Button(
-            prev_text,
+            tr("pagination.prev") if prev_text is None else prev_text,
             ButtonVariant.FILLED,
             ButtonSize.SM,
-            tooltip="Go to the previous page",
+            tooltip=tr("pagination.prev_tooltip"),
         )
         self.prev_btn.setFixedHeight(self._button_height)
-        self.prev_btn.setAccessibleName("Previous page")
+        self.prev_btn.setAccessibleName(tr("pagination.prev_a11y"))
         self.prev_btn.clicked.connect(self._on_prev_clicked)
 
         self.next_btn = Button(
-            next_text,
+            tr("pagination.next") if next_text is None else next_text,
             ButtonVariant.FILLED,
             ButtonSize.SM,
-            tooltip="Go to the next page",
+            tooltip=tr("pagination.next_tooltip"),
         )
         self.next_btn.setFixedHeight(self._button_height)
-        self.next_btn.setAccessibleName("Next page")
+        self.next_btn.setAccessibleName(tr("pagination.next_a11y"))
         self.next_btn.clicked.connect(self._on_next_clicked)
 
         self._numbers_widget = QWidget()
@@ -381,11 +387,11 @@ class PaginationBar(QWidget):
             str(page + 1),
             ButtonVariant.PRIMARY if page == self.state.page else ButtonVariant.FILLED,
             ButtonSize.SM,
-            tooltip=f"Go to page {page + 1}",
+            tooltip=tr("pagination.go_to_page_tooltip", page=page + 1),
             on_click=lambda _checked=False, p=page: self._go_to_page(p),
         )
         button.setFixedSize(self._button_height, self._button_height)
-        button.setAccessibleName(f"Page {page + 1}")
+        button.setAccessibleName(tr("pagination.page_a11y", page=page + 1))
         return button
 
     @staticmethod

@@ -43,6 +43,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.format_utils import format_clock
 
 
@@ -82,38 +83,42 @@ class BatchSelectionBar(Card):
         layout = self.body_layout
         layout.setSpacing(10)
 
-        self.count_label = Label("0 selected", role=TextRole.BODY_STRONG, weight=600)
+        self.count_label = Label(
+            tr("history.batch.selected_count", count=0),
+            role=TextRole.BODY_STRONG,
+            weight=600,
+        )
         layout.addWidget(self.count_label)
         layout.addStretch()
 
         self.btn_select_page = Button(
-            "Select page",
+            tr("history.batch.select_page_btn"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
-            tooltip="Select every game on this page",
+            tooltip=tr("history.batch.select_page_tooltip"),
             on_click=lambda: self.select_page_requested.emit(),
         )
-        self.btn_select_page.setAccessibleName("Select games on this page")
+        self.btn_select_page.setAccessibleName(tr("history.batch.select_page_a11y"))
         layout.addWidget(self.btn_select_page)
 
         self.btn_clear = Button(
-            "Clear selection",
+            tr("history.batch.clear_selection_btn"),
             ButtonVariant.LINK,
             ButtonSize.SM,
-            tooltip="Clear all selected games",
+            tooltip=tr("history.batch.clear_selection_tooltip"),
             on_click=lambda: self.clear_requested.emit(),
         )
-        self.btn_clear.setAccessibleName("Clear batch selection")
+        self.btn_clear.setAccessibleName(tr("history.batch.clear_selection_a11y"))
         layout.addWidget(self.btn_clear)
 
         self.btn_exit = Button(
-            "Exit selection",
+            tr("empty.history.exit_selection"),
             ButtonVariant.LINK,
             ButtonSize.SM,
-            tooltip="Exit batch selection mode",
+            tooltip=tr("history.batch.exit_selection_tooltip"),
             on_click=lambda: self.exit_requested.emit(),
         )
-        self.btn_exit.setAccessibleName("Exit batch selection mode")
+        self.btn_exit.setAccessibleName(tr("history.batch.exit_selection_tooltip"))
         layout.addWidget(self.btn_exit)
 
         self.set_count(0)
@@ -121,7 +126,7 @@ class BatchSelectionBar(Card):
 
     def set_count(self, count: int) -> None:
         count = max(0, int(count))
-        self.count_label.setText(f"{count:,} selected")
+        self.count_label.setText(tr("history.batch.selected_count", count=f"{count:,}"))
         self.btn_clear.setEnabled(count > 0)
 
     def set_page_available(self, available: bool) -> None:
@@ -159,7 +164,9 @@ class _QueueRow(QWidget):
         layout.addWidget(name, 1)
 
         moves = Label(
-            f"{entry.moves} moves" if entry.moves else "—",
+            tr("dialog.load_game.moves_count_raw", count=entry.moves)
+            if entry.moves
+            else "—",
             role=TextRole.MICRO,
             tone=TextTone.MUTED,
         )
@@ -180,7 +187,7 @@ class _QueueRow(QWidget):
 
         handle = IconLabel(size=16)
         handle.set_icon("grip-vertical")
-        handle.setToolTip("Drag to reorder")
+        handle.setToolTip(tr("history.batch.drag_to_reorder"))
         handle.setCursor(Qt.CursorShape.OpenHandCursor)
         layout.addWidget(handle)
 
@@ -189,11 +196,11 @@ class _QueueRow(QWidget):
             size=ButtonSize.SM,
             icon="times",
             icon_position="only",
-            tooltip="Remove from this batch",
+            tooltip=tr("history.batch.remove_tooltip"),
             on_click=lambda: self.remove_requested.emit(self.entry.game_id),
         )
         self.remove_button.setFixedSize(24, 24)
-        self.remove_button.setAccessibleName("Remove game from batch")
+        self.remove_button.setAccessibleName(tr("history.batch.remove_a11y"))
         layout.addWidget(self.remove_button)
 
         for child in (self.number_label, name, self.eta_label, moves, handle):
@@ -386,7 +393,11 @@ class _ReorderList(SortableItemList):
         meta_font.setPixelSize(11)
         painter.setFont(meta_font)
         painter.setPen(QPen(muted))
-        moves_text = f"{entry.moves} moves" if entry.moves else "—"
+        moves_text = (
+            tr("dialog.load_game.moves_count_raw", count=entry.moves)
+            if entry.moves
+            else "—"
+        )
         painter.drawText(
             rect.adjusted(
                 moves_left - rect.left(),
@@ -485,42 +496,44 @@ class BatchQueueCard(Card):
         header.setSpacing(8)
         dot = Label("●", role=TextRole.BODY, tone=TextTone.ACCENT)
         header.addWidget(dot)
-        self.title_label = Label("Batch analysis", role=TextRole.BODY_LARGE, weight=700)
+        self.title_label = Label(
+            tr("history.batch.title"), role=TextRole.BODY_LARGE, weight=700
+        )
         header.addWidget(self.title_label)
         self.state_badge = StatusBadge("", TextTone.MUTED, font_size=11)
         header.addWidget(self.state_badge)
         header.addStretch()
 
         self.btn_pause = Button(
-            "Pause",
+            tr("history.batch.pause_btn"),
             ButtonVariant.HOLLOW,
             ButtonSize.MD,
             icon="pause",
-            tooltip="Pause the batch queue",
+            tooltip=tr("history.batch.pause_tooltip"),
             on_click=lambda: self.pause_requested.emit(),
         )
-        self.btn_pause.setAccessibleName("Pause batch analysis")
+        self.btn_pause.setAccessibleName(tr("history.batch.pause_a11y"))
         header.addWidget(self.btn_pause)
 
         self.btn_resume = Button(
-            "Resume",
+            tr("action.resume"),
             ButtonVariant.PRIMARY,
             ButtonSize.MD,
             icon="play",
-            tooltip="Continue the paused batch queue",
+            tooltip=tr("history.batch.resume_tooltip"),
             on_click=lambda: self.resume_requested.emit(),
         )
-        self.btn_resume.setAccessibleName("Resume batch analysis")
+        self.btn_resume.setAccessibleName(tr("history.batch.resume_a11y"))
         header.addWidget(self.btn_resume)
 
         self.btn_dismiss = Button(
-            "Dismiss",
+            tr("history.batch.dismiss_btn"),
             ButtonVariant.HOLLOW,
             ButtonSize.MD,
-            tooltip="Hide the batch summary",
+            tooltip=tr("history.batch.dismiss_tooltip"),
             on_click=lambda: self.dismiss_requested.emit(),
         )
-        self.btn_dismiss.setAccessibleName("Dismiss batch summary")
+        self.btn_dismiss.setAccessibleName(tr("history.batch.dismiss_tooltip"))
         header.addWidget(self.btn_dismiss)
 
         self.btn_collapse = Button(
@@ -528,10 +541,10 @@ class BatchQueueCard(Card):
             size=ButtonSize.MD,
             icon="chevron-up",
             icon_position="only",
-            tooltip="Collapse batch details",
+            tooltip=tr("history.batch.collapse_tooltip"),
             on_click=lambda: self.collapse_requested.emit(),
         )
-        self.btn_collapse.setAccessibleName("Collapse batch details")
+        self.btn_collapse.setAccessibleName(tr("history.batch.collapse_tooltip"))
         self.btn_collapse.setFixedSize(36, 36)
         header.addWidget(self.btn_collapse)
 
@@ -540,10 +553,10 @@ class BatchQueueCard(Card):
             size=ButtonSize.MD,
             icon="times",
             icon_position="only",
-            tooltip="Cancel batch analysis",
+            tooltip=tr("history.batch.cancel_tooltip"),
             on_click=lambda: self.cancel_requested.emit(),
         )
-        self.btn_cancel.setAccessibleName("Cancel batch analysis")
+        self.btn_cancel.setAccessibleName(tr("history.batch.cancel_tooltip"))
         self.btn_cancel.setFixedSize(36, 36)
         header.addWidget(self.btn_cancel)
         root.addLayout(header)
@@ -551,24 +564,24 @@ class BatchQueueCard(Card):
         # Four summary tiles.
         stats = QHBoxLayout()
         stats.setSpacing(10)
-        self.progress_value = self._add_stat_tile(stats, "Progress")
-        self.elapsed_value = self._add_stat_tile(stats, "Elapsed")
-        self.eta_value = self._add_stat_tile(stats, "ETA")
-        self.finish_value = self._add_stat_tile(stats, "Finishes at")
+        self.progress_value = self._add_stat_tile(stats, tr("history.batch.tile.progress"))
+        self.elapsed_value = self._add_stat_tile(stats, tr("history.batch.tile.elapsed"))
+        self.eta_value = self._add_stat_tile(stats, tr("history.batch.tile.eta"))
+        self.finish_value = self._add_stat_tile(stats, tr("history.batch.tile.finishes_at"))
         root.addLayout(stats)
 
         # Whole-batch progress.
         overall_row = QHBoxLayout()
         overall_row.setSpacing(8)
         overall_row.addWidget(
-            Label("Overall", role=TextRole.BODY, tone=TextTone.SECONDARY)
+            Label(tr("history.batch.overall"), role=TextRole.BODY, tone=TextTone.SECONDARY)
         )
         overall_row.addStretch()
         self.overall_percent = Label("", role=TextRole.CAPTION, tone=TextTone.SECONDARY)
         overall_row.addWidget(self.overall_percent)
         root.addLayout(overall_row)
         self.overall_bar = MiniBar(height=8, radius=4)
-        self.overall_bar.setAccessibleName("Batch progress")
+        self.overall_bar.setAccessibleName(tr("history.batch.progress_a11y"))
         root.addWidget(self.overall_bar)
 
         # Current game panel.
@@ -607,7 +620,7 @@ class BatchQueueCard(Card):
         current_layout.addLayout(move_head)
 
         self.move_bar = MiniBar(height=6, radius=3)
-        self.move_bar.setAccessibleName("Current game move progress")
+        self.move_bar.setAccessibleName(tr("history.batch.move_progress_a11y"))
         current_layout.addWidget(self.move_bar)
 
         self.game_meta = ElidedLabel("", role=TextRole.MICRO, tone=TextTone.MUTED)
@@ -624,7 +637,7 @@ class BatchQueueCard(Card):
         up_next_layout.setContentsMargins(0, 0, 0, 0)
         up_next_layout.setSpacing(6)
         up_next_layout.addWidget(
-            Label("Up next", role=TextRole.BODY, tone=TextTone.SECONDARY)
+            Label(tr("history.batch.up_next"), role=TextRole.BODY, tone=TextTone.SECONDARY)
         )
         self.up_next_list = _ReorderList()
         self.up_next_list.remove_requested.connect(self.remove_requested.emit)
@@ -641,13 +654,13 @@ class BatchQueueCard(Card):
         footer = QHBoxLayout()
         footer.setSpacing(12)
         self.footer_hint = Label(
-            "ETA is based on your average speed so far and improves as games finish",
+            tr("history.batch.footer_hint"),
             role=TextRole.MICRO,
             tone=TextTone.MUTED,
         )
         footer.addWidget(self.footer_hint, 1)
         self.footer_status = Label(
-            "Analysis continues if you leave this page",
+            tr("history.batch.footer_status"),
             role=TextRole.MICRO,
             tone=TextTone.MUTED,
         )
@@ -836,14 +849,20 @@ class BatchQueueCard(Card):
             self._update_current_panel()
 
     def _show_running(self, summary, position: int) -> None:
-        self.title_label.setText("Batch analysis")
-        self.state_badge.setText("Running")
+        self.title_label.setText(tr("history.batch.title"))
+        self.state_badge.setText(tr("history.batch.state.running"))
         self.state_badge.set_tone(TextTone.ENGINE_BUSY)
         self.state_badge.setVisible(True)
         self._update_stats()
         self._update_overall(summary)
-        self.game_title.setText(self._active_label or "Preparing the next game…")
-        self.game_position.setText(f"Game {position or summary.processed + 1} of {summary.total}")
+        self.game_title.setText(self._active_label or tr("history.batch.preparing"))
+        self.game_position.setText(
+            tr(
+                "history.batch.game_position",
+                position=position or summary.processed + 1,
+                total=summary.total,
+            )
+        )
         self._update_current_panel()
         self.current_panel.setVisible(True)
         self.up_next_container.setVisible(bool(self._up_next))
@@ -853,15 +872,19 @@ class BatchQueueCard(Card):
         self._set_running_buttons()
 
     def _show_paused(self, summary, position: int) -> None:
-        self.title_label.setText("Batch paused")
-        self.state_badge.setText("Paused")
+        self.title_label.setText(tr("status.batch.paused"))
+        self.state_badge.setText(tr("history.filter.analysis.paused"))
         self.state_badge.set_tone(TextTone.INACCURACY)
         self.state_badge.setVisible(True)
         self._update_stats()
         self._update_overall(summary)
-        self.game_title.setText(self._active_label or "Ready to resume")
+        self.game_title.setText(self._active_label or tr("history.batch.ready_to_resume"))
         self.game_position.setText(
-            f"Game {position or summary.processed + 1} of {summary.total}"
+            tr(
+                "history.batch.game_position",
+                position=position or summary.processed + 1,
+                total=summary.total,
+            )
         )
         self._update_current_panel()
         self.current_panel.setVisible(True)
@@ -873,15 +896,16 @@ class BatchQueueCard(Card):
         self._set_paused_buttons()
 
     def _show_summary(self, state: str, summary) -> None:
-        titles = {
-            BATCH_COMPLETED: "Batch complete",
-            BATCH_CANCELLED: "Batch cancelled",
-            BATCH_FAILED: "Batch stopped",
+        title_fns = {
+            BATCH_COMPLETED: lambda: tr("status.batch.complete"),
+            BATCH_CANCELLED: lambda: tr("status.batch.cancelled"),
+            BATCH_FAILED: lambda: tr("history.batch.state.stopped"),
         }
         if state == BATCH_COMPLETED and summary.failed:
-            title = "Batch finished with failures"
+            title = tr("history.batch.state.finished_with_failures")
         else:
-            title = titles.get(state, "Batch finished")
+            title_fn = title_fns.get(state)
+            title = title_fn() if title_fn is not None else tr("history.batch.state.finished")
         self.title_label.setText(title)
         self.state_badge.setVisible(False)
         self._update_stats()
@@ -929,7 +953,10 @@ class BatchQueueCard(Card):
         percent = (
             round(100 * current / self._move_total) if self._move_total else 0
         )
-        _set_label_text(self.move_label, f"Move {current} / {self._move_total}")
+        _set_label_text(
+            self.move_label,
+            tr("history.batch.move_progress", current=current, total=self._move_total),
+        )
         _set_label_text(self.move_percent, f"{percent}%")
         if self.move_bar.value() != percent:
             self.move_bar.setValue(percent)
@@ -937,17 +964,31 @@ class BatchQueueCard(Card):
         parts = []
         if self._game_elapsed_seconds > 0:
             parts.append(
-                f"Game elapsed {format_clock(self._game_elapsed_seconds, pad_minutes=True, round_seconds=True)}"
+                tr(
+                    "history.batch.meta.elapsed",
+                    elapsed=format_clock(
+                        self._game_elapsed_seconds,
+                        pad_minutes=True,
+                        round_seconds=True,
+                    ),
+                )
             )
         if self._game_eta_seconds is not None:
             parts.append(
-                f"Left ~{format_clock(self._game_eta_seconds, pad_minutes=True, round_seconds=True)}"
+                tr(
+                    "history.batch.meta.left",
+                    left=format_clock(
+                        self._game_eta_seconds,
+                        pad_minutes=True,
+                        round_seconds=True,
+                    ),
+                )
             )
         if current > 0 and self._game_elapsed_seconds > 0:
             speed = current / max(0.001, self._game_elapsed_seconds)
-            parts.append(f"Speed {speed:.1f} moves/s")
+            parts.append(tr("history.batch.meta.speed", speed=f"{speed:.1f}"))
         if self._depth is not None:
-            parts.append(f"Depth {self._depth}")
+            parts.append(tr("history.batch.meta.depth", depth=self._depth))
         # Keep game_meta visible with fixed height so starting a new game
         # doesn't bounce BatchQueueCard height by one line between move 0 and 1.
         _set_label_text(self.game_meta, "   ·   ".join(parts))
@@ -993,7 +1034,7 @@ class BatchQueueCard(Card):
     def _set_running_buttons(self) -> None:
         self.btn_pause.setVisible(True)
         self.btn_pause.setEnabled(True)
-        self.btn_pause.setText("Pause")
+        self.btn_pause.setText(tr("history.batch.pause_btn"))
         self.btn_resume.setVisible(False)
         self.btn_dismiss.setVisible(False)
         self.btn_cancel.setVisible(True)
@@ -1023,18 +1064,18 @@ def _set_label_text(label: Label, text: str) -> None:
 def _summary_text(summary) -> str:
     parts = []
     if summary.completed:
-        parts.append(f"{summary.completed} completed")
+        parts.append(tr("history.batch.summary.completed", count=summary.completed))
     if summary.skipped:
-        parts.append(f"{summary.skipped} skipped")
+        parts.append(tr("history.batch.summary.skipped", count=summary.skipped))
     if summary.failed:
-        parts.append(f"{summary.failed} failed")
+        parts.append(tr("history.batch.summary.failed", count=summary.failed))
     if summary.paused:
-        parts.append(f"{summary.paused} paused")
+        parts.append(tr("history.batch.summary.paused", count=summary.paused))
     if summary.not_started:
-        parts.append(f"{summary.not_started} not started")
+        parts.append(tr("history.batch.summary.not_started", count=summary.not_started))
     if summary.pending:
-        parts.append(f"{summary.pending} remaining")
-    return "  ·  ".join(parts) if parts else "No games processed."
+        parts.append(tr("history.batch.summary.remaining", count=summary.pending))
+    return "  ·  ".join(parts) if parts else tr("history.batch.summary.none")
 
 
 
