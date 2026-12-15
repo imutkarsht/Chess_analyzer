@@ -75,6 +75,9 @@ jobs:
       - name: Architecture Guardrails
         run: pytest tests/architecture -q
 
+      - name: Translation Catalog Parity
+        run: python scripts/i18n_catalog.py check --strict
+
       - name: Shared Control Guardrails
         run: |
           pytest tests/gui/components/test_button.py tests/gui/components/test_input.py tests/architecture/test_component_imports.py -q

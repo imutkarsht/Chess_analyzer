@@ -41,6 +41,7 @@ tests/
   backend/                 # mirrors src/backend
   workers/                 # headless workers, no widgets
   gui/                     # mirrors src/gui
+  i18n/                    # catalog parity, runtime fallback, and passthrough checks
   integration/             # cross-module flows
   architecture/            # layer and hygiene guardrails
   utils/                   # mirrors src/utils
@@ -170,6 +171,8 @@ docstring if useful.
 
 `tests/architecture/test_widget_ownership.py` owns the cross-GUI widget,
 `Card`, card-QSS, thread, and message-box rules. Component tests stay focused on behaviour.
+`tests/architecture/test_i18n_guardrails.py` blocks untranslated UI literals,
+dynamic `tr()` keys, and catalog parity regressions (see [i18n-guide.md](i18n-guide.md)).
 
 ---
 
@@ -192,6 +195,7 @@ docstring if useful.
 pytest tests/                                      # full suite
 pytest tests/backend/analysis/test_analyzer.py     # one file
 pytest tests/architecture -q                       # guardrails
+python scripts/i18n_catalog.py check --strict    # i18n catalog & parity gate
 pytest tests/ --cov=src --cov-branch --cov-report=term-missing
 ruff check .
 ```

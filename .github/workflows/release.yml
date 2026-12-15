@@ -25,6 +25,9 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Validate Translation Catalogs
+        run: PYTHONPATH=. python3 scripts/i18n_catalog.py check --strict
+
       - name: Extract Release Version
         id: ver
         run: |

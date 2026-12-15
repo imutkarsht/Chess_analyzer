@@ -15,6 +15,7 @@ ruff check .                                     # lint
 pytest tests/                                    # all tests
 QT_QPA_PLATFORM=offscreen pytest tests/          # headless Linux
 pytest tests/architecture -q                     # architecture guardrails
+python scripts/i18n_catalog.py check --strict    # i18n catalog & parity check
 python scripts/check_changed_hygiene.py --base origin/master  # changed-line rules
 pytest tests/backend/analysis/test_analyzer.py   # one file
 pytest tests/ --cov=src --cov-branch --cov-report=term-missing  # coverage
@@ -83,8 +84,9 @@ durations, easings, and visual loop intervals inside `theme/motion/`;
 `tests/architecture/test_theme_guardrails.py` and `test_theme_tokens.py` protect
 theming; `tests/architecture/test_icon_guardrails.py` protects the central icon
 layer; `tests/architecture/test_widget_ownership.py` protects shared controls,
-`Card` ownership, worker placement, and dialog ownership; `tests/architecture/test_test_hygiene.py`
-enforces assertions, shared helpers, and protected-algorithm goldens.
+`Card` ownership, worker placement, and dialog ownership; `tests/architecture/test_i18n_guardrails.py`
+blocks hardcoded UI text, dynamic `tr()` keys, and incomplete English/Settings catalogs;
+`tests/architecture/test_test_hygiene.py` enforces assertions, shared helpers, and protected-algorithm goldens.
 `scripts/check_changed_hygiene.py` enforces SPDX, reasoned `# noqa`, typed
 `# type: ignore`, `pathlib`, and changed-line icon/control/card rules.
 
@@ -108,6 +110,9 @@ enforces assertions, shared helpers, and protected-algorithm goldens.
 - Keep one source of truth: `GAME_COLUMNS` for SQL, model `to_dict()` /
   `from_dict()` for serialisation, and one canonical helper per concern.
 - Iterate over `("white", "black")` instead of copying symmetric branches.
+- All user-facing UI text resolves through `tr()` / `trn()` with static keys
+  backed by `src/i18n/catalog/en/`; update `SettingSpec` keys via
+  `python scripts/i18n_catalog.py sync-settings` and see [i18n guide](docs/i18n-guide.md).
 - Comments explain non-obvious domain decisions, not syntax.
 
 ## Testing
