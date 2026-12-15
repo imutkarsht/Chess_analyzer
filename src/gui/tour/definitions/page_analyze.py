@@ -8,6 +8,7 @@ from typing import Any
 from src.config.tour.registry import Tour, TourStep
 from src.constants import APP_VERSION, PAGE_ANALYSIS
 from src.gui.tour import anchors
+from src.i18n import tr
 
 
 def _ready(host: Any) -> bool:
@@ -18,57 +19,42 @@ TOUR = Tour(
     id="page.analyze",
     version=1,
     kind="page",
-    title="Analyze",
+    title=lambda: tr("tour.page.analyze.title"),
     page_index=PAGE_ANALYSIS,
     ready=_ready,
     steps=(
         TourStep(
             id="page.analyze.board",
-            title="Board and evaluation",
-            body=(
-                "Click any position on the board or a move in the list to "
-                "inspect it. The evaluation bar follows the engine."
-            ),
+            title=lambda: tr("tour.page.analyze.board.title"),
+            body=lambda: tr("tour.page.analyze.board.body"),
             since=APP_VERSION,
             target=anchors.board_panel,
         ),
         TourStep(
             id="page.analyze.moves",
-            title="Move list",
-            body=(
-                "Moves are colour-coded by quality. Select one to see the "
-                "engine's best continuation."
-            ),
+            title=lambda: tr("tour.page.analyze.moves.title"),
+            body=lambda: tr("tour.page.analyze.moves.body"),
             since=APP_VERSION,
             target=anchors.move_list,
         ),
         TourStep(
             id="page.analyze.tabs",
-            title="Analysis tabs",
-            body=(
-                "Evaluation, Report, Coach, and Tactics each answer a "
-                "different question about this game."
-            ),
+            title=lambda: tr("tour.page.analyze.tabs.title"),
+            body=lambda: tr("tour.page.analyze.tabs.body"),
             since=APP_VERSION,
             target=anchors.analysis_panel,
         ),
         TourStep(
             id="page.analyze.playback",
-            title="Playback",
-            body=(
-                "Step with the arrow keys, auto-replay with Space, and use "
-                "Follow to stay on the analyzed move."
-            ),
+            title=lambda: tr("tour.page.analyze.playback.title"),
+            body=lambda: tr("tour.page.analyze.playback.body"),
             since=APP_VERSION,
             target=anchors.playback_controls,
         ),
         TourStep(
             id="page.analyze.explore",
-            title="Explore from here",
-            body=(
-                "Open the current position in the Explorer to study "
-                "continuations and book moves."
-            ),
+            title=lambda: tr("tour.page.analyze.explore.title"),
+            body=lambda: tr("tour.page.analyze.explore.body"),
             since=APP_VERSION,
             target=anchors.explore_button,
         ),

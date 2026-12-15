@@ -25,6 +25,7 @@ from src.config.tour.state import (
     should_autostart,
 )
 from src.constants import APP_VERSION
+from src.i18n import tr, trn
 
 StateReader = Callable[[], dict[str, Any]]
 StateWriter = Callable[[dict[str, Any]], None]
@@ -221,11 +222,11 @@ class TourManager(QObject):
 
         intro = TourStep(
             id="whats_new.intro",
-            title=f"What's new in v{self._app_version}",
-            body=(
-                f"{len(selected)} quick highlight"
-                f"{'' if len(selected) == 1 else 's'} since your previous "
-                "version. We'll bring you right back when done."
+            title=lambda v=self._app_version: tr(
+                "tour.whats_new.intro.title", version=v
+            ),
+            body=lambda c=len(selected): trn(
+                "tour.whats_new.intro.body", c, count=c
             ),
             since=self._app_version,
         )
@@ -345,7 +346,7 @@ class TourManager(QObject):
         return True
 
     def on_target_lost(self) -> None:
-        self.pause("The highlighted control is no longer available.")
+        self.pause(tr("status.tour.target_unavailable"))
 
     def on_page_changed(self, page_index: int) -> None:
         tour = self._tour

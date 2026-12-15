@@ -104,7 +104,7 @@ class MainWindow(
         self.batch_controller.attach(self)
         self.game_loading_controller = GameLoadingController()
         self.game_loading_controller.attach(self)
-        self.setWindowTitle("Chess Analyzer Pro")
+        self.setWindowTitle(tr("window.title"))
         self._apply_default_window_size()
 
         # State
@@ -182,7 +182,7 @@ class MainWindow(
         self.statusBar().addWidget(self._status_sep)
 
         self._status_lbl = Label(
-            "Ready",
+            tr("status.ready"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
@@ -569,12 +569,12 @@ class MainWindow(
 
         # Workspace-only title. The landing hides the whole header bar, so this
         # never appears above the empty-state hero.
-        self.title_lbl = Label("Analysis View", role=TextRole.PAGE_TITLE)
+        self.title_lbl = Label(tr("analysis.header.title"), role=TextRole.PAGE_TITLE)
         header_layout.addWidget(self.title_lbl)
 
         header_layout.addSpacing(12)
         self.game_info_label = Label(
-            "No Game Loaded",
+            tr("analysis.header.no_game"),
             role=TextRole.BODY,
             weight=600,
             tone=TextTone.SECONDARY,
@@ -588,19 +588,34 @@ class MainWindow(
         header_layout.addStretch()
 
         # Explore Button
-        self.btn_explore = Button('Explore from here', ButtonVariant.FILLED, icon='compass', on_click=self.explore_current_position)
+        self.btn_explore = Button(
+            tr("analysis.header.explore_btn"),
+            ButtonVariant.FILLED,
+            icon="compass",
+            on_click=self.explore_current_position,
+        )
         self.btn_explore.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_explore.setToolTip("Open this position in the Opening Explorer")
+        self.btn_explore.setToolTip(tr("analysis.header.explore_tooltip"))
         header_layout.addWidget(self.btn_explore)
 
         # Load Game Button
-        self.btn_load = Button('Load Game', ButtonVariant.FILLED, icon='folder-open', on_click=lambda: self.game_loading_controller.open_load_dialog())
+        self.btn_load = Button(
+            tr("empty.workspace.load_game"),
+            ButtonVariant.FILLED,
+            icon="folder-open",
+            on_click=lambda: self.game_loading_controller.open_load_dialog(),
+        )
         self.btn_load.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_load.setToolTip("Open a local PGN or import a game from Chess.com or Lichess")
+        self.btn_load.setToolTip(tr("empty.workspace.load_game_tooltip"))
         header_layout.addWidget(self.btn_load)
 
         # Analyze Game Button
-        self.btn_analyze = Button('Analyze Game', ButtonVariant.PRIMARY, icon='play', on_click=lambda: self.analysis_controller.start_analysis())
+        self.btn_analyze = Button(
+            tr("analysis.header.analyze_btn"),
+            ButtonVariant.PRIMARY,
+            icon="play",
+            on_click=lambda: self.analysis_controller.start_analysis(),
+        )
         header_layout.addWidget(self.btn_analyze)
 
         main_layout.addWidget(self.analysis_header_bar)
@@ -776,21 +791,36 @@ class MainWindow(
         hib_top.insertWidget(1, self._hib_turn)
 
         hib_top.addStretch()
-        self.btn_hib_reveal = Button('Reveal', ButtonVariant.TONAL, icon='eye', on_click=self._reveal_historic_move)
+        self.btn_hib_reveal = Button(
+            tr("landing.historic.reveal_btn"),
+            ButtonVariant.TONAL,
+            icon="eye",
+            on_click=self._reveal_historic_move,
+        )
         self.btn_hib_reveal.setFixedHeight(30)
         self.btn_hib_reveal.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hib_reveal.setToolTip("Play the famous move on the board")
+        self.btn_hib_reveal.setToolTip(tr("landing.historic.reveal_tooltip"))
         hib_top.addWidget(self.btn_hib_reveal)
-        self.btn_hib_explore = Button('Explore Position', ButtonVariant.FILLED, icon='compass', on_click=self._explore_historic_position)
+        self.btn_hib_explore = Button(
+            tr("landing.historic.explore_btn"),
+            ButtonVariant.FILLED,
+            icon="compass",
+            on_click=self._explore_historic_position,
+        )
         self.btn_hib_explore.setFixedHeight(30)
         self.btn_hib_explore.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hib_explore.setToolTip("Open this position in the Opening Explorer")
+        self.btn_hib_explore.setToolTip(tr("analysis.header.explore_tooltip"))
         self.btn_hib_explore.hide()
         hib_top.addWidget(self.btn_hib_explore)
-        self._btn_shuffle = Button('Next Gem', ButtonVariant.FILLED, icon='random', on_click=self._load_random_historic_position)
+        self._btn_shuffle = Button(
+            tr("landing.historic.next_btn"),
+            ButtonVariant.FILLED,
+            icon="random",
+            on_click=self._load_random_historic_position,
+        )
         self._btn_shuffle.setFixedHeight(30)
         self._btn_shuffle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._btn_shuffle.setToolTip("Load another historic position")
+        self._btn_shuffle.setToolTip(tr("landing.historic.next_tooltip"))
         hib_top.addWidget(self._btn_shuffle)
         hib_outer.addLayout(hib_top)
 
@@ -928,17 +958,28 @@ class MainWindow(
         if hasattr(self, "_hib_title"):
             self._hib_title.setText(f"{pos.title}  ·  {pos.year}")
         if hasattr(self, "_hib_meta"):
-            self._hib_meta.setText(f"{pos.white}  vs  {pos.black}   \u00b7   {pos.event}")
+            self._hib_meta.setText(
+                tr(
+                    "landing.historic.matchup_meta",
+                    white=pos.white,
+                    black=pos.black,
+                    event=pos.event,
+                )
+            )
         if hasattr(self, "_hib_hint"):
             self._hib_hint.setText(pos.turn_desc)
         if hasattr(self, "_hib_turn"):
-            turn = "White" if chess.Board(pos.fen).turn else "Black"
-            self._hib_turn.setText(f"● {turn} to move")
+            turn = (
+                tr("dialog.promotion.white")
+                if chess.Board(pos.fen).turn
+                else tr("dialog.promotion.black")
+            )
+            self._hib_turn.setText(tr("landing.historic.turn_to_move", side=turn))
         if hasattr(self, "_hib_celebration"):
             self._hib_celebration.setVisible(False)
         if hasattr(self, "btn_hib_reveal"):
             self.btn_hib_reveal.setEnabled(True)
-            self.btn_hib_reveal.setText("Reveal")
+            self.btn_hib_reveal.setText(tr("landing.historic.reveal_btn"))
             self.btn_hib_reveal.show()
         if hasattr(self, "btn_hib_explore"):
             self.btn_hib_explore.hide()

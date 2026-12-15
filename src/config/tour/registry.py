@@ -33,15 +33,15 @@ class TourStep:
     """
 
     id: str
-    title: str
-    body: str
+    title: str | Callable[[], str]
+    body: str | Callable[[], str]
     since: str
     target: Callable[[Any], Any] | None = None
     placement: str | None = None
     deprecated: str | None = None
     prepare: Callable[[Any], None] | None = None
     interactive: bool = False
-    action_label: str | None = None
+    action_label: str | Callable[[], str] | None = None
     action: Callable[[Any], None] | None = None
     require_action: bool = False
 
@@ -54,10 +54,17 @@ class Tour:
     version: int
     steps: tuple[TourStep, ...]
     kind: str = "page"
-    title: str = ""
+    title: str | Callable[[], str] = ""
     page_index: int | None = None
     ready: Callable[[Any], bool] | None = None
     deprecated: str | None = None
+
+
+def resolve_tour_text(value: str | Callable[[], str] | None) -> str:
+    """Resolve static or lazy localized tour copy to a string."""
+    if value is None:
+        return ""
+    return value() if callable(value) else value
 
 
 def is_retired(deprecated: str | None, app_version: str) -> bool:
@@ -200,9 +207,9 @@ class TourRegistry:
                 else:
                     step_owners[step.id] = tour.id
 
-                if not step.title.strip():
+                if not (callable(step.title) or step.title.strip()):
                     errors.append(f"{step.id}: title must not be empty")
-                if not step.body.strip():
+                if not (callable(step.body) or step.body.strip()):
                     errors.append(f"{step.id}: body must not be empty")
                 if not is_valid_version(step.since):
                     errors.append(f"{step.id}: invalid since version")

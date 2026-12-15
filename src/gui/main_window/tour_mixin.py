@@ -242,7 +242,7 @@ class TourMixin:
             self._cancel_pending_autostart()
             if manager.active and not manager.paused:
                 self._tour_paused_by_overlay = True
-                manager.pause("Tour paused while dialog is open.")
+                manager.pause(tr("status.tour.paused_dialog"))
             return
         if self._tour_paused_by_overlay:
             QTimer.singleShot(0, self._resume_tour_after_overlay)

@@ -6,7 +6,11 @@ from __future__ import annotations
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGroupBox, QHBoxLayout, QVBoxLayout
 
-from src.config.tour.registry import FIRST_ANALYSIS_JOURNEY_ID, WHATS_NEW_TOUR_ID
+from src.config.tour.registry import (
+    FIRST_ANALYSIS_JOURNEY_ID,
+    WHATS_NEW_TOUR_ID,
+    resolve_tour_text,
+)
 from src.gui.components import Button, ButtonVariant, Label, TextRole, TextTone
 from src.gui.tour.definitions import build_registry
 from src.gui.views.settings.components import make_select
@@ -45,12 +49,18 @@ class TourSettings(QGroupBox):
         registry = build_registry(strict=False)
         whats_new = registry.get(WHATS_NEW_TOUR_ID)
         if whats_new is not None:
-            self.tour_combo.addItem(whats_new.title or whats_new.id, whats_new.id)
+            self.tour_combo.addItem(
+                resolve_tour_text(whats_new.title) or whats_new.id, whats_new.id
+            )
         journey = registry.get(FIRST_ANALYSIS_JOURNEY_ID)
         if journey is not None:
-            self.tour_combo.addItem(journey.title or journey.id, journey.id)
+            self.tour_combo.addItem(
+                resolve_tour_text(journey.title) or journey.id, journey.id
+            )
         for tour in registry.tours("page"):
-            self.tour_combo.addItem(tour.title or tour.id, tour.id)
+            self.tour_combo.addItem(
+                resolve_tour_text(tour.title) or tour.id, tour.id
+            )
         controls.addWidget(self.tour_combo)
 
         self.replay_btn = Button(

@@ -8,6 +8,7 @@ from typing import Any
 from src.config.tour.registry import WHATS_NEW_TOUR_ID, Tour, TourStep
 from src.constants import PAGE_SETTINGS
 from src.gui.tour import anchors
+from src.i18n import tr
 
 
 def _open_settings_card(host: Any, category: str, card_attr: str) -> None:
@@ -29,49 +30,36 @@ TOUR = Tour(
     id=WHATS_NEW_TOUR_ID,
     version=1,
     kind="whats_new",
-    title="What's New",
+    title=lambda: tr("tour.whats_new.title"),
     steps=(
         TourStep(
             id="whats_new.2_7_0.presets",
-            title="Stockfish analysis presets",
-            body=(
-                "Pick Light, Balanced, or Deep under Analysis to tune depth, "
-                "time, threads, and Multi-PV together."
-            ),
+            title=lambda: tr("tour.whats_new.2_7_0.presets.title"),
+            body=lambda: tr("tour.whats_new.2_7_0.presets.body"),
             since="2.7.0",
             target=anchors.settings_analysis_presets,
             prepare=_prep("Analysis", "analysis_preset_settings"),
         ),
         TourStep(
             id="whats_new.2_7_0.appearance",
-            title="Themes, accent tint & icon packs",
-            body=(
-                "Preview Parchment, Nord, Sage, Ember, or High Contrast themes, "
-                "customise accent tinting, and switch between Font Awesome and "
-                "Phosphor outline icons."
-            ),
+            title=lambda: tr("tour.whats_new.2_7_0.appearance.title"),
+            body=lambda: tr("tour.whats_new.2_7_0.appearance.body"),
             since="2.7.0",
             target=anchors.settings_appearance,
             prepare=_prep("Appearance", "theme_accent_settings"),
         ),
         TourStep(
             id="whats_new.2_7_0.motion",
-            title="Motion modes & unified tooltips",
-            body=(
-                "Choose System, Full, Reduced, or Off animations and manage "
-                "app-wide tooltips under Window & Layout."
-            ),
+            title=lambda: tr("tour.whats_new.2_7_0.motion.title"),
+            body=lambda: tr("tour.whats_new.2_7_0.motion.body"),
             since="2.7.0",
             target=anchors.settings_window_layout,
             prepare=_prep("Appearance", "window_layout_settings"),
         ),
         TourStep(
             id="whats_new.2_7_0.tours",
-            title="Guided tours & replay",
-            body=(
-                "Tours are now short, versioned, and replayable from here or "
-                "with Ctrl+T on any page."
-            ),
+            title=lambda: tr("tour.whats_new.2_7_0.tours.title"),
+            body=lambda: tr("tour.whats_new.2_7_0.tours.body"),
             since="2.7.0",
             target=anchors.settings_guided_tours,
             prepare=_prep("About & Links", "tour_settings"),

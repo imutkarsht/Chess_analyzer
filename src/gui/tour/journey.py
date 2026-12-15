@@ -95,11 +95,8 @@ class FirstAnalysisJourneyController(QObject):
             cfg = getattr(self._host, "config_manager", None)
             if cfg is not None and resolve_engine_path(cfg) is None:
                 self._overlay.set_step_override(
-                    title="Stockfish needed",
-                    body=(
-                        "Configure Stockfish in Settings before analyzing, or "
-                        "continue to preview the rest of the app."
-                    ),
+                    title=tr("tour.journey.stockfish_needed.title"),
+                    body=tr("tour.journey.stockfish_needed.body"),
                     allow_next=True,
                 )
                 self._manager.refresh_current_step()
@@ -285,11 +282,8 @@ class FirstAnalysisJourneyController(QObject):
         username_input = getattr(fetch, "username_input", None)
         if username_input is not None and not username_input.text().strip():
             self._overlay.set_step_override(
-                title="Enter your Chess.com username",
-                body=(
-                    "No saved username yet — enter your Chess.com username above "
-                    "and click Fetch games, or switch to the PGN tab to load a file."
-                ),
+                title=tr("tour.journey.username_hint.title"),
+                body=tr("tour.journey.username_hint.body"),
             )
             self._manager.refresh_current_step()
 
@@ -297,11 +291,8 @@ class FirstAnalysisJourneyController(QObject):
         if not self.active or reason != "empty_username":
             return
         self._overlay.set_step_override(
-            title="Username needed",
-            body=(
-                "Type a Chess.com username in the highlighted field first, "
-                "then click Fetch games — or switch to PGN if you have a local file."
-            ),
+            title=tr("tour.journey.username_needed.title"),
+            body=tr("tour.journey.username_needed.body"),
         )
         self._manager.refresh_current_step()
 
@@ -309,11 +300,8 @@ class FirstAnalysisJourneyController(QObject):
         if not self.active:
             return
         self._overlay.set_step_override(
-            title="No games found",
-            body=(
-                "No games matched that username or filter. Click Change filters "
-                "to try another username, or switch to the PGN tab."
-            ),
+            title=tr("tour.journey.no_games.title"),
+            body=tr("tour.journey.no_games.body"),
         )
         self._manager.refresh_current_step()
 
@@ -321,11 +309,8 @@ class FirstAnalysisJourneyController(QObject):
         if not self.active:
             return
         self._overlay.set_step_override(
-            title="Couldn't fetch games",
-            body=(
-                "The request failed or you're offline. Click Try again, "
-                "check the username, or switch to PGN to load a local file."
-            ),
+            title=tr("tour.journey.fetch_failed.title"),
+            body=tr("tour.journey.fetch_failed.body"),
         )
         self._manager.refresh_current_step()
 

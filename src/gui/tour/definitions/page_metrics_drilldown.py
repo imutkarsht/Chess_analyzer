@@ -8,6 +8,7 @@ from typing import Any
 from src.config.tour.registry import Tour, TourStep
 from src.constants import APP_VERSION, PAGE_METRICS
 from src.gui.tour import anchors
+from src.i18n import tr
 
 
 def _ready(host: Any) -> bool:
@@ -19,41 +20,35 @@ TOUR = Tour(
     id="page.metrics_drilldown",
     version=1,
     kind="page",
-    title="Dashboard drill-down",
+    title=lambda: tr("tour.page.metrics_drilldown.title"),
     page_index=PAGE_METRICS,
     ready=_ready,
     steps=(
         TourStep(
             id="page.metrics_drilldown.back",
-            title="Back to the dashboard",
-            body="Return to the full performance overview at any time.",
+            title=lambda: tr("tour.page.metrics_drilldown.back.title"),
+            body=lambda: tr("tour.page.metrics_drilldown.back.body"),
             since=APP_VERSION,
             target=anchors.drilldown_back,
         ),
         TourStep(
             id="page.metrics_drilldown.badge",
-            title="What you are inspecting",
-            body=(
-                "The badge names the metric or pattern and shows how many "
-                "occurrences were found."
-            ),
+            title=lambda: tr("tour.page.metrics_drilldown.badge.title"),
+            body=lambda: tr("tour.page.metrics_drilldown.badge.body"),
             since=APP_VERSION,
             target=anchors.drilldown_badge,
         ),
         TourStep(
             id="page.metrics_drilldown.positions",
-            title="Position cards",
-            body=(
-                "Each card shows the position, opponent, played move, and "
-                "engine verdict. Open one to jump to that move."
-            ),
+            title=lambda: tr("tour.page.metrics_drilldown.positions.title"),
+            body=lambda: tr("tour.page.metrics_drilldown.positions.body"),
             since=APP_VERSION,
             target=anchors.drilldown_positions,
         ),
         TourStep(
             id="page.metrics_drilldown.pagination",
-            title="Pagination",
-            body="Browse larger result sets ten positions at a time.",
+            title=lambda: tr("tour.page.metrics_drilldown.pagination.title"),
+            body=lambda: tr("tour.page.metrics_drilldown.pagination.body"),
             since=APP_VERSION,
             target=anchors.drilldown_pagination,
         ),
