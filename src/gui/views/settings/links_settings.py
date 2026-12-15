@@ -33,6 +33,7 @@ from src.gui.styles import Styles
 from src.gui.utils.assets import app_logo_path
 from src.gui.utils.links import open_url
 from src.gui.views.settings.background_card import BackgroundTaskCard
+from src.i18n import tr
 
 LINK_COLUMNS = 4
 
@@ -41,7 +42,7 @@ class LinksSettings(BackgroundTaskCard):
     """Project information, links, and update actions."""
 
     def __init__(self, parent=None):
-        super().__init__("About", parent)
+        super().__init__(tr("settings.links.title"), parent)
         self._link_icons: list[tuple[QWidget, str]] = []
         self.setup_ui()
         self.register_busy_widgets(self.update_btn)
@@ -82,7 +83,11 @@ class LinksSettings(BackgroundTaskCard):
 
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
-        self.title_label = Label("Chess Analyzer Pro", role=TextRole.DIALOG_TITLE, weight=700)
+        self.title_label = Label(
+            tr("settings.links.app_name"),
+            role=TextRole.DIALOG_TITLE,
+            weight=700,
+        )
         title_row.addWidget(self.title_label)
 
         self.version_badge = StatusBadge(
@@ -98,7 +103,7 @@ class LinksSettings(BackgroundTaskCard):
         text_col.addLayout(title_row)
 
         self.tagline_label = Label(
-            "Offline Stockfish analysis with local history and an optional AI Coach.",
+            tr("settings.links.tagline"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -114,55 +119,55 @@ class LinksSettings(BackgroundTaskCard):
         layout = QVBoxLayout(section)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
-        layout.addWidget(self._section_title("Links"))
+        layout.addWidget(self._section_title(tr("settings.links.section_links")))
 
         self.website_btn = self._make_link(
-            "Website",
+            tr("settings.links.website"),
             "globe",
             self.open_website,
-            "Open the project website",
+            tr("settings.links.website_tooltip"),
         )
         self.docs_btn = self._make_link(
-            "Documentation",
+            tr("settings.links.docs"),
             "book",
             self.open_docs,
-            "Open the user documentation",
+            tr("settings.links.docs_tooltip"),
         )
         self.github_btn = self._make_link(
-            "GitHub",
+            tr("settings.links.github"),
             "fa5b.github",
             self.open_github,
-            "Open the GitHub repository",
+            tr("settings.links.github_tooltip"),
         )
         self.releases_btn = self._make_link(
-            "Releases",
+            tr("settings.links.releases"),
             "download",
             self.open_releases,
-            "Open the release history",
+            tr("settings.links.releases_tooltip"),
         )
         self.feedback_btn = self._make_link(
-            "Report Issue",
+            tr("settings.links.feedback"),
             "bug",
             self.open_feedback,
-            "Open the bug report form",
+            tr("settings.links.feedback_tooltip"),
         )
         self.suggest_btn = self._make_link(
-            "Suggest Feature",
+            tr("settings.links.suggest"),
             "lightbulb",
             self.open_suggest_feature,
-            "Open the feature request form",
+            tr("settings.links.suggest_tooltip"),
         )
         self.update_btn = self._make_link(
-            "Check for Updates",
+            tr("settings.links.updates"),
             "sync-alt",
             self.check_for_updates,
-            "Check GitHub for a newer release",
+            tr("settings.links.updates_tooltip"),
         )
         self.rate_btn = self._make_link(
-            "Rate App",
+            tr("settings.links.rate"),
             "star",
             self.open_review,
-            "Open the in-app rating form",
+            tr("settings.links.rate_tooltip"),
         )
 
         grid = QGridLayout()
@@ -197,22 +202,22 @@ class LinksSettings(BackgroundTaskCard):
         creator_row.setContentsMargins(0, 0, 0, 0)
         creator_row.setSpacing(10)
         self.creator_label = Label(
-            f"Created by {AUTHOR_NAME}",
+            tr("settings.links.created_by", author=AUTHOR_NAME),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
         creator_row.addWidget(self.creator_label)
         self.author_linkedin_btn = self._make_link(
-            "LinkedIn",
+            tr("settings.links.linkedin"),
             "fa5b.linkedin",
             self.open_author_linkedin,
-            "Open the author's LinkedIn profile",
+            tr("settings.links.linkedin_tooltip"),
         )
         self.author_email_btn = self._make_link(
-            "Contact",
+            tr("settings.links.contact"),
             "envelope",
             self.open_author_email,
-            "Open your email app to contact the author",
+            tr("settings.links.contact_tooltip"),
         )
         creator_row.addWidget(self.author_linkedin_btn)
         creator_row.addWidget(self.author_email_btn)
@@ -220,7 +225,7 @@ class LinksSettings(BackgroundTaskCard):
         layout.addLayout(creator_row)
 
         self.license_note = Label(
-            "GPL-3.0-only  ·  © 2025-2026 Utkarsh Tiwari and Chess Analyzer Pro contributors",
+            tr("settings.links.copyright"),
             role=TextRole.MICRO,
             tone=TextTone.MUTED,
             wrap=True,
@@ -231,16 +236,16 @@ class LinksSettings(BackgroundTaskCard):
         license_row.setSpacing(10)
         license_row.addWidget(self.license_note)
         self.license_btn = self._make_link(
-            "Licence",
+            tr("settings.links.licence"),
             "file-alt",
             self.open_license,
-            "Open the GPL-3.0 licence",
+            tr("settings.links.licence_tooltip"),
         )
         self.notices_btn = self._make_link(
-            "Third-party notices",
+            tr("settings.links.notices"),
             "list",
             self.open_notices,
-            "Open the third-party licence notices",
+            tr("settings.links.notices_tooltip"),
         )
         license_row.addWidget(self.license_btn)
         license_row.addWidget(self.notices_btn)
@@ -320,12 +325,12 @@ class LinksSettings(BackgroundTaskCard):
         """Manually check for updates without blocking the UI thread."""
         from src.backend.updater.update_checker import APP_VERSION, UpdateChecker
 
-        self.update_btn.setText("Checking...")
+        self.update_btn.setText(tr("settings.links.checking_updates"))
         self.run_task(
             UpdateChecker.check_for_updates,
             lambda info: self._on_update_checked(info, APP_VERSION),
             self._on_update_failed,
-            loading_message="Checking for updates…",
+            loading_message=tr("settings.links.checking_updates_loading"),
         )
 
     def _on_update_checked(self, update_info, app_version: str) -> None:
@@ -335,14 +340,14 @@ class LinksSettings(BackgroundTaskCard):
 
             open_update_overlay(update_info, self)
         else:
-            self._toast(f"You're up to date (v{app_version}).")
+            self._toast(tr("settings.links.up_to_date", version=app_version))
 
     def _on_update_failed(self, message: str) -> None:
         self._reset_update_button()
-        self._toast(f"Failed to check for updates: {message}", "error")
+        self._toast(tr("settings.links.update_failed", error=message), "error")
 
     def _reset_update_button(self) -> None:
-        self.update_btn.setText("Check for Updates")
+        self.update_btn.setText(tr("settings.links.updates"))
         self.update_btn.refresh_styles()
 
     def set_advanced_visible(self, visible):

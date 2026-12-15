@@ -54,7 +54,47 @@ from src.gui.views.settings import (
     TourSettings,
     WindowLayoutSettings,
 )
+from src.i18n import tr
 from src.utils.config import ConfigManager
+
+_PAGE_SPECS = (
+    ("analysis", lambda: tr("settings.category.analysis")),
+    ("appearance", lambda: tr("settings.category.appearance")),
+    ("ai_coach", lambda: tr("settings.category.ai_coach")),
+    ("integrations", lambda: tr("settings.category.integrations")),
+    ("data_storage", lambda: tr("settings.category.data_storage")),
+    ("keyboard", lambda: tr("settings.category.keyboard")),
+    ("about_links", lambda: tr("settings.category.about_links")),
+)
+_CATEGORY_TO_PAGE_ID = {
+    "analysis": "analysis",
+    "opening_explorer": "analysis",
+    "appearance": "appearance",
+    "general": "appearance",
+    "integrations": "integrations",
+    "ai_coach": "ai_coach",
+    "keyboard": "keyboard",
+    "data_storage": "data_storage",
+    "Analysis": "analysis",
+    "Opening Explorer": "analysis",
+    "Appearance": "appearance",
+    "General": "appearance",
+    "Integrations": "integrations",
+    "AI Coach": "ai_coach",
+    "AI & Coaching": "ai_coach",
+    "Data & Storage": "data_storage",
+    "Keyboard": "keyboard",
+    "About & Links": "about_links",
+}
+_PAGE_SEARCH_EXTRAS = {
+    "analysis": lambda: tr("settings.search.analysis"),
+    "appearance": lambda: tr("settings.search.appearance"),
+    "ai_coach": lambda: tr("settings.search.ai_coach"),
+    "integrations": lambda: tr("settings.search.integrations"),
+    "data_storage": lambda: tr("settings.search.data_storage"),
+    "keyboard": lambda: tr("settings.search.keyboard"),
+    "about_links": lambda: tr("settings.search.about_links"),
+}
 
 
 class _CurrentPageStack(QStackedWidget):
@@ -111,7 +151,7 @@ class SettingsView(QWidget):
         header_layout.setContentsMargins(40, 12, 40, 12)
 
         # Title
-        self.header_lbl = Label("Settings", role=TextRole.PAGE_TITLE)
+        self.header_lbl = Label(tr("settings.view.title"), role=TextRole.PAGE_TITLE)
         header_layout.addWidget(self.header_lbl)
 
         header_layout.addStretch()
@@ -146,7 +186,7 @@ class SettingsView(QWidget):
         rail_layout.setSpacing(10)
 
         self.search_input = Input(
-            placeholder="Search settings...",
+            placeholder=tr("settings.view.search_placeholder"),
             variant=InputVariant.SEARCH,
             size=InputSize.MD,
         )
@@ -207,32 +247,40 @@ class SettingsView(QWidget):
         # Category pages. Existing cards are reused until the generic binder
         # migration lands, but the navigation and layout are now scalable.
         self._page_dividers: list[tuple[QFrame, QWidget]] = []
-        self._settings_pages = {
-            "Analysis": [
+        self._page_ids = tuple(page_id for page_id, _label_fn in _PAGE_SPECS)
+        self._page_label_by_id = {
+            page_id: label_fn() for page_id, label_fn in _PAGE_SPECS
+        }
+        cards_by_id = {
+            "analysis": [
                 self.analysis_preset_settings,
                 self.engine_settings,
                 self.full_analysis_settings,
                 self.live_analysis_settings,
                 self.book_settings,
             ],
-            "Appearance": [
+            "appearance": [
                 self.theme_accent_settings,
                 self.board_pieces_settings,
                 self.window_layout_settings,
                 self.dashboard_layout_settings,
                 self.sound_settings,
             ],
-            "AI Coach": [self.api_settings, self.coach_settings],
-            "Integrations": [self.player_settings],
-            "Data & Storage": [
+            "ai_coach": [self.api_settings, self.coach_settings],
+            "integrations": [self.player_settings],
+            "data_storage": [
                 self.storage_settings,
                 self.retention_settings,
                 self.maintenance_settings,
                 self.backup_settings,
                 self.danger_settings,
             ],
-            "Keyboard": [self.language_settings, self.shortcut_settings],
-            "About & Links": [self.links_settings, self.tour_settings],
+            "keyboard": [self.language_settings, self.shortcut_settings],
+            "about_links": [self.links_settings, self.tour_settings],
+        }
+        self._settings_pages = {
+            self._page_label_by_id[page_id]: cards_by_id[page_id]
+            for page_id in self._page_ids
         }
         for _category, cards in self._settings_pages.items():
             page = QWidget()
@@ -441,62 +489,45 @@ class SettingsView(QWidget):
         self.live_analysis_settings.binder.load()
 
     def _build_search_index(self) -> dict[int, str]:
-        """Searchable keywords per category, so results stay at category level."""
-        page_for_category = {
-            "Analysis": "Analysis",
-            "Opening Explorer": "Analysis",
-            "Appearance": "Appearance",
-            "General": "Appearance",
-            "Integrations": "Integrations",
-            "AI Coach": "AI Coach",
-            "Keyboard": "Keyboard",
-            "Data & Storage": "Data & Storage",
+        """Searchable keywords per category in the active locale."""
+        page_index_by_id = {
+            page_id: idx for idx, page_id in enumerate(self._page_ids)
         }
-        page_names = list(self._settings_pages)
-        index = {
-            page_index: category.lower()
-            for page_index, category in enumerate(page_names)
-        }
-        page_extras = {
-            "Analysis": "engine stockfish depth multipv opening book polyglot",
-            "Appearance": (
-                "theme accent colour color board texture wood rock steel marble "
-                "pieces sidebar sound layout "
-                "dashboard cards order metrics tooltip tooltips hints"
-            ),
-            "AI Coach": (
-                "api key provider model llm profile coach explanation cache "
-                "temperature tokens reasoning effort"
-            ),
-            "Integrations": (
-                "chesscom lichess username token network games limit profile "
-                "preview avatar cache ttl explorer opening"
-            ),
-            "Data & Storage": (
-                "cache database reset storage optimize clear backup restore "
-                "maintenance vacuum retention ttl"
-            ),
-            "Keyboard": "shortcuts keys bindings preset",
-            "About & Links": "website feedback bug update version links about tour tours guided replay",
-        }
-        for page_index, category in enumerate(page_names):
-            index[page_index] += " " + page_extras.get(category, "")
+        index: dict[int, str] = {}
+        page_cards = list(self._settings_pages.values())
+        for page_index, page_id in enumerate(self._page_ids):
+            category_title = self._page_label_by_id[page_id]
+            extras_fn = _PAGE_SEARCH_EXTRAS.get(page_id)
+            parts = [category_title, extras_fn() if extras_fn is not None else ""]
+            for card in page_cards[page_index]:
+                if self._mode == "basic" and card.isHidden():
+                    continue
+                if isinstance(card, QGroupBox) and card.title():
+                    parts.append(card.title())
+                for lbl in card.findChildren(QLabel):
+                    if self._mode == "basic" and lbl.isHidden():
+                        continue
+                    text = lbl.text()
+                    if text:
+                        parts.append(text)
+            index[page_index] = " ".join(parts).lower()
 
         for spec in SETTINGS:
             if not spec.ui or spec.tier == "internal":
                 continue
             if self._mode == "basic" and spec.tier != "basic":
                 continue
-            category = page_for_category.get(spec.category)
-            if category is None:
+            page_id = _CATEGORY_TO_PAGE_ID.get(spec.category)
+            if page_id is None or page_id not in page_index_by_id:
                 continue
-            page_index = page_names.index(category)
+            page_index = page_index_by_id[page_id]
+            choice_terms = [tr(choice.label) for choice in spec.choices]
             index[page_index] += " " + " ".join(
                 [
                     spec.key,
-                    spec.label,
-                    spec.description,
-                    spec.category,
+                    tr(spec.label),
+                    tr(spec.description),
+                    *choice_terms,
                     str(spec.default),
                 ]
             ).lower()
@@ -527,7 +558,7 @@ class SettingsView(QWidget):
                     item.setData(Qt.ItemDataRole.UserRole, index)
                     self.category_list.addItem(item)
             if self.category_list.count() == 0:
-                item = QListWidgetItem("No settings found")
+                item = QListWidgetItem(tr("settings.view.no_search_results"))
                 item.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.category_list.addItem(item)
 
@@ -545,12 +576,14 @@ class SettingsView(QWidget):
             self.pages.setCurrentIndex(page_index)
 
     def select_category(self, category: str, card: QWidget | None = None) -> bool:
-        """Select a Settings category by name and ensure ``card`` is visible."""
+        """Select a Settings category by ID/name and ensure ``card`` is visible."""
         if self.search_input.text().strip():
             self.search_input.clear()
+        page_id = _CATEGORY_TO_PAGE_ID.get(category)
+        target_label = self._page_label_by_id.get(page_id, category) if page_id else category
         for row in range(self.category_list.count()):
             item = self.category_list.item(row)
-            if item is not None and item.text() == category:
+            if item is not None and item.text() == target_label:
                 self.category_list.setCurrentRow(row)
                 self._on_category_row_changed(row)
                 self._sync_page_height()
@@ -631,10 +664,10 @@ class SettingsView(QWidget):
 
     def _create_save_button(self):
         btn = Button(
-            "Save Settings",
+            tr("settings.view.save"),
             ButtonVariant.PRIMARY,
             icon="save",
-            tooltip="Save all settings and validate the engine path",
+            tooltip=tr("settings.view.save_tooltip"),
             on_click=self.save_all_settings,
         )
         return btn
@@ -651,13 +684,17 @@ class SettingsView(QWidget):
 
     def _update_mode_toggle_text(self, btn=None):
         b = btn or self.mode_toggle_btn
-        b.setText("Advanced Settings" if self._mode == "basic" else "Basic Settings")
+        b.setText(
+            tr("settings.view.mode_advanced")
+            if self._mode == "basic"
+            else tr("settings.view.mode_basic")
+        )
         icon_name = "cog" if self._mode == "basic" else "chevron-left"
         b.set_icon_spec(icon_name)
         b.setToolTip(
-            "Reveal advanced engine, AI, storage, and maintenance options"
+            tr("settings.view.mode_advanced_tooltip")
             if self._mode == "basic"
-            else "Hide advanced options and keep only essential settings"
+            else tr("settings.view.mode_basic_tooltip")
         )
 
     def _toggle_mode(self):
@@ -699,7 +736,7 @@ class SettingsView(QWidget):
         """Flush every settings card, validate the engine, and notify consumers."""
         path = self.engine_settings.path_input.text().strip()
         if not path:
-            ToastManager.warning(self, "Please enter a valid engine path.")
+            ToastManager.warning(self, tr("settings.view.toast_invalid_engine"))
             return
 
         threads, threads_ok = self.engine_settings._validated_threads()
@@ -751,9 +788,11 @@ class SettingsView(QWidget):
         self.api_settings._reload_profile_combo()
 
         if warning_msg:
-            ToastManager.warning(self, f"Settings saved. Note: {warning_msg}")
+            ToastManager.warning(
+                self, tr("settings.view.toast_saved_warning", warning=warning_msg)
+            )
         else:
-            ToastManager.success(self, "All settings saved successfully.")
+            ToastManager.success(self, tr("settings.view.toast_saved"))
 
     def _flush_binders(self) -> None:
         """Persist widget state for every card that uses a SettingsBinder."""
@@ -792,9 +831,11 @@ class SettingsView(QWidget):
         self.usernames_changed.emit()
 
         if warning_msg:
-            ToastManager.warning(self, f"Settings saved. Note: {warning_msg}")
+            ToastManager.warning(
+                self, tr("settings.view.toast_saved_warning", warning=warning_msg)
+            )
         else:
-            ToastManager.success(self, "Settings saved successfully.")
+            ToastManager.success(self, tr("settings.view.toast_saved"))
 
     def refresh_styles(self):
         """Refresh the few state-dependent bits; chrome is global QSS.

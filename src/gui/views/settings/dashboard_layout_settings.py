@@ -17,6 +17,7 @@ from src.gui.views.metrics.card_registry import (
     SORTABLE_BY_KEY,
     normalise_card_order,
 )
+from src.i18n import tr
 
 _LIST_MAX_WIDTH = 600
 
@@ -27,7 +28,7 @@ class DashboardLayoutSettings(QGroupBox):
     order_changed = pyqtSignal()
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Dashboard Layout", parent)
+        super().__init__(tr("settings.dashboard_layout.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self._order = normalise_card_order(
@@ -46,17 +47,17 @@ class DashboardLayoutSettings(QGroupBox):
         outer.addWidget(self.sortable_list)
 
         self.hint = Label(
-            "Drag the grip to reorder. Changes save automatically.",
+            tr("settings.dashboard_layout.hint"),
             role=TextRole.CAPTION,
             tone=TextTone.MUTED,
         )
         outer.addWidget(self.hint)
 
         self.reset_btn = Button(
-            "Reset order",
+            tr("settings.dashboard_layout.reset_btn"),
             ButtonVariant.FILLED,
             icon="undo",
-            tooltip="Restore the default dashboard card order",
+            tooltip=tr("settings.dashboard_layout.reset_tooltip"),
             on_click=self.reset_order,
             parent=self,
         )

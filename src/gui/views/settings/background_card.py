@@ -6,6 +6,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGroupBox
 
 from src.gui.components import ToastHandle, ToastManager
+from src.i18n import tr
 from src.workers.settings import BackgroundTaskWorker
 
 # Workers are deliberately not parented to their card: Qt destroys children
@@ -92,7 +93,7 @@ class BackgroundTaskCard(QGroupBox):
         ToastManager.show(self, message, variant)
 
     def _report_error(self, message: str) -> None:
-        message = message or "Operation failed."
+        message = message or tr("settings.task.operation_failed")
         if self._task_toast is not None and self._task_toast.active:
             self._task_toast.update(message, variant="error")
             self._task_toast = None

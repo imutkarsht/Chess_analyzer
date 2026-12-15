@@ -20,6 +20,7 @@ from src.gui.views.settings.storage_actions import (
     refresh_after_data_change,
 )
 from src.gui.views.settings.storage_card import StorageCard
+from src.i18n import tr, trn
 from src.utils.format_utils import format_bytes
 
 
@@ -27,7 +28,7 @@ class BackupSettings(StorageCard):
     """Write a consistent snapshot of the local database, or restore one."""
 
     def __init__(self, parent=None):
-        super().__init__("Backup && Restore", parent)
+        super().__init__(tr("settings.backup.title"), parent)
         self.setup_ui()
 
     def setup_ui(self) -> None:
@@ -38,35 +39,32 @@ class BackupSettings(StorageCard):
         outer.addWidget(self.form)
 
         self.backup_btn = Button(
-            "Back Up Now...",
+            tr("settings.backup.backup_btn"),
             ButtonVariant.FILLED,
             icon="save",
-            tooltip="Create a backup of games and settings",
+            tooltip=tr("settings.backup.backup_tooltip"),
             on_click=self.backup_now,
             parent=self,
         )
         self.form.add_row(
-            "Backup",
+            tr("settings.backup.backup_row"),
             self.backup_btn,
-            hint="Save a copy of your games, analyses, and caches.",
+            hint=tr("settings.backup.backup_hint"),
             width=None,
         )
 
         self.restore_btn = Button(
-            "Restore From Backup...",
+            tr("settings.backup.restore_btn"),
             ButtonVariant.DANGER,
             icon="upload",
-            tooltip="Replace local data with a selected backup",
+            tooltip=tr("settings.backup.restore_tooltip"),
             on_click=self.restore_from_backup,
             parent=self,
         )
         self.form.add_row(
-            "Restore",
+            tr("settings.backup.restore_row"),
             self.restore_btn,
-            hint=(
-                "Replace local data with a backup file. A safety copy of the "
-                "current database is saved first."
-            ),
+            hint=tr("settings.backup.restore_hint"),
             width=None,
         )
 
@@ -82,22 +80,26 @@ class BackupSettings(StorageCard):
             return
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Back Up Data",
+            tr("settings.backup.save_dialog_title"),
             default_backup_path(),
-            "SQLite Database (*.db);;All Files (*)",
+            tr("settings.backup.save_dialog_filter"),
         )
         if not path:
             return
         self.run_task(
             lambda: create_backup(path),
             self._on_backup_done,
-            loading_message="Saving backup…",
+            loading_message=tr("settings.backup.saving_loading"),
         )
 
     def _on_backup_done(self, summary: BackupSummary) -> None:
         self._toast(
-            f"Backup saved: {format_bytes(summary.size_bytes)}, "
-            f"{summary.games:,} games."
+            trn(
+                "settings.backup.saved_toast",
+                summary.games,
+                size=format_bytes(summary.size_bytes),
+                count=f"{summary.games:,}",
+            )
         )
 
     def restore_from_backup(self) -> None:
@@ -105,9 +107,9 @@ class BackupSettings(StorageCard):
             return
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Restore From Backup",
+            tr("settings.backup.open_dialog_title"),
             "",
-            "Chess Analyzer backup (*.db *.sqlite *.sqlite3);;All Files (*)",
+            tr("settings.backup.open_dialog_filter"),
         )
         if not path:
             return
@@ -121,14 +123,18 @@ class BackupSettings(StorageCard):
             return
 
         created = time.strftime("%Y-%m-%d %H:%M", time.localtime(summary.created_at))
-        message = (
-            "Replace all local data with this backup?\n\n"
-            f"{summary.games:,} games, {summary.analyses:,} cached evaluations, "
-            f"{summary.explanations:,} explanations\nCreated {created}\n\n"
-            "A safety copy of the current database is saved first."
+        message = tr(
+            "settings.backup.restore_confirm_body",
+            games=f"{summary.games:,}",
+            analyses=f"{summary.analyses:,}",
+            explanations=f"{summary.explanations:,}",
+            created=created,
         )
         if not confirm_dialog(
-            self, "Restore Backup", message, confirm_label="Restore"
+            self,
+            tr("settings.backup.restore_confirm_title"),
+            message,
+            confirm_label=tr("settings.backup.restore_confirm_btn"),
         ):
             return
 
@@ -136,13 +142,19 @@ class BackupSettings(StorageCard):
         self.run_task(
             lambda: restore_backup(path),
             self._on_restored,
-            loading_message="Restoring backup…",
+            loading_message=tr("settings.backup.restoring_loading"),
         )
 
     def _on_restored(self, summary: BackupSummary) -> None:
         refresh_after_data_change(self.window())
         self.data_changed.emit()
-        self._toast(f"Restored {summary.games:,} games from backup.")
+        self._toast(
+            trn(
+                "settings.backup.restored_toast",
+                summary.games,
+                count=f"{summary.games:,}",
+            )
+        )
 
     # ------------------------------------------------------------------
     # Lifecycle hooks used by SettingsView

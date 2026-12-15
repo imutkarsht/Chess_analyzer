@@ -56,24 +56,36 @@ from src.gui.views.settings.board_preview import (
     piece_theme_preview,
 )
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
+from src.i18n import tr
 
 _GALLERY_SPACING = 8
 _GALLERY_MAX_VISIBLE_ROWS = 3
 
-_PIECE_HELP_LEAD = (
-    "A piece set is a folder of 12 SVG files — one per piece, per colour. "
-    "Both the compact and descriptive names are accepted, case-insensitive."
+# piece label, white compact, white descriptive, black compact, black descriptive
+_PIECE_HELP_ROWS = (
+    (lambda: tr("settings.board.piece.king"), "wk.svg", "white-king.svg", "bk.svg", "black-king.svg"),
+    (lambda: tr("settings.board.piece.queen"), "wq.svg", "white-queen.svg", "bq.svg", "black-queen.svg"),
+    (lambda: tr("settings.board.piece.rook"), "wr.svg", "white-rook.svg", "br.svg", "black-rook.svg"),
+    (lambda: tr("settings.board.piece.bishop"), "wb.svg", "white-bishop.svg", "bb.svg", "black-bishop.svg"),
+    (lambda: tr("settings.board.piece.knight"), "wn.svg", "white-knight.svg", "bn.svg", "black-knight.svg"),
+    (lambda: tr("settings.board.piece.pawn"), "wp.svg", "white-pawn.svg", "bp.svg", "black-pawn.svg"),
 )
 
-# piece, white compact, white descriptive, black compact, black descriptive
-_PIECE_HELP_ROWS = (
-    ("King", "wk.svg", "white-king.svg", "bk.svg", "black-king.svg"),
-    ("Queen", "wq.svg", "white-queen.svg", "bq.svg", "black-queen.svg"),
-    ("Rook", "wr.svg", "white-rook.svg", "br.svg", "black-rook.svg"),
-    ("Bishop", "wb.svg", "white-bishop.svg", "bb.svg", "black-bishop.svg"),
-    ("Knight", "wn.svg", "white-knight.svg", "bn.svg", "black-knight.svg"),
-    ("Pawn", "wp.svg", "white-pawn.svg", "bp.svg", "black-pawn.svg"),
-)
+_TEXTURE_LABELS = {
+    "Plain": lambda: tr("settings.board.texture.plain.label"),
+    "Wood": lambda: tr("settings.board.texture.wood.label"),
+    "Rock": lambda: tr("settings.board.texture.rock.label"),
+    "Steel": lambda: tr("settings.board.texture.steel.label"),
+    "Marble": lambda: tr("settings.board.texture.marble.label"),
+}
+
+_TEXTURE_DESCRIPTIONS = {
+    "Plain": lambda: tr("settings.board.texture.plain.description"),
+    "Wood": lambda: tr("settings.board.texture.wood.description"),
+    "Rock": lambda: tr("settings.board.texture.rock.description"),
+    "Steel": lambda: tr("settings.board.texture.steel.description"),
+    "Marble": lambda: tr("settings.board.texture.marble.description"),
+}
 
 
 def _piece_help_content() -> QWidget:
@@ -83,7 +95,7 @@ def _piece_help_content() -> QWidget:
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(10)
 
-    layout.addWidget(Label("File names", role=TextRole.CAPTION_STRONG))
+    layout.addWidget(Label(tr("settings.board.help.file_names"), role=TextRole.CAPTION_STRONG))
 
     table = QWidget()
     grid = QGridLayout(table)
@@ -91,10 +103,14 @@ def _piece_help_content() -> QWidget:
     grid.setHorizontalSpacing(18)
     grid.setVerticalSpacing(6)
 
-    for column, heading in enumerate(("Piece", "White", "Black")):
+    for column, heading_fn in enumerate((
+        lambda: tr("settings.board.help.col_piece"),
+        lambda: tr("settings.board.help.col_white"),
+        lambda: tr("settings.board.help.col_black"),
+    )):
         grid.addWidget(
             Label(
-                heading,
+                heading_fn(),
                 role=TextRole.CAPTION_STRONG,
                 tone=TextTone.SECONDARY,
             ),
@@ -102,8 +118,8 @@ def _piece_help_content() -> QWidget:
             column,
         )
 
-    for row_index, (piece, wc, wd, bc, bd) in enumerate(_PIECE_HELP_ROWS, start=1):
-        grid.addWidget(Label(piece, role=TextRole.MICRO_STRONG), row_index, 0)
+    for row_index, (piece_fn, wc, wd, bc, bd) in enumerate(_PIECE_HELP_ROWS, start=1):
+        grid.addWidget(Label(piece_fn(), role=TextRole.MICRO_STRONG), row_index, 0)
         grid.addWidget(
             Label(
                 f"{wc} · {wd}",
@@ -131,9 +147,7 @@ def _piece_help_content() -> QWidget:
 
     layout.addWidget(
         Label(
-            "Each SVG must be square, have a transparent background, and "
-            "render as non-empty. Imported sets are your files — you are "
-            "responsible for their licence.",
+            tr("settings.board.help.svg_rules"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -165,8 +179,8 @@ class PieceThemeCard(Card):
             clickable=True,
             selectable=True,
             selection_indicator=CardSelectionIndicator.RING,
-            tooltip=f"Switch to the {name} piece set",
-            accessible_name=f"{name} piece theme",
+            tooltip=tr("settings.board.piece_card.tooltip", name=name),
+            accessible_name=tr("settings.board.piece_card.accessible_name", name=name),
             object_name="PieceThemeCard",
             parent=parent,
         )
@@ -188,7 +202,7 @@ class PieceThemeCard(Card):
                 icon="trash-alt",
                 icon_position="only",
                 danger=True,
-                tooltip=f'Delete the "{name}" piece theme',
+                tooltip=tr("settings.board.piece_card.delete_tooltip", name=name),
                 on_click=lambda: self.delete_requested.emit(name),
                 parent=self,
             )
@@ -210,11 +224,20 @@ class TextureCard(Card):
     """Selectable card previewing one surface texture over the active board theme."""
 
     def __init__(self, name: str, preview, parent=None) -> None:
-        description = get_board_texture_spec(name).description
+        label_fn = _TEXTURE_LABELS.get(name)
+        display_name = label_fn() if label_fn else name
+        desc_fn = _TEXTURE_DESCRIPTIONS.get(name)
+        description = (
+            desc_fn() if desc_fn else get_board_texture_spec(name).description
+        )
         tooltip = (
-            f"Use {name} board texture ({description.lower()})"
+            tr(
+                "settings.board.texture_card.tooltip_with_desc",
+                name=display_name,
+                description=description.lower(),
+            )
             if description
-            else f"Use {name} board texture"
+            else tr("settings.board.texture_card.tooltip", name=display_name)
         )
         super().__init__(
             card_id=name,
@@ -229,7 +252,10 @@ class TextureCard(Card):
             selectable=True,
             selection_indicator=CardSelectionIndicator.RING,
             tooltip=tooltip,
-            accessible_name=f"{name} board texture",
+            accessible_name=tr(
+                "settings.board.texture_card.accessible_name",
+                name=display_name,
+            ),
             parent=parent,
         )
         self._preview = IconLabel(preview, size=84, parent=self)
@@ -237,7 +263,7 @@ class TextureCard(Card):
             Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
         )
         self._preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        label = Label(name, role=TextRole.MICRO, weight=600, parent=self)
+        label = Label(display_name, role=TextRole.MICRO, weight=600, parent=self)
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -256,7 +282,7 @@ class BoardPiecesSettings(QGroupBox):
     theme_refreshed = pyqtSignal()
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Board && Pieces", parent)
+        super().__init__(tr("settings.board.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.board_buttons: dict[str, QPushButton] = {}
@@ -277,7 +303,7 @@ class BoardPiecesSettings(QGroupBox):
         outer.setSpacing(14)
 
         self.subtitle = Label(
-            "Customize the look and feel of your chess set.",
+            tr("settings.board.subtitle"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -285,9 +311,9 @@ class BoardPiecesSettings(QGroupBox):
         outer.addWidget(self.subtitle)
 
         self.tabs = Tabs(TabVariant.UNDERLINE)
-        self.tabs.add_tab("Boards")
-        self.tabs.add_tab("Pieces")
-        self.tabs.add_tab("Textures")
+        self.tabs.add_tab(tr("settings.board.tab.boards"))
+        self.tabs.add_tab(tr("settings.board.tab.pieces"))
+        self.tabs.add_tab(tr("settings.board.tab.textures"))
         self.tabs.current_changed.connect(self._on_tab_changed)
         outer.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignLeft)
 
@@ -328,17 +354,17 @@ class BoardPiecesSettings(QGroupBox):
         gallery_panel_layout.addWidget(self.gallery_scroll, 1)
 
         self.import_theme_btn = Button(
-            "Import Theme...",
+            tr("settings.board.import_btn"),
             ButtonVariant.FILLED,
             icon="folder-open",
-            tooltip="Import a custom piece theme folder",
+            tooltip=tr("settings.board.import_tooltip"),
             on_click=self.import_theme,
             parent=self,
         )
         self.import_theme_btn.setMaximumWidth(170)
 
         self.theme_help_button = InfoButton(
-            "What files does a piece theme need?",
+            tr("settings.board.help_btn"),
             on_click=self.show_theme_help,
             parent=self,
         )
@@ -403,8 +429,10 @@ class BoardPiecesSettings(QGroupBox):
                     )
                 )
             )
-            button.setToolTip(f"Switch to the {name} board")
-            button.setAccessibleName(f"{name} board theme")
+            button.setToolTip(tr("settings.board.board_card.tooltip", name=name))
+            button.setAccessibleName(
+                tr("settings.board.board_card.accessible_name", name=name)
+            )
             button.clicked.connect(lambda _checked=False, n=name: self._select_board(n))
             self.board_group.addButton(button)
             self.board_buttons[name] = button
@@ -658,9 +686,9 @@ class BoardPiecesSettings(QGroupBox):
             return
         if not confirm_dialog(
             self,
-            "Delete Piece Theme",
-            f'Delete "{name}"? This cannot be undone.',
-            confirm_label="Delete",
+            tr("settings.board.delete_dialog.title"),
+            tr("settings.board.delete_dialog.message", name=name),
+            confirm_label=tr("settings.board.delete_dialog.confirm"),
             danger=True,
         ):
             return
@@ -668,7 +696,7 @@ class BoardPiecesSettings(QGroupBox):
         from src.gui.board.piece_themes import delete_theme
 
         if not delete_theme(name):
-            ToastManager.error(self, f'Could not delete theme "{name}".')
+            ToastManager.error(self, tr("settings.board.delete_failed", name=name))
             return
 
         was_active = self.config_manager.piece_theme == name
@@ -680,7 +708,7 @@ class BoardPiecesSettings(QGroupBox):
         self._sync_theme_selection()
         if was_active:
             self.theme_refreshed.emit()
-        ToastManager.success(self, f'Deleted piece theme "{name}".')
+        ToastManager.success(self, tr("settings.board.delete_success", name=name))
 
     def _sync_theme_selection(self) -> None:
         board_theme = self.config_manager.board_theme
@@ -743,7 +771,7 @@ class BoardPiecesSettings(QGroupBox):
         self.binder.add(
             "board_texture_strength",
             self.texture_strength_input,
-            hint="Applies to Wood, Rock, Steel, and Marble textures (0–100%).",
+            hint=tr("settings.board.texture_strength_hint"),
             width=None,
             on_change=self._on_texture_strength_committed,
         )
@@ -776,8 +804,8 @@ class BoardPiecesSettings(QGroupBox):
         """Explain the accepted piece-theme files and rules."""
         show_info_dialog(
             self,
-            "Custom piece themes",
-            _PIECE_HELP_LEAD,
+            tr("settings.board.help.title"),
+            tr("settings.board.help.lead"),
             content=_piece_help_content(),
             max_width=560,
         )
@@ -790,13 +818,19 @@ class BoardPiecesSettings(QGroupBox):
         )
 
         folder = QFileDialog.getExistingDirectory(
-            self, "Select Piece Theme Folder", "", QFileDialog.Option.ShowDirsOnly
+            self,
+            tr("settings.board.import.dialog_title"),
+            "",
+            QFileDialog.Option.ShowDirsOnly,
         )
         if not folder:
             return
         is_valid, errors = validate_theme_folder(folder)
         if not is_valid:
-            ToastManager.error(self, "Invalid theme: " + "; ".join(errors))
+            ToastManager.error(
+                self,
+                tr("settings.board.import.invalid", errors="; ".join(errors)),
+            )
             return
 
         duplicate = find_duplicate_theme(folder)
@@ -806,24 +840,24 @@ class BoardPiecesSettings(QGroupBox):
             if duplicate == "Standard":
                 ToastManager.info(
                     self,
-                    "This piece theme matches the built-in Standard theme.",
+                    tr("settings.board.import.duplicate_standard"),
                 )
             else:
                 ToastManager.info(
                     self,
-                    f'This piece theme is already imported as "{duplicate}".',
+                    tr("settings.board.import.duplicate_named", name=duplicate),
                 )
             return
 
         theme_name = import_theme_from_folder(folder)
         if theme_name is None:
-            ToastManager.error(self, "Theme import failed. Check the logs.")
+            ToastManager.error(self, tr("settings.board.import.failed"))
             return
 
         self._build_piece_buttons()
         self._select_piece(theme_name)
         ToastManager.success(
-            self, f"Piece theme '{theme_name}' imported and active."
+            self, tr("settings.board.import.success", name=theme_name)
         )
 
     # ------------------------------------------------------------------

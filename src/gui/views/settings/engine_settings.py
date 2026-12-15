@@ -24,6 +24,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
+from src.i18n import tr
 from src.workers.settings import BackgroundTaskWorker
 
 
@@ -43,24 +44,24 @@ def _probe_engine_binary(path: str) -> tuple[bool, str]:
         )
         stdout, _ = proc.communicate(input="uci\nquit\n", timeout=1.0)
         if "uciok" not in stdout:
-            return False, "❌ Handshake failed (not a valid UCI engine)"
+            return False, tr("settings.engine.handshake_failed")
         name = "Stockfish"
         for line in stdout.split("\n"):
             if line.startswith("id name "):
                 name = line[8:].strip()
                 break
-        return True, f"✓ Valid UCI Engine: {name}"
+        return True, tr("settings.engine.valid_uci", name=name)
     except subprocess.TimeoutExpired:
-        return False, "❌ Timeout: Engine failed to respond within 1s"
+        return False, tr("settings.engine.timeout")
     except Exception as e:
-        return False, f"❌ Failed to execute binary: {e}"
+        return False, tr("settings.engine.exec_failed", error=e)
 
 
 class EngineSettings(QGroupBox):
     """Stockfish binary, thread count, and transposition-table size."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Chess Engine", parent)
+        super().__init__(tr("settings.engine.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.setup_ui()
@@ -80,13 +81,13 @@ class EngineSettings(QGroupBox):
         self._validation_worker: BackgroundTaskWorker | None = None
 
     def _set_checking(self) -> None:
-        self.validation_label.setText("Checking engine...")
+        self.validation_label.setText(tr("settings.engine.checking"))
         self.validation_label.set_tone(TextTone.SECONDARY)
         self.validation_label.setVisible(True)
 
     def _add_path_row(self):
         self.path_field = PathField(
-            "Path to Stockfish executable...",
+            tr("settings.engine.path_placeholder"),
             browse_callback=self.browse_engine,
             parent=self,
         )
@@ -120,7 +121,11 @@ class EngineSettings(QGroupBox):
         self.binder.add(
             "engine_threads",
             self.threads_input,
-            hint=f"1–{max_threads} threads; recommended for this CPU: {recommended}",
+            hint=tr(
+                "settings.engine.threads_hint",
+                max_threads=max_threads,
+                recommended=recommended,
+            ),
             width=None,
         )
 
@@ -136,7 +141,7 @@ class EngineSettings(QGroupBox):
         self.binder.add(
             "engine_hash",
             self.hash_input,
-            hint="16–4096 MB; 128 MB is the default.",
+            hint=tr("settings.engine.hash_hint"),
             width=140,
         )
 
@@ -149,14 +154,14 @@ class EngineSettings(QGroupBox):
         generation = self._validation_generation
         path = self.path_input.text().strip()
         if not path:
-            self._set_validation("⚠️ No path specified", Styles.COLOR_MISTAKE)
+            self._set_validation(tr("settings.engine.no_path"), Styles.COLOR_MISTAKE)
             return
 
         is_in_path = shutil.which(path) is not None
         is_file = os.path.exists(path) and os.path.isfile(path)
         if not (is_in_path or is_file):
             self._set_validation(
-                "❌ File does not exist or is not executable", Styles.COLOR_BLUNDER
+                tr("settings.engine.not_executable"), Styles.COLOR_BLUNDER
             )
             return
 
@@ -185,7 +190,7 @@ class EngineSettings(QGroupBox):
         if generation != self._validation_generation:
             return
         self._set_validation(
-            f"❌ Failed to execute binary: {reason}", Styles.COLOR_BLUNDER
+            tr("settings.engine.exec_failed", error=reason), Styles.COLOR_BLUNDER
         )
 
     def _set_validation(self, text: str, color: str) -> None:
@@ -194,8 +199,14 @@ class EngineSettings(QGroupBox):
         self.validation_label.setVisible(True)
 
     def browse_engine(self):
-        filter_str = "Executables (*.exe);;All Files (*)" if os.name == "nt" else "All Files (*)"
-        path, _ = QFileDialog.getOpenFileName(self, "Select Stockfish Binary", "", filter_str)
+        filter_str = (
+            tr("settings.engine.browse_filter_win")
+            if os.name == "nt"
+            else tr("settings.engine.browse_filter_all")
+        )
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("settings.engine.browse_title"), "", filter_str
+        )
         if path:
             self.path_input.setText(path)
             self.path_input.editingFinished.emit()
@@ -208,9 +219,7 @@ class EngineSettings(QGroupBox):
         except (TypeError, ValueError):
             value = -1
         if value < 1:
-            ToastManager.warning(
-                self, "Engine Threads must be a positive integer (1 or more)."
-            )
+            ToastManager.warning(self, tr("settings.engine.invalid_threads"))
             return None, False
         return value, True
 
@@ -221,9 +230,7 @@ class EngineSettings(QGroupBox):
         except (TypeError, ValueError):
             value = -1
         if value < 16 or value > 4096:
-            ToastManager.warning(
-                self, "Engine Hash must be between 16 and 4096 MB."
-            )
+            ToastManager.warning(self, tr("settings.engine.invalid_hash"))
             return None, False
         return value, True
 

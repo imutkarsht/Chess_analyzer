@@ -6,6 +6,12 @@ from PyQt6.QtWidgets import QGroupBox, QVBoxLayout
 from src.constants import SHORTCUT_PRESET_LABELS
 from src.gui.components import Button, ButtonVariant, Label, TextRole, TextTone
 from src.gui.views.settings.components import SettingsBinder, SettingsForm, make_select
+from src.i18n import tr
+
+_PRESET_DISPLAY = {
+    "standard": lambda: tr("settings.shortcuts.preset.standard"),
+    "vim": lambda: tr("settings.shortcuts.preset.vim"),
+}
 
 
 class ShortcutSettings(QGroupBox):
@@ -14,7 +20,7 @@ class ShortcutSettings(QGroupBox):
     preset_changed = pyqtSignal(str)
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Keyboard Shortcuts", parent)
+        super().__init__(tr("settings.shortcuts.title"), parent)
         self.config_manager = config_manager
         self._bindings: list[dict] = []
         self.setProperty("settingsCard", True)
@@ -26,8 +32,7 @@ class ShortcutSettings(QGroupBox):
         layout.setSpacing(10)
 
         self.desc_label = Label(
-            "Select your preferred navigation keymap preset. "
-            "Use the button below or press F1 to view all active shortcuts.",
+            tr("settings.shortcuts.description"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -38,7 +43,11 @@ class ShortcutSettings(QGroupBox):
         self.binder = SettingsBinder(self.config_manager, self.form, self)
         self.preset_combo = make_select(300)
         for preset_id, label in SHORTCUT_PRESET_LABELS.items():
-            self.preset_combo.addItem(label, preset_id)
+            label_fn = _PRESET_DISPLAY.get(preset_id)
+            self.preset_combo.addItem(
+                label_fn() if label_fn is not None else label,
+                preset_id,
+            )
         self.binder.add(
             "shortcut_preset",
             self.preset_combo,
@@ -47,10 +56,10 @@ class ShortcutSettings(QGroupBox):
         layout.addWidget(self.form)
 
         self.help_btn = Button(
-            "View All Shortcuts",
+            tr("settings.shortcuts.view_all_btn"),
             ButtonVariant.FILLED,
             icon="keyboard",
-            tooltip="Show every keyboard shortcut (F1)",
+            tooltip=tr("settings.shortcuts.view_all_tooltip"),
             on_click=self._open_help,
             parent=self,
         )

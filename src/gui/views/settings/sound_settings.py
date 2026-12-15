@@ -43,6 +43,7 @@ from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
+from src.i18n import tr
 from src.utils.sound_events import MOVE_SOUND, SOUND_THEMES
 from src.utils.sound_packs import (
     delete_pack,
@@ -54,43 +55,38 @@ from src.utils.sound_packs import (
 
 # Test-cue order: board cues, then game, feedback, and coaching.
 _TEST_EVENTS = (
-    (MOVE_SOUND, "Move"),
-    ("capture", "Capture"),
-    ("check", "Check"),
-    ("castle", "Castle"),
-    ("promotion", "Promotion"),
-    ("game_start", "Game start"),
-    ("game_load", "Game load"),
-    ("game_end", "Game end"),
-    ("analysis_complete", "Analysis done"),
-    ("illegal", "Illegal move"),
-    ("blunder", "Blunder cue"),
-    ("mistake", "Mistake cue"),
-    ("brilliant", "Brilliant cue"),
+    (MOVE_SOUND, lambda: tr("settings.sound.cue.move")),
+    ("capture", lambda: tr("settings.sound.cue.capture")),
+    ("check", lambda: tr("settings.sound.cue.check")),
+    ("castle", lambda: tr("settings.sound.cue.castle")),
+    ("promotion", lambda: tr("settings.sound.cue.promotion")),
+    ("game_start", lambda: tr("settings.sound.cue.game_start")),
+    ("game_load", lambda: tr("settings.sound.cue.game_load")),
+    ("game_end", lambda: tr("settings.sound.cue.game_end")),
+    ("analysis_complete", lambda: tr("settings.sound.cue.analysis_complete")),
+    ("illegal", lambda: tr("settings.sound.cue.illegal")),
+    ("blunder", lambda: tr("settings.sound.cue.blunder")),
+    ("mistake", lambda: tr("settings.sound.cue.mistake")),
+    ("brilliant", lambda: tr("settings.sound.cue.brilliant")),
 )
 
 _THEME_LABELS = {
-    "classic_wood": "Classic Wood",
-    "stone": "Stone",
-    "soft": "Soft",
+    "classic_wood": lambda: tr("settings.sound.theme.classic_wood"),
+    "stone": lambda: tr("settings.sound.theme.stone"),
+    "soft": lambda: tr("settings.sound.theme.soft"),
 }
 
 _PACK_DESCRIPTIONS = {
-    "classic_wood": "Warm wooden knocks",
-    "stone": "Hard slate clacks",
-    "soft": "Gentle felt pads",
+    "classic_wood": lambda: tr("settings.sound.pack.classic_wood.description"),
+    "stone": lambda: tr("settings.sound.pack.stone.description"),
+    "soft": lambda: tr("settings.sound.pack.soft.description"),
 }
 
 _PACK_SECTIONS = (
-    ("Board", ("move.wav", "capture.wav", "check.wav", "castle.wav", "promotion.wav")),
-    ("Game", ("game_start.wav", "game_load.wav", "game_end.wav")),
-    ("Feedback", ("analysis_complete.wav", "illegal.wav")),
-    ("Coaching", ("brilliant.wav", "mistake.wav", "blunder.wav")),
-)
-
-_PACK_HELP_LEAD = (
-    "A sound pack is a folder of WAV files named after the app's cues. "
-    "Missing files fall back to Classic Wood, so partial packs are fine."
+    (lambda: tr("settings.sound.help.section.board"), ("move.wav", "capture.wav", "check.wav", "castle.wav", "promotion.wav")),
+    (lambda: tr("settings.sound.help.section.game"), ("game_start.wav", "game_load.wav", "game_end.wav")),
+    (lambda: tr("settings.sound.help.section.feedback"), ("analysis_complete.wav", "illegal.wav")),
+    (lambda: tr("settings.sound.help.section.coaching"), ("brilliant.wav", "mistake.wav", "blunder.wav")),
 )
 
 _CARD_WIDTH = 156
@@ -175,12 +171,12 @@ def _pack_help_content() -> QWidget:
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(12)
 
-    for heading, files in _PACK_SECTIONS:
+    for heading_fn, files in _PACK_SECTIONS:
         group = QWidget()
         group_layout = QVBoxLayout(group)
         group_layout.setContentsMargins(0, 0, 0, 0)
         group_layout.setSpacing(3)
-        group_layout.addWidget(Label(heading, role=TextRole.CAPTION_STRONG))
+        group_layout.addWidget(Label(heading_fn(), role=TextRole.CAPTION_STRONG))
         group_layout.addWidget(
             Label(
                 "  ·  ".join(files),
@@ -194,9 +190,7 @@ def _pack_help_content() -> QWidget:
 
     layout.addWidget(
         Label(
-            "Use 16-bit PCM WAV files; short cues (half a second or less) work "
-            "best. Imported packs are your files — you are responsible for "
-            "their licence.",
+            tr("settings.sound.help.footer"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -232,8 +226,10 @@ class SoundPackCard(Card):
             clickable=True,
             selectable=True,
             selection_indicator=CardSelectionIndicator.RING,
-            tooltip=f"Use the {display_name} sound pack",
-            accessible_name=f"{display_name} sound pack",
+            tooltip=tr("settings.sound.card.tooltip", name=display_name),
+            accessible_name=tr(
+                "settings.sound.card.accessible_name", name=display_name
+            ),
             object_name="SoundPackCard",
             parent=parent,
         )
@@ -270,12 +266,12 @@ class SoundPackCard(Card):
                 icon="trash-alt",
                 icon_position="only",
                 danger=True,
-                tooltip=f'Delete the "{display_name}" sound pack',
+                tooltip=tr("settings.sound.card.delete_tooltip", name=display_name),
                 on_click=lambda: self.delete_requested.emit(name),
                 parent=self,
             )
             self.delete_button.setAccessibleName(
-                f'Delete the "{display_name}" sound pack'
+                tr("settings.sound.card.delete_tooltip", name=display_name)
             )
             self.delete_button.setFixedSize(22, 22)
             self._position_delete_button()
@@ -291,7 +287,7 @@ class SoundPackCard(Card):
             self.preview.setToolTip("")
         else:
             self.preview.set_icon("music")
-            self.preview.setToolTip("No readable WAV preview in this pack")
+            self.preview.setToolTip(tr("settings.sound.card.no_preview"))
 
     def _position_delete_button(self) -> None:
         if self.delete_button is None:
@@ -307,7 +303,7 @@ class SoundSettings(QGroupBox):
     """Sound pack gallery, category switches, levels, and cue testing."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Sound && Feedback", parent)
+        super().__init__(tr("settings.sound.title"), parent)
         self.config_manager = config_manager
         self.resource_manager = ResourceManager()
         self.pack_cards: dict[str, SoundPackCard] = {}
@@ -322,7 +318,7 @@ class SoundSettings(QGroupBox):
         outer.setSpacing(14)
 
         self.subtitle = Label(
-            "Choose how moves, games, and coaching sound.",
+            tr("settings.sound.subtitle"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -340,17 +336,17 @@ class SoundSettings(QGroupBox):
         outer.addWidget(self.pack_container)
 
         self.import_pack_button = Button(
-            "Import Pack...",
+            tr("settings.sound.import_btn"),
             ButtonVariant.FILLED,
             icon="folder-open",
-            tooltip="Import a folder of WAV files as a sound pack",
+            tooltip=tr("settings.sound.import_tooltip"),
             on_click=self.import_pack,
             parent=self,
         )
         self.import_pack_button.setMaximumWidth(170)
 
         self.pack_help_button = InfoButton(
-            "What files does a sound pack need?",
+            tr("settings.sound.help_btn"),
             on_click=self.show_pack_help,
             parent=self,
         )
@@ -385,14 +381,14 @@ class SoundSettings(QGroupBox):
         self.binder.add(
             "sound_volume",
             self.volume_input,
-            hint="One volume for every cue (0–100).",
+            hint=tr("settings.sound.volume_hint"),
             width=None,
         )
 
         self.form.add_row(
-            "Test cue",
+            tr("settings.sound.test_cue_label"),
             self._build_test_row(),
-            hint="Audition a cue with the current pack and volume.",
+            hint=tr("settings.sound.test_cue_hint"),
             width=None,
         )
 
@@ -408,22 +404,22 @@ class SoundSettings(QGroupBox):
         layout.setSpacing(8)
 
         self.test_event_select = Select(
-            [SelectOption(label, event) for event, label in _TEST_EVENTS],
+            [SelectOption(label_fn(), event) for event, label_fn in _TEST_EVENTS],
             value=MOVE_SOUND,
             size=SelectSize.SM,
             min_width=170,
             on_change=lambda _value: self._preview_current(),
-            accessible_name="Sound cue to test",
+            accessible_name=tr("settings.sound.test_cue_accessible"),
             parent=self,
         )
         layout.addWidget(self.test_event_select)
 
         self.test_play_button = Button(
-            "Play",
+            tr("settings.sound.play_btn"),
             variant=ButtonVariant.TONAL,
             size=ButtonSize.SM,
             icon="play",
-            tooltip="Play the selected cue with the current pack and volume",
+            tooltip=tr("settings.sound.play_tooltip"),
             on_click=self._preview_current,
             parent=self,
         )
@@ -455,8 +451,14 @@ class SoundSettings(QGroupBox):
         self.pack_cards = {}
 
         for name in (*SOUND_THEMES, *scan_user_packs()):
-            display = _THEME_LABELS.get(name, name)
-            description = _PACK_DESCRIPTIONS.get(name, "Imported pack")
+            label_fn = _THEME_LABELS.get(name)
+            display = label_fn() if label_fn else name
+            desc_fn = _PACK_DESCRIPTIONS.get(name)
+            description = (
+                desc_fn()
+                if desc_fn
+                else tr("settings.sound.pack.imported_description")
+            )
             card = SoundPackCard(
                 name,
                 display,
@@ -498,8 +500,8 @@ class SoundSettings(QGroupBox):
         """Explain the accepted file names and import rules."""
         show_info_dialog(
             self,
-            "Custom sound packs",
-            _PACK_HELP_LEAD,
+            tr("settings.sound.help.title"),
+            tr("settings.sound.help.lead"),
             content=_pack_help_content(),
             max_width=560,
         )
@@ -507,48 +509,56 @@ class SoundSettings(QGroupBox):
     def import_pack(self):
         """Folder picker -> validate -> copy -> register -> activate."""
         folder = QFileDialog.getExistingDirectory(
-            self, "Select Sound Pack Folder", "", QFileDialog.Option.ShowDirsOnly
+            self,
+            tr("settings.sound.import.dialog_title"),
+            "",
+            QFileDialog.Option.ShowDirsOnly,
         )
         if not folder:
             return
 
         is_valid, errors = validate_pack_folder(folder)
         if not is_valid:
-            ToastManager.error(self, "Invalid sound pack: " + "; ".join(errors))
+            ToastManager.error(
+                self,
+                tr("settings.sound.import.invalid", errors="; ".join(errors)),
+            )
             return
 
         pack_name = import_pack_from_folder(folder)
         if pack_name is None:
-            ToastManager.error(self, "Sound pack import failed. Check the logs.")
+            ToastManager.error(self, tr("settings.sound.import.failed"))
             return
 
         self.resource_manager.reload_packs()
         self.config_manager.set("sound_theme", pack_name)
         self._build_pack_cards()
         self.resource_manager.preview_sound(MOVE_SOUND, theme=pack_name)
-        ToastManager.success(self, f"Sound pack '{pack_name}' imported and active.")
+        ToastManager.success(
+            self, tr("settings.sound.import.success", name=pack_name)
+        )
 
     def _delete_pack(self, name: str) -> None:
         if name not in scan_user_packs():
             return
         if not confirm_dialog(
             self,
-            "Delete Sound Pack",
-            f'Delete "{name}"? This cannot be undone.',
-            confirm_label="Delete",
+            tr("settings.sound.delete_dialog.title"),
+            tr("settings.sound.delete_dialog.message", name=name),
+            confirm_label=tr("settings.sound.delete_dialog.confirm"),
             danger=True,
         ):
             return
 
         if not delete_pack(name):
-            ToastManager.error(self, f'Could not delete sound pack "{name}".')
+            ToastManager.error(self, tr("settings.sound.delete_failed", name=name))
             return
 
         self.resource_manager.reload_packs()
         if self.config_manager.sound_theme == name:
             self.config_manager.set("sound_theme", SOUND_THEMES[0])
         self._build_pack_cards()
-        ToastManager.success(self, f"Sound pack '{name}' deleted.")
+        ToastManager.success(self, tr("settings.sound.delete_success", name=name))
 
     # ------------------------------------------------------------------
     # Lifecycle hooks used by SettingsView

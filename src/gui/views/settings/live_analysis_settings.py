@@ -4,13 +4,14 @@ from PyQt6.QtWidgets import QGroupBox, QVBoxLayout
 
 from src.gui.components import SliderCounter
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
+from src.i18n import tr
 
 
 class LiveAnalysisSettings(QGroupBox):
     """Budget and line display for the live engine panel."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Live Analysis", parent)
+        super().__init__(tr("settings.live_analysis.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.setup_ui()
@@ -32,7 +33,7 @@ class LiveAnalysisSettings(QGroupBox):
         self.binder.add(
             "live_analysis_time",
             self.live_time_input,
-            hint="0.5–10.0; per-position CPU budget for the live panel.",
+            hint=tr("settings.live_analysis.time_hint"),
             width=None,
         )
 
@@ -41,7 +42,7 @@ class LiveAnalysisSettings(QGroupBox):
         self.binder.add(
             "live_multi_pv",
             self.live_multi_pv_input,
-            hint="1–5 lines. Independent of the full-analysis Multi-PV cost.",
+            hint=tr("settings.live_analysis.multi_pv_hint"),
             width=None,
         )
 

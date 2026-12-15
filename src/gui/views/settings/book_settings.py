@@ -39,21 +39,31 @@ from src.gui.components import (
 )
 from src.gui.dialogs.book_inspector_dialog import open_book_inspector_overlay
 from src.gui.dialogs.build_book_dialog import open_build_book_overlay
+from src.i18n import tr, trn
 from src.utils.format_utils import format_bytes
 
 
-def _book_summary(path: str) -> str:
+def _book_status_and_summary(path: str) -> tuple[bool, str]:
     file_path = Path(path)
     try:
         size = file_path.stat().st_size
     except OSError:
-        return "File missing"
+        return False, tr("settings.book.summary.missing")
     try:
         with chess.polyglot.open_reader(str(file_path)) as reader:
             records = len(reader)
-        return f"{records:,} records · {format_bytes(size)}"
+        return True, trn(
+            "settings.book.summary.records",
+            records,
+            records=f"{records:,}",
+            size=format_bytes(size),
+        )
     except (OSError, ValueError):
-        return f"{format_bytes(size)} · unreadable"
+        return False, tr("settings.book.summary.unreadable", size=format_bytes(size))
+
+
+def _book_summary(path: str) -> str:
+    return _book_status_and_summary(path)[1]
 
 
 class BookLibraryCard(Card):
@@ -115,7 +125,7 @@ class BookLibraryCard(Card):
         self.body_layout.addLayout(info, 1)
 
         self.enabled_checkbox = Checkbox(
-            "Enabled",
+            tr("settings.book.enabled"),
             CheckboxVariant.SWITCH,
             parent=self,
         )
@@ -130,7 +140,7 @@ class BookLibraryCard(Card):
         )
 
         self.up_btn = self._action_button(
-            "chevron-up", "Move this book up", first
+            "chevron-up", tr("settings.book.move_up_tooltip"), first
         )
         self.up_btn.clicked.connect(
             lambda: self.move_requested.emit(descriptor.id, -1)
@@ -138,7 +148,7 @@ class BookLibraryCard(Card):
         self.body_layout.addWidget(self.up_btn)
 
         self.down_btn = self._action_button(
-            "chevron-down", "Move this book down", last
+            "chevron-down", tr("settings.book.move_down_tooltip"), last
         )
         self.down_btn.clicked.connect(
             lambda: self.move_requested.emit(descriptor.id, 1)
@@ -146,7 +156,7 @@ class BookLibraryCard(Card):
         self.body_layout.addWidget(self.down_btn)
 
         self.inspect_btn = self._action_button(
-            "search", "Inspect this opening book", False
+            "search", tr("settings.book.inspect_tooltip"), False
         )
         self.inspect_btn.clicked.connect(
             lambda: self.inspect_requested.emit(descriptor.id)
@@ -154,7 +164,7 @@ class BookLibraryCard(Card):
         self.body_layout.addWidget(self.inspect_btn)
 
         self.remove_btn = self._action_button(
-            "trash-alt", "Remove this book from the library", False
+            "trash-alt", tr("settings.book.remove_tooltip"), False
         )
         self.remove_btn.set_danger(True)
         self.remove_btn.clicked.connect(
@@ -179,7 +189,7 @@ class BookSettings(QGroupBox):
     """Manage the Polyglot book library and lookup mode."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Opening Book", parent)
+        super().__init__(tr("settings.book.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self._cards: list[BookLibraryCard] = []
@@ -193,8 +203,7 @@ class BookSettings(QGroupBox):
         outer.setSpacing(10)
 
         self.subtitle = Label(
-            "Add Polyglot .bin books, choose their priority, and inspect "
-            "what they contain.",
+            tr("settings.book.subtitle"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -205,20 +214,20 @@ class BookSettings(QGroupBox):
         controls.setContentsMargins(0, 0, 0, 0)
         controls.setSpacing(10)
         self.add_btn = Button(
-            "Add Book...",
+            tr("settings.book.add_btn"),
             ButtonVariant.FILLED,
             icon="folder-open",
-            tooltip="Add a Polyglot .bin opening book",
+            tooltip=tr("settings.book.add_tooltip"),
             on_click=self._add_book,
             parent=self,
         )
         self.add_btn.setMaximumWidth(150)
         controls.addWidget(self.add_btn)
         self.build_btn = Button(
-            "Build from PGN...",
+            tr("settings.book.build_btn"),
             ButtonVariant.HOLLOW,
             icon="file-import",
-            tooltip="Build a Polyglot book from a PGN file",
+            tooltip=tr("settings.book.build_tooltip"),
             on_click=self._build_book,
             parent=self,
         )
@@ -226,11 +235,14 @@ class BookSettings(QGroupBox):
         controls.addWidget(self.build_btn)
 
         self.lookup_label = Label(
-            "Lookup", role=TextRole.MICRO, tone=TextTone.MUTED
+            tr("settings.book.lookup_label"), role=TextRole.MICRO, tone=TextTone.MUTED
         )
         controls.addWidget(self.lookup_label)
         self.lookup_control = SegmentedControl(
-            (("First match", "first"), ("Merge", "merge")),
+            (
+                (tr("settings.book.lookup.first"), "first"),
+                (tr("settings.book.lookup.merge"), "merge"),
+            ),
             value=self.config_manager.polyglot_lookup_mode,
             parent=self,
         )
@@ -243,11 +255,11 @@ class BookSettings(QGroupBox):
         active_row.setContentsMargins(0, 0, 0, 0)
         active_row.setSpacing(8)
         self.active_label = Label(
-            "Active book", role=TextRole.MICRO, tone=TextTone.MUTED
+            tr("settings.book.active_label"), role=TextRole.MICRO, tone=TextTone.MUTED
         )
         active_row.addWidget(self.active_label)
         self.active_select = Select(
-            [("All enabled", "")],
+            [(tr("settings.book.active_all"), "")],
             value="",
             size=SelectSize.SM,
             min_width=200,
@@ -268,8 +280,7 @@ class BookSettings(QGroupBox):
         outer.addWidget(self.list_container)
 
         self.empty_label = Label(
-            "No Polyglot books added. The built-in ECO tree is still used "
-            "when no book is configured.",
+            tr("settings.book.empty"),
             role=TextRole.CAPTION,
             tone=TextTone.MUTED,
             wrap=True,
@@ -314,20 +325,20 @@ class BookSettings(QGroupBox):
     def _add_book(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Add Polyglot Opening Book",
+            tr("settings.book.file_dialog_title"),
             "",
-            "Polyglot Books (*.bin);;All Files (*)",
+            tr("settings.book.file_dialog_filter"),
         )
         if not path:
             return
         resolved = str(Path(path).expanduser())
         existing = self._raw_books()
         if any(str(book.get("path", "")) == resolved for book in existing):
-            ToastManager.info(self, "That opening book is already in the library.")
+            ToastManager.info(self, tr("settings.book.already_added_toast"))
             return
-        summary = _book_summary(resolved)
-        if "unreadable" in summary or "missing" in summary.lower():
-            ToastManager.error(self, "That file is not a readable Polyglot book.")
+        ok, _summary = _book_status_and_summary(resolved)
+        if not ok:
+            ToastManager.error(self, tr("settings.book.unreadable_toast"))
             return
 
         descriptor = make_book_descriptor(Path(resolved).stem, resolved)
@@ -340,7 +351,9 @@ class BookSettings(QGroupBox):
             }
         )
         self._save_books(existing)
-        ToastManager.success(self, f'Added book "{descriptor.name}".')
+        ToastManager.success(
+            self, tr("settings.book.added_toast", name=descriptor.name)
+        )
 
     def _build_book(self) -> None:
         open_build_book_overlay(self, on_add=self._add_built_book)
@@ -349,7 +362,7 @@ class BookSettings(QGroupBox):
         resolved = str(Path(path).expanduser())
         books = self._raw_books()
         if any(str(book.get("path", "")) == resolved for book in books):
-            ToastManager.info(self, "That book is already in the library.")
+            ToastManager.info(self, tr("settings.book.already_added_short_toast"))
             return
         descriptor = make_book_descriptor(Path(resolved).stem, resolved)
         books.append(
@@ -361,7 +374,9 @@ class BookSettings(QGroupBox):
             }
         )
         self._save_books(books)
-        ToastManager.success(self, f'Added book "{descriptor.name}".')
+        ToastManager.success(
+            self, tr("settings.book.added_toast", name=descriptor.name)
+        )
 
     def _remove_book(self, book_id: str) -> None:
         descriptor = next(
@@ -371,10 +386,9 @@ class BookSettings(QGroupBox):
             return
         if not confirm_dialog(
             self,
-            "Remove Opening Book",
-            f'Remove "{descriptor.name}" from the library? '
-            "The file will not be deleted.",
-            confirm_label="Remove",
+            tr("settings.book.remove_confirm_title"),
+            tr("settings.book.remove_confirm_body", name=descriptor.name),
+            confirm_label=tr("settings.book.remove_confirm_btn"),
         ):
             return
         books = [book for book in self._raw_books() if book.get("id") != book_id]
@@ -458,7 +472,7 @@ class BookSettings(QGroupBox):
         self.lookup_control.setVisible(has_books)
         self.active_label.setVisible(has_books)
         self.active_select.setVisible(has_books)
-        options = [("All enabled", "")] + [
+        options = [(tr("settings.book.active_all"), "")] + [
             (descriptor.name, descriptor.id) for descriptor in self._descriptors
         ]
         self.active_select.set_options(options, preserve_value=False)

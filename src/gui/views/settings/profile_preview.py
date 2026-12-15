@@ -39,6 +39,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.date_utils import format_cache_age
 from src.utils.logger import logger
 from src.utils.text_utils import country_flag, initials_for
@@ -46,25 +47,28 @@ from src.workers.settings import BackgroundTaskWorker
 
 AVATAR_SIZE = 56
 ACTIVE_PROFILE_WORKERS: set[BackgroundTaskWorker] = set()
-_PLATFORM_LABELS = {"chesscom": "Chess.com", "lichess": "Lichess"}
+_PLATFORM_LABELS = {
+    "chesscom": lambda: tr("settings.integrations.platform.chesscom"),
+    "lichess": lambda: tr("settings.integrations.platform.lichess"),
+}
 _PROFILE_URLS = {
     "chesscom": "https://www.chess.com/member/{username}",
     "lichess": "https://lichess.org/@/{username}",
 }
 _RATING_LABELS = {
     "chesscom": {
-        "bullet": "Bullet",
-        "blitz": "Blitz",
-        "rapid": "Rapid",
-        "classical": "Daily",
-        "puzzle": "Puzzles",
+        "bullet": lambda: tr("settings.profile.rating.bullet"),
+        "blitz": lambda: tr("settings.profile.rating.blitz"),
+        "rapid": lambda: tr("settings.profile.rating.rapid"),
+        "classical": lambda: tr("settings.profile.rating.daily"),
+        "puzzle": lambda: tr("settings.profile.rating.puzzles"),
     },
     "lichess": {
-        "bullet": "Bullet",
-        "blitz": "Blitz",
-        "rapid": "Rapid",
-        "classical": "Classical",
-        "puzzle": "Puzzles",
+        "bullet": lambda: tr("settings.profile.rating.bullet"),
+        "blitz": lambda: tr("settings.profile.rating.blitz"),
+        "rapid": lambda: tr("settings.profile.rating.rapid"),
+        "classical": lambda: tr("settings.profile.rating.classical"),
+        "puzzle": lambda: tr("settings.profile.rating.puzzles"),
     },
 }
 
@@ -84,7 +88,8 @@ class ProfileLoad:
 
 
 def platform_label(platform: str) -> str:
-    return _PLATFORM_LABELS.get(platform, platform.title())
+    label_fn = _PLATFORM_LABELS.get(platform)
+    return label_fn() if label_fn else platform.title()
 
 
 def _from_cache(status: ApiStatus, cached: CachedProfile, username: str) -> ProfileLoad:
@@ -161,14 +166,14 @@ def load_profile(
 def status_message(status: ApiStatus, platform: str, username: str) -> str:
     label = platform_label(platform)
     if status == "not_found":
-        return f'No {label} player found for "{username}".'
+        return tr("settings.profile.status.not_found", platform=label, username=username)
     if status == "rate_limited":
-        return f"{label} is rate-limiting requests. Try again in a minute."
+        return tr("settings.profile.status.rate_limited", platform=label)
     if status == "unauthorized":
-        return f"{label} rejected the request. Check your credentials."
+        return tr("settings.profile.status.unauthorized", platform=label)
     if status == "offline":
-        return f"Can't reach {label}. Check your connection."
-    return f"Couldn't load this {label} profile."
+        return tr("settings.profile.status.offline", platform=label)
+    return tr("settings.profile.status.error", platform=label)
 
 
 def _circular_avatar(data: bytes) -> QPixmap | None:
@@ -260,10 +265,10 @@ class ProfilePreview(Card):
         state_layout.addWidget(self.state_label, 1)
 
         self.retry_btn = Button(
-            "Retry",
+            tr("settings.profile.retry_btn"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
-            tooltip="Try loading the profile again",
+            tooltip=tr("settings.profile.retry_tooltip"),
             on_click=self.refresh,
             parent=self,
         )
@@ -306,11 +311,11 @@ class ProfilePreview(Card):
             size=ButtonSize.SM,
             icon="sync-alt",
             icon_position="only",
-            tooltip="Refresh profile",
+            tooltip=tr("settings.profile.refresh_tooltip"),
             on_click=self.refresh,
             parent=self,
         )
-        self.refresh_btn.setAccessibleName("Refresh profile")
+        self.refresh_btn.setAccessibleName(tr("settings.profile.refresh_accessible"))
         name_row.addWidget(self.refresh_btn)
 
         self.link_label = LinkLabel()
@@ -354,8 +359,10 @@ class ProfilePreview(Card):
         self._state_row.show()
         self.state_label.set_tone(TextTone.SECONDARY)
         self.state_label.setText(
-            f"Enter your {platform_label(self.platform)} username to preview "
-            "your public profile."
+            tr(
+                "settings.profile.idle",
+                platform=platform_label(self.platform),
+            )
         )
 
     def _show_loading(self, username: str) -> None:
@@ -365,7 +372,11 @@ class ProfilePreview(Card):
         self._state_row.show()
         self.state_label.set_tone(TextTone.SECONDARY)
         self.state_label.setText(
-            f"Loading {platform_label(self.platform)} profile for \"{username}\"…"
+            tr(
+                "settings.profile.loading",
+                platform=platform_label(self.platform),
+                username=username,
+            )
         )
 
     def _show_error(self, status: ApiStatus, username: str) -> None:
@@ -463,7 +474,7 @@ class ProfilePreview(Card):
         total = int(profile.get("total_games") or 0)
         meta = f"@{display}"
         if total:
-            meta += f" · {total:,} games"
+            meta += tr("settings.profile.games_suffix", count=f"{total:,}")
         self.meta_label.setText(meta)
 
         self._render_chips(profile)
@@ -485,20 +496,22 @@ class ProfilePreview(Card):
                 widget.deleteLater()
         self._chips = []
 
-        labels = _RATING_LABELS.get(self.platform, {})
+        label_fns = _RATING_LABELS.get(self.platform, {})
         for key in ("bullet", "blitz", "rapid", "classical", "puzzle"):
             perf = profile.get(key) or {}
             rating = perf.get("rating")
             if not rating:
                 continue
+            label_fn = label_fns.get(key)
+            rating_label = label_fn() if label_fn else key.title()
             chip = StatusBadge(
-                f"{labels.get(key, key.title())} {rating}",
+                f"{rating_label} {rating}",
                 "neutral",
                 font_size=11,
             )
             peak = perf.get("peak")
             if peak and peak != rating:
-                chip.setToolTip(f"Peak: {peak}")
+                chip.setToolTip(tr("settings.profile.peak_tooltip", peak=peak))
             self._chips_layout.addWidget(chip)
             self._chips.append(chip)
         self._chips_layout.addStretch(1)
@@ -507,7 +520,7 @@ class ProfilePreview(Card):
     def _render_record(self, profile: dict, total: int) -> None:
         record = profile.get("record") or {}
         if not total:
-            self.record_label.setText("No rated games played yet")
+            self.record_label.setText(tr("settings.profile.no_rated_games"))
             return
         wins = int(record.get("win") or 0)
         draws = int(record.get("draw") or 0)
@@ -516,21 +529,33 @@ class ProfilePreview(Card):
         if win_rate is None:
             win_rate = (wins / total * 100) if total else 0.0
         self.record_label.setText(
-            f"{wins:,}W · {draws:,}D · {losses:,}L · {float(win_rate):.1f}% win rate"
+            tr(
+                "settings.profile.record",
+                wins=f"{wins:,}",
+                draws=f"{draws:,}",
+                losses=f"{losses:,}",
+                win_rate=f"{float(win_rate):.1f}",
+            )
         )
 
     def _render_updated(self, load: ProfileLoad) -> None:
         age = format_cache_age(load.fetched_at)
         if load.status != "ok":
             self.updated_label.setText(
-                f"Offline · cached {age}" if age else "Offline"
+                tr("settings.profile.offline_cached", age=age)
+                if age
+                else tr("settings.profile.offline")
             )
             tone = TextTone.ENGINE_BUSY
         elif load.from_cache:
-            self.updated_label.setText(f"Cached {age}" if age else "Cached")
+            self.updated_label.setText(
+                tr("settings.profile.cached_age", age=age)
+                if age
+                else tr("settings.profile.cached")
+            )
             tone = TextTone.MUTED
         else:
-            self.updated_label.setText("Updated just now")
+            self.updated_label.setText(tr("settings.profile.updated_now"))
             tone = TextTone.MUTED
         self.updated_label.set_tone(tone)
 
@@ -543,7 +568,7 @@ class ProfilePreview(Card):
         if not url:
             self.link_label.clear()
             return
-        self.link_label.set_link(str(url), "View profile ↗")
+        self.link_label.set_link(str(url), tr("settings.profile.view_link"))
 
     def _render_avatar(self, load: ProfileLoad, display: str) -> None:
         pixmap = _circular_avatar(load.avatar_bytes) if load.avatar_bytes else None
