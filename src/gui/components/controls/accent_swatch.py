@@ -8,6 +8,7 @@ from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QAbstractButton, QWidget
 
 from src.gui.theme import ThemeManager
+from src.i18n import tr
 
 
 class AccentSwatch(QAbstractButton):
@@ -29,9 +30,11 @@ class AccentSwatch(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedSize(32, 32)
-        self.setAccessibleName(f"{name} accent")
-        self.setAccessibleDescription(f"Use the {name.lower()} accent colour.")
-        self.setToolTip(f"{name} accent")
+        self.setAccessibleName(tr("controls.accent_swatch.label", name=name))
+        self.setAccessibleDescription(
+            tr("controls.accent_swatch.description", name=name.lower())
+        )
+        self.setToolTip(tr("controls.accent_swatch.label", name=name))
 
     @property
     def color(self) -> str:

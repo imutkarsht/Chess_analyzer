@@ -24,6 +24,7 @@ from src.gui.components.display.label import Label
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
 
 class _ThemeSwatch(QWidget):
@@ -126,7 +127,7 @@ class ThemeCard(Card):
             selectable=True,
             selection_indicator=CardSelectionIndicator.RING,
             min_height=56,
-            accessible_name=f"{title} theme",
+            accessible_name=tr("controls.theme_card.a11y", title=title),
             object_name="ThemeCard",
             parent=parent,
         )
@@ -199,9 +200,11 @@ class ThemeCard(Card):
 
     def _sync_selected_state(self, checked: bool) -> None:
         self.badge.setVisible(bool(checked))
-        description = self._description or f"{self._title} theme."
+        description = self._description or tr(
+            "controls.theme_card.default_description", title=self._title
+        )
         if checked:
-            description = f"{description} Selected."
+            description = tr("controls.theme_card.selected_description", description=description)
         self.setAccessibleDescription(description)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt override

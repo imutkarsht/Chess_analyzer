@@ -2,6 +2,7 @@
   "action.back": "Back",
   "action.browse": "Browse...",
   "action.cancel": "Cancel",
+  "action.clear": "Clear",
   "action.close": "Close",
   "action.confirm": "Confirm",
   "action.delete": "Delete",
@@ -25,5 +26,6 @@
   "classification.inaccuracy.name": "Inaccuracy",
   "classification.miss.name": "Miss",
   "classification.mistake.name": "Mistake",
-  "common.loading": "Loading..."
+  "common.loading": "Loading...",
+  "common.vs": "vs"
 }

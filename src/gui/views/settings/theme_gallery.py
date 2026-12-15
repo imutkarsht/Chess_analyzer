@@ -36,6 +36,37 @@ def _accent_preview() -> str:
     return ThemeManager.accent()
 
 
+_BUNDLE_DISPLAY_NAMES = {
+    "dark": lambda: tr("theme.bundle.dark.name"),
+    "light": lambda: tr("theme.bundle.light.name"),
+    "dracula": lambda: tr("theme.bundle.dracula.name"),
+    "ember": lambda: tr("theme.bundle.ember.name"),
+    "high_contrast": lambda: tr("theme.bundle.high_contrast.name"),
+    "nord": lambda: tr("theme.bundle.nord.name"),
+    "oled": lambda: tr("theme.bundle.oled.name"),
+    "parchment": lambda: tr("theme.bundle.parchment.name"),
+    "sage": lambda: tr("theme.bundle.sage.name"),
+}
+_BUNDLE_DESCRIPTIONS = {
+    "dark": lambda: tr("theme.bundle.dark.description"),
+    "light": lambda: tr("theme.bundle.light.description"),
+    "dracula": lambda: tr("theme.bundle.dracula.description"),
+    "ember": lambda: tr("theme.bundle.ember.description"),
+    "high_contrast": lambda: tr("theme.bundle.high_contrast.description"),
+    "nord": lambda: tr("theme.bundle.nord.description"),
+    "oled": lambda: tr("theme.bundle.oled.description"),
+    "parchment": lambda: tr("theme.bundle.parchment.description"),
+    "sage": lambda: tr("theme.bundle.sage.description"),
+}
+
+
+def _bundle_display_name(bundle) -> str:
+    resolver = _BUNDLE_DISPLAY_NAMES.get(bundle.id)
+    if resolver is not None:
+        return resolver()
+    return bundle.display_name
+
+
 def _bundle_mode_label(bundle) -> str:
     if bundle.mode_label:
         return bundle.mode_label
@@ -48,6 +79,9 @@ def _bundle_mode_label(bundle) -> str:
 
 
 def _bundle_description(bundle) -> str:
+    resolver = _BUNDLE_DESCRIPTIONS.get(bundle.id)
+    if resolver is not None:
+        return resolver()
     if bundle.description:
         return bundle.description
     return tr(
@@ -223,7 +257,7 @@ class ThemeGallery(QWidget):
     def _make_bundle_card(self, bundle) -> ThemeCard:
         return self._make_card(
             bundle.id,
-            bundle.display_name,
+            _bundle_display_name(bundle),
             _bundle_mode_label(bundle),
             _bundle_description(bundle),
         )

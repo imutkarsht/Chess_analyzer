@@ -10,6 +10,7 @@ from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.display.label import Label
 from src.gui.theme import Motion, MotionPresets
 from src.gui.theme.typography import TextRole
+from src.i18n import tr
 
 
 class SliderCounter(QWidget):
@@ -67,11 +68,11 @@ class SliderCounter(QWidget):
             icon="minus",
             icon_position="only",
             icon_size=14,
-            tooltip="Decrease value",
+            tooltip=tr("controls.slider.decrease"),
             on_click=self.decrement,
         )
         self.minus_btn.setObjectName("SliderStepButton")
-        self.minus_btn.setAccessibleName("Decrease value")
+        self.minus_btn.setAccessibleName(tr("controls.slider.decrease"))
         self.minus_btn.setFixedSize(28, 28)
 
         self.value_label = Label("0", role=TextRole.BODY, weight=700)
@@ -85,11 +86,11 @@ class SliderCounter(QWidget):
             icon="plus",
             icon_position="only",
             icon_size=14,
-            tooltip="Increase value",
+            tooltip=tr("controls.slider.increase"),
             on_click=self.increment,
         )
         self.plus_btn.setObjectName("SliderStepButton")
-        self.plus_btn.setAccessibleName("Increase value")
+        self.plus_btn.setAccessibleName(tr("controls.slider.increase"))
         self.plus_btn.setFixedSize(28, 28)
 
         counter_layout.addWidget(self.minus_btn)
