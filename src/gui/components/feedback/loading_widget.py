@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QVBoxLayout, QWidget
 from src.gui.components.display.label import Label
 from src.gui.theme import Motion, MotionInterval, MotionPresets
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
 
 class LoadingOverlay(QWidget):
@@ -55,8 +56,8 @@ class LoadingOverlay(QWidget):
         self._shimmer_pos = value
         self.update()
 
-    def start(self, text="Loading...", sub_text=""):
-        self.text_label.setText(text)
+    def start(self, text: str | None = None, sub_text: str = ""):
+        self.text_label.setText(tr("common.loading") if text is None else text)
         self.sub_label.setText(sub_text)
         self.sub_label.setVisible(bool(sub_text))
         self.setVisible(True)

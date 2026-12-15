@@ -1,4 +1,20 @@
 {
+  "action.back": "Back",
+  "action.browse": "Browse...",
+  "action.cancel": "Cancel",
+  "action.close": "Close",
+  "action.confirm": "Confirm",
+  "action.delete": "Delete",
+  "action.done": "Done",
+  "action.finish": "Finish",
+  "action.got_it": "Got it",
+  "action.next": "Next",
+  "action.ok": "OK",
+  "action.report_issue": "Report Issue",
+  "action.resume": "Resume",
+  "action.skip": "Skip",
+  "action.stop": "Stop",
+  "action.submit": "Submit",
   "classification.best.name": "Best",
   "classification.blunder.name": "Blunder",
   "classification.book.name": "Book",
@@ -8,5 +24,6 @@
   "classification.great.name": "Great",
   "classification.inaccuracy.name": "Inaccuracy",
   "classification.miss.name": "Miss",
-  "classification.mistake.name": "Mistake"
+  "classification.mistake.name": "Mistake",
+  "common.loading": "Loading..."
 }
