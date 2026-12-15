@@ -79,9 +79,9 @@ class ReportTab(QWidget):
             size="md",
             icon="file-export",
             icon_position="only",
-            tooltip="Analyze this game before exporting an annotated PGN",
+            tooltip=tr("analysis.report.export_pgn_disabled_tooltip"),
         )
-        self.btn_export_pgn.setAccessibleName("Export Annotated PGN")
+        self.btn_export_pgn.setAccessibleName(tr("analysis.report.export_pgn_a11y"))
         self.btn_export_pgn.setEnabled(False)
         self.btn_export_pgn.clicked.connect(self.export_annotated_pgn)
         result_header.addWidget(self.btn_export_pgn)
@@ -91,9 +91,9 @@ class ReportTab(QWidget):
             size="md",
             icon="share-alt",
             icon_position="only",
-            tooltip="Analyze this game before sharing a report",
+            tooltip=tr("dialog.report.share_disabled_tooltip"),
         )
-        self.share_report_button.setAccessibleName("Share Report")
+        self.share_report_button.setAccessibleName(tr("analysis.report.share_a11y"))
         self.share_report_button.setEnabled(False)
         self.share_report_button.clicked.connect(self.open_share_report)
         result_header.addWidget(self.share_report_button)
@@ -169,23 +169,23 @@ class ReportTab(QWidget):
         if not game:
             self.btn_export_pgn.setEnabled(False)
             self.btn_export_pgn.setToolTip(
-                "Load and analyze a game before exporting an annotated PGN"
+                tr("analysis.report.export_pgn_no_game_tooltip")
             )
             return
 
         has_annotations = self._has_move_analysis()
         self.btn_export_pgn.setEnabled(has_annotations)
         self.btn_export_pgn.setToolTip(
-            "Export analyzed moves and engine variations"
+            tr("analysis.report.export_pgn_tooltip")
             if has_annotations
-            else "Analyze this game before exporting an annotated PGN"
+            else tr("analysis.report.export_pgn_disabled_tooltip")
         )
 
         self.update_summary(game.summary)
 
         meta = game.metadata
-        w_name = meta.white or "White"
-        b_name = meta.black or "Black"
+        w_name = meta.white or tr("dialog.promotion.white")
+        b_name = meta.black or tr("dialog.promotion.black")
 
         _term_mode, term_desc = detect_termination(
             headers={
@@ -203,7 +203,7 @@ class ReportTab(QWidget):
             f"<span style='color: {res_color}; font-weight: 800; font-size: 13px;'>{meta.result}</span> &nbsp;<span style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: 12px; font-weight: 500;'>{term_desc}</span>"
         )
 
-        opening = meta.opening or "Unknown Opening"
+        opening = meta.opening or tr("analysis.report.unknown_opening")
         self.opening_label.setText(opening)
 
         speed_cat = getattr(meta, "speed_category", "")
@@ -214,7 +214,7 @@ class ReportTab(QWidget):
         if speed_cat:
             details_parts.append(speed_cat)
         if num_moves:
-            details_parts.append(f"{num_moves} moves")
+            details_parts.append(tr("dialog.load_game.moves_count", count=num_moves))
 
         if details_parts:
             self.details_label.setText("  •  ".join(details_parts))
@@ -240,13 +240,13 @@ class ReportTab(QWidget):
 
         # Stats Grid Header
         self.stats_layout.addWidget(QWidget(), 0, 0)
-        lbl_w = Label("White", role=TextRole.BODY_LARGE, weight=700)
+        lbl_w = Label(tr("dialog.promotion.white"), role=TextRole.BODY_LARGE, weight=700)
         lbl_w.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.stats_layout.addWidget(lbl_w, 0, 1)
 
         self.stats_layout.addWidget(QWidget(), 0, 2)
 
-        lbl_b = Label("Black", role=TextRole.BODY_LARGE, weight=700)
+        lbl_b = Label(tr("dialog.promotion.black"), role=TextRole.BODY_LARGE, weight=700)
         lbl_b.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.stats_layout.addWidget(lbl_b, 0, 3)
 

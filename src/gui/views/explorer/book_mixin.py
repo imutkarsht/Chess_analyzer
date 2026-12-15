@@ -15,6 +15,7 @@ from src.gui.components import (
 from src.gui.views.explorer.book_row import BookRowWidget
 from src.gui.views.explorer.book_skeleton import ExplorerBookSkeleton
 from src.gui.views.explorer.ratio_bar import RatioBar
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -47,7 +48,7 @@ class ExplorerBookMixin:
             return ""
         if len(names) <= 2:
             return " + ".join(names)
-        return f"{names[0]} + {len(names) - 1} more"
+        return tr("explorer.book.more_sources", first=names[0], extra=len(names) - 1)
 
     def _refresh_book_sources(self) -> None:
         control = getattr(self, "book_source_control", None)
@@ -87,7 +88,7 @@ class ExplorerBookMixin:
         if active not in {book.id for book in books}:
             active = ""
         select.set_options(
-            [("All enabled", "")]
+            [(tr("explorer.book.all_enabled"), "")]
             + [(book.name, book.id) for book in books],
             preserve_value=False,
         )
@@ -285,17 +286,22 @@ class ExplorerBookMixin:
     def _update_book_toggle(self, suffix: str = "", *, loading: bool = False) -> None:
         arrow = "▼" if self.book_toggle.isChecked() else "▶"
         self.book_toggle.setToolTip(
-            "Collapse the opening book"
+            tr("explorer.book.collapse_tooltip")
             if self.book_toggle.isChecked()
-            else "Expand the opening book"
+            else tr("explorer.book.expand_tooltip")
         )
         if loading:
-            self.book_toggle.setText(f"{arrow}  Book Moves  (loading…)")
+            self.book_toggle.setText(tr("explorer.book.toggle_loading", arrow=arrow))
             self.book_toggle.show()
             self.book_scroll.setVisible(self.book_toggle.isChecked())
             return
         self.book_toggle.setText(
-            f"{arrow}  Book Moves  ({self._current_book_count}){suffix}"
+            tr(
+            "explorer.book.toggle_count",
+            arrow=arrow,
+            count=self._current_book_count,
+            suffix=suffix,
+        )
         )
         if self._current_book_count > 0:
             self.book_toggle.show()
@@ -363,9 +369,9 @@ class ExplorerBookMixin:
             piece = board.piece_at(item.move.from_square)
             source_label = self._book_source_labels(item.sources)
             eco_name = self._lookup_book_move_name(board, item.move)
-            tooltip_parts = [f"Book weight {item.weight}"]
+            tooltip_parts = [tr("explorer.book.weight", weight=item.weight)]
             if item.learn:
-                tooltip_parts.append(f"learn {item.learn}")
+                tooltip_parts.append(tr("explorer.book.learn", learn=item.learn))
             if eco_name:
                 tooltip_parts.append(eco_name)
             row_widget = self._create_book_row_widget(
@@ -407,11 +413,11 @@ class ExplorerBookMixin:
             suffix = (
                 f"  · {self._book_name(active)}"
                 if source == "polyglot" and active
-                else "  · polyglot" if source == "polyglot"
-                else "  · local book"
+                else tr("explorer.book.source_polyglot") if source == "polyglot"
+                else tr("explorer.book.source_local")
             )
         elif self._current_book_count:
-            suffix = "  · built-in ECO"
+            suffix = tr("explorer.book.source_eco")
         else:
             suffix = ""
         self._update_book_toggle(suffix)
@@ -466,7 +472,7 @@ class ExplorerBookMixin:
         )
         self._draw_local_book(node_id, source="auto")
         if self._current_book_count:
-            self._update_book_toggle("  · local book")
+            self._update_book_toggle(tr("explorer.book.source_local"))
         self.lichess_attribution.setVisible(False)
         self.board_widget.draw_interactive_overlays()
 

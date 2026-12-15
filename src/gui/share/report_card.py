@@ -26,12 +26,14 @@ from src.constants import (
 )
 from src.gui.board.mini_board import MiniBoardConfig, render_mini_board_pixmap
 from src.gui.styles import Styles
+from src.gui.tactics_meta import classification_label
 from src.gui.utils.assets import app_logo_path
 from src.gui.utils.result_ui import (
     result_display,
     result_text,
     termination_suffix,
 )
+from src.i18n import tr, trn
 from src.utils.config import ConfigManager
 from src.utils.format_utils import format_count, format_percent
 from src.utils.time_control import format_time_control
@@ -101,27 +103,44 @@ class ShareReportRenderer:
         black = game.summary["black"]
         opening = _opening_context(metadata.eco, metadata.opening)
         termination = termination_suffix(metadata.termination_mode)
-        white_name = _display_value(metadata.white, "White")
-        black_name = _display_value(metadata.black, "Black")
+        white_label = tr("dialog.promotion.white")
+        black_label = tr("dialog.promotion.black")
+        unknown_label = tr("share.unknown")
+        white_name = _display_value(metadata.white, white_label)
+        black_name = _display_value(metadata.black, black_label)
+        result_line = result_text(metadata.result)
+        if termination:
+            result_line = tr(
+                "share.md.result_with_termination",
+                result=result_line,
+                termination=termination,
+            )
         lines = [
-            f"# Game Report: {white_name} vs {black_name}",
+            tr("share.md.title", white=white_name, black=black_name),
             "",
-            f"- **Result:** {result_text(metadata.result)}{f' · {termination}' if termination else ''}",
-            f"- **Date:** {_display_value(metadata.date, 'Unknown')}",
-            f"- **Time control:** {format_time_control(metadata.time_control) or 'Unknown'}",
-            f"- **Opening:** {opening}",
-            (
-                "- **Accuracy:** "
-                f"White {format_percent(white.get('accuracy'))}; "
-                f"Black {format_percent(black.get('accuracy'))}"
+            tr("share.md.result_line", value=result_line),
+            tr("share.md.date_line", value=_display_value(metadata.date, unknown_label)),
+            tr(
+                "share.md.time_control_line",
+                value=format_time_control(metadata.time_control) or unknown_label,
             ),
-            (
-                "- **ACPL:** "
-                f"White {_format_number(white.get('acpl'))}; "
-                f"Black {_format_number(black.get('acpl'))}"
+            tr("share.md.opening_line", value=opening),
+            tr(
+                "share.md.accuracy_line",
+                white_label=white_label,
+                white_value=format_percent(white.get("accuracy")),
+                black_label=black_label,
+                black_value=format_percent(black.get("accuracy")),
+            ),
+            tr(
+                "share.md.acpl_line",
+                white_label=white_label,
+                white_value=_format_number(white.get("acpl")),
+                black_label=black_label,
+                black_value=_format_number(black.get("acpl")),
             ),
             "",
-            "**Move classifications**",
+            tr("share.md.classifications_heading"),
         ]
         for classification in _CLASSIFICATIONS:
             white_count = format_count(
@@ -131,13 +150,23 @@ class ShareReportRenderer:
                 black.get(classification, 0), none_text="0", thousands=False
             )
             lines.append(
-                f"- {classification}: White {white_count}, Black {black_count}"
+                tr(
+                    "share.md.classification_row",
+                    classification=classification_label(classification),
+                    white_label=white_label,
+                    white_count=white_count,
+                    black_label=black_label,
+                    black_count=black_count,
+                )
             )
         lines.extend(
             (
                 "",
-                f"[Chess Analyzer Pro v{APP_VERSION}]({WEBSITE_URL}) · "
-                "Free, open-source offline Stockfish desktop analyzer",
+                tr(
+                    "share.md.footer",
+                    version=APP_VERSION,
+                    url=WEBSITE_URL,
+                ),
             )
         )
         return "\n".join(lines)
@@ -188,7 +217,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(94, 16, 300, 30),
-            "CHESS ANALYZER PRO",
+            tr("share.image.brand"),
             15,
             Styles.COLOR_ACCENT,
             QFont.Weight.Bold,
@@ -196,7 +225,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(860, 16, 292, 30),
-            "GAME REPORT",
+            tr("share.image.subtitle"),
             13,
             Styles.COLOR_TEXT_SECONDARY,
             QFont.Weight.DemiBold,
@@ -206,7 +235,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(62, 69, 400, 20),
-            "WHITE",
+            tr("dialog.promotion.white").upper(),
             12,
             Styles.COLOR_TEXT_MUTED,
             QFont.Weight.Bold,
@@ -214,7 +243,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(62, 87, 400, 36),
-            _display_value(metadata.white, "White"),
+            _display_value(metadata.white, tr("dialog.promotion.white")),
             25,
             Styles.COLOR_TEXT_PRIMARY,
             QFont.Weight.Bold,
@@ -222,7 +251,10 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(62, 126, 400, 22),
-            f"ELO  {_display_value(metadata.white_elo, 'Unrated')}",
+            tr(
+                "share.image.elo",
+                value=_display_value(metadata.white_elo, tr("share.unrated")),
+            ),
             13,
             Styles.COLOR_TEXT_SECONDARY,
         )
@@ -249,7 +281,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(738, 69, 400, 20),
-            "BLACK",
+            tr("dialog.promotion.black").upper(),
             12,
             Styles.COLOR_TEXT_MUTED,
             QFont.Weight.Bold,
@@ -257,7 +289,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(738, 87, 400, 36),
-            _display_value(metadata.black, "Black"),
+            _display_value(metadata.black, tr("dialog.promotion.black")),
             25,
             Styles.COLOR_TEXT_PRIMARY,
             QFont.Weight.Bold,
@@ -265,16 +297,26 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(738, 126, 400, 22),
-            f"ELO  {_display_value(metadata.black_elo, 'Unrated')}",
+            tr(
+                "share.image.elo",
+                value=_display_value(metadata.black_elo, tr("share.unrated")),
+            ),
             13,
             Styles.COLOR_TEXT_SECONDARY,
         )
 
         moves = _full_move_count(game)
+        unknown_label = tr("share.unknown")
         details = [
-            f"DATE  {_display_value(metadata.date, 'Unknown')}",
-            f"TIME CONTROL  {format_time_control(metadata.time_control) or 'Unknown'}",
-            f"{moves} {'MOVE' if moves == 1 else 'MOVES'}",
+            tr(
+                "share.image.date",
+                value=_display_value(metadata.date, unknown_label),
+            ),
+            tr(
+                "share.image.time_control",
+                value=format_time_control(metadata.time_control) or unknown_label,
+            ),
+            trn("share.image.moves_count", moves, count=moves),
         ]
         cls._draw_text(
             painter,
@@ -286,14 +328,14 @@ class ShareReportRenderer:
 
     @classmethod
     def _draw_accuracy(cls, painter: QPainter, game: GameAnalysis) -> None:
-        for side, x, data in (
-            ("WHITE", 40, game.summary["white"]),
-            ("BLACK", 325, game.summary["black"]),
+        for heading, x, data in (
+            (tr("share.image.white_accuracy"), 40, game.summary["white"]),
+            (tr("share.image.black_accuracy"), 325, game.summary["black"]),
         ):
             cls._draw_text(
                 painter,
                 QRectF(x + 18, 199, 230, 22),
-                f"{side} ACCURACY",
+                heading,
                 12,
                 Styles.COLOR_TEXT_SECONDARY,
                 QFont.Weight.Bold,
@@ -304,7 +346,7 @@ class ShareReportRenderer:
             cls._draw_text(
                 painter,
                 QRectF(x + 143, 257, 112, 42),
-                f"ACPL\n{_format_number(data.get('acpl'))}",
+                tr("share.image.acpl", value=_format_number(data.get("acpl"))),
                 13,
                 Styles.COLOR_TEXT_SECONDARY,
                 QFont.Weight.DemiBold,
@@ -346,7 +388,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(628, 199, 500, 22),
-            "EVALUATION",
+            tr("share.image.evaluation"),
             12,
             Styles.COLOR_TEXT_SECONDARY,
             QFont.Weight.Bold,
@@ -366,7 +408,7 @@ class ShareReportRenderer:
             cls._draw_text(
                 painter,
                 plot,
-                "Evaluation data unavailable",
+                tr("share.image.eval_unavailable"),
                 13,
                 Styles.COLOR_TEXT_MUTED,
                 alignment=Qt.AlignmentFlag.AlignCenter,
@@ -439,7 +481,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(58, 372, 700, 24),
-            "MOVE CLASSIFICATIONS",
+            tr("share.image.classifications"),
             12,
             Styles.COLOR_TEXT_SECONDARY,
             QFont.Weight.Bold,
@@ -454,7 +496,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(542, 396, 95, 21),
-            "WHITE",
+            tr("dialog.promotion.white").upper(),
             10,
             Styles.COLOR_TEXT_MUTED,
             QFont.Weight.Bold,
@@ -463,7 +505,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(668, 396, 95, 21),
-            "BLACK",
+            tr("dialog.promotion.black").upper(),
             10,
             Styles.COLOR_TEXT_MUTED,
             QFont.Weight.Bold,
@@ -480,7 +522,7 @@ class ShareReportRenderer:
             cls._draw_text(
                 painter,
                 QRectF(78, y, 390, 20),
-                name,
+                classification_label(name),
                 12,
                 Styles.COLOR_TEXT_PRIMARY,
                 QFont.Weight.DemiBold,
@@ -509,7 +551,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(885, 372, 210, 24),
-            "FINAL POSITION",
+            tr("share.image.final_position"),
             12,
             Styles.COLOR_TEXT_SECONDARY,
             QFont.Weight.Bold,
@@ -544,7 +586,7 @@ class ShareReportRenderer:
         cls._draw_text(
             painter,
             QRectF(48, 644, 700, 18),
-            f"Chess Analyzer Pro v{APP_VERSION}  ·  Free, open-source offline Stockfish desktop analyzer",
+            tr("share.image.footer", version=APP_VERSION),
             10,
             Styles.COLOR_TEXT_MUTED,
         )
@@ -627,7 +669,7 @@ def _opening_context(eco: str | None, opening: str | None) -> str:
         for value in (eco, opening)
         if value and str(value).strip() and str(value).strip() != "?"
     ]
-    return " · ".join(parts) if parts else "Opening unavailable"
+    return " · ".join(parts) if parts else tr("share.opening_unavailable")
 
 
 def _display_value(value, fallback: str) -> str:

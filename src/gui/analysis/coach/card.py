@@ -42,6 +42,8 @@ from src.gui.components import (
     TextRole,
     TextTone,
 )
+from src.gui.tactics_meta import classification_label
+from src.i18n import tr
 
 # The body is sized to its wrapped text: the tab has room to grow downwards, so
 # an explanation is shown in full instead of behind a scrollbar. The floor keeps
@@ -117,10 +119,7 @@ class CoachCardWidget(Card):
             role=TextRole.MONO,
             tone=TextTone.SECONDARY,
         )
-        self.eval_label.setToolTip(
-            "White-perspective evaluation (positive = White is better)\n"
-            "Win chance is from your perspective"
-        )
+        self.eval_label.setToolTip(tr("coach.card.eval_tooltip"))
         self.phase_label = StatusBadge("", "neutral")
 
         # --- body: a fixed number of lines that scrolls anything longer ---
@@ -148,14 +147,14 @@ class CoachCardWidget(Card):
             ButtonVariant.TONAL,
             size=ButtonSize.SM,
             icon="magic",
-            tooltip="Generate an AI explanation for this move",
+            tooltip=tr("coach.card.ask_tooltip"),
             on_click=self.ask_requested.emit,
             parent=self,
         )
         self.btn_ask.setFixedHeight(_BUTTON_HEIGHT)
 
         self.btn_best = Button(
-            "Show best move",
+            tr("coach.card.show_best"),
             ButtonVariant.FILLED,
             size=ButtonSize.SM,
             on_click=self.best_move_requested.emit,
@@ -164,10 +163,10 @@ class CoachCardWidget(Card):
         self.btn_best.setFixedHeight(_BUTTON_HEIGHT)
 
         self.btn_line = Button(
-            "Play line",
+            tr("coach.card.play_line"),
             ButtonVariant.FILLED,
             size=ButtonSize.SM,
-            tooltip="Play the stored main line",
+            tooltip=tr("coach.card.play_line_tooltip"),
             on_click=self._emit_line,
             parent=self,
         )
@@ -233,13 +232,24 @@ class CoachCardWidget(Card):
             self.eval_label.setText("")
             self.phase_label.setText("")
             self._restyle_header()
-            self._set_body("Select a move to see why it was played.")
+            self._set_body(tr("coach.card.empty_body"))
             self._layout_rows()
             return
 
-        self.class_pill.setText(insight.classification or "Unclassified")
+        class_label = (
+            classification_label(insight.classification)
+            if insight.classification
+            else tr("coach.card.unclassified")
+        )
+        self.class_pill.setText(class_label)
         self.san_label.setText(insight.numbered_san)
-        self.eval_label.setText(f"White: {insight.eval_before} → {insight.eval_after}")
+        self.eval_label.setText(
+            tr(
+                "coach.card.eval_transition",
+                before=insight.eval_before,
+                after=insight.eval_after,
+            )
+        )
         self.phase_label.setText(insight.phase)
         self._restyle_header()
 
@@ -247,8 +257,8 @@ class CoachCardWidget(Card):
         self.caption.setText("")
         self._set_body(format_move_insight_offline(insight))
 
-        self.btn_ask.setText("Ask Coach")
-        self.btn_ask.setToolTip("Generate an AI explanation for this move")
+        self.btn_ask.setText(tr("coach.card.ask"))
+        self.btn_ask.setToolTip(tr("coach.card.ask_tooltip"))
         self.btn_best.setToolTip(self.best_move_label())
         self._layout_rows()
 
@@ -290,7 +300,7 @@ class CoachCardWidget(Card):
         self.state = CoachState.LOADING
         self._expected = (seq, ply)
         self.btn_ask.setEnabled(False)
-        self.caption.setText("Coach is thinking…")
+        self.caption.setText(tr("coach.card.thinking"))
 
     def show_narrative(self, seq: int, ply: int, text: str) -> bool:
         """
@@ -310,7 +320,7 @@ class CoachCardWidget(Card):
         self.state = CoachState.READY
         self._expected = None
         self._set_body(clean_explanation_text(text))
-        self.caption.setText("Coach explanation — rewritten from the analysis")
+        self.caption.setText(tr("coach.card.caption_ready"))
         self.btn_ask.setEnabled(True)
         self._layout_rows()  # READY drops the Ask action
 
@@ -321,7 +331,7 @@ class CoachCardWidget(Card):
         self.state = CoachState.FALLBACK
         if self.insight is not None:
             self._set_body(format_move_insight_offline(self.insight))
-        self.caption.setText("Coach couldn't respond, showing the analysis.")
+        self.caption.setText(tr("coach.card.caption_fallback"))
         self.btn_ask.setEnabled(True)
         if reason:
             self.btn_ask.setToolTip(reason)

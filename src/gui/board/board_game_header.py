@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout
 from src.backend.analysis.metrics.filters import resolve_user_side
 from src.gui.components import Label, TextRole, TextTone
 from src.gui.utils.result_ui import result_tone
+from src.i18n import tr
 from src.utils.config import ConfigManager
 
 
@@ -20,7 +21,7 @@ class BoardGameHeader(QFrame):
 
         self.white_label = Label("", role=TextRole.SUBHEADING, weight=600)
         self.vs_label = Label(
-            "vs",
+            tr("common.vs"),
             role=TextRole.BODY_LARGE,
             weight=500,
             tone=TextTone.SECONDARY,
@@ -53,7 +54,13 @@ class BoardGameHeader(QFrame):
         self.white_label.setText(f"{white} ({white_elo})")
         self.black_label.setText(f"{black} ({black_elo})")
         self.result_label.setText(self._result)
-        matchup = f"{white} ({white_elo}) vs {black} ({black_elo})"
+        matchup = tr(
+            "board.header.matchup",
+            white=white,
+            white_elo=white_elo,
+            black=black,
+            black_elo=black_elo,
+        )
         if self._result:
             matchup = f"{matchup} · {self._result}"
         self.setToolTip(matchup)

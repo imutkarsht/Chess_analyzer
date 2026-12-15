@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
 from src.gui.components import Button, ButtonSize, ButtonVariant
 from src.gui.icons import HAS_QTAWESOME
+from src.i18n import tr
 
 
 class MoveControls(QWidget):
@@ -58,23 +59,23 @@ class MoveControls(QWidget):
         toolbar_layout.setSpacing(2)
 
         self.btn_first = self._make_analysis_button(
-            "angle-double-left", "⏮", "First move (Home)", self.first_clicked
+            "angle-double-left", "⏮", tr("moves.control.first_tooltip"), self.first_clicked
         )
         self.btn_prev = self._make_analysis_button(
-            "angle-left", "◀", "Previous move (←)", self.prev_clicked
+            "angle-left", "◀", tr("moves.control.prev_tooltip"), self.prev_clicked
         )
         self.btn_next = self._make_analysis_button(
-            "angle-right", "▶", "Next move (→)", self.next_clicked
+            "angle-right", "▶", tr("moves.control.next_tooltip"), self.next_clicked
         )
         self.btn_last = self._make_analysis_button(
-            "angle-double-right", "⏭", "Last move (End)", self.last_clicked
+            "angle-double-right", "⏭", tr("moves.control.last_tooltip"), self.last_clicked
         )
         self.btn_play = self._make_analysis_button(
-            "play", "▶", "Play or pause auto-replay (Space)", self.replay_toggled
+            "play", "▶", tr("moves.control.play_tooltip"), self.replay_toggled
         )
         self.btn_follow = self._make_follow_button()
         self.btn_flip = self._make_analysis_button(
-            "exchange-alt", "⇄", "Flip board (F)", self.flip_clicked
+            "exchange-alt", "⇄", tr("moves.control.flip_tooltip"), self.flip_clicked
         )
 
         # Media controls: play/pause sits at the centre of the step group.
@@ -104,16 +105,16 @@ class MoveControls(QWidget):
         layout.setSpacing(10)
 
         self.btn_first = self._make_explorer_button(
-            "⏮", self.first_clicked, "Go to the starting position (Home)"
+            "⏮", self.first_clicked, tr("moves.explorer.first_tooltip")
         )
         self.btn_prev = self._make_explorer_button(
-            "◀", self.prev_clicked, "Go back one move (←)"
+            "◀", self.prev_clicked, tr("moves.explorer.prev_tooltip")
         )
         self.btn_next = self._make_explorer_button(
-            "▶", self.next_clicked, "Go forward one move (→)"
+            "▶", self.next_clicked, tr("moves.explorer.next_tooltip")
         )
         self.btn_last = self._make_explorer_button(
-            "⏭", self.last_clicked, "Go to the latest move (End)"
+            "⏭", self.last_clicked, tr("moves.explorer.last_tooltip")
         )
 
         for button in (self.btn_first, self.btn_prev, self.btn_next, self.btn_last):
@@ -137,7 +138,7 @@ class MoveControls(QWidget):
         return button
 
     def _make_follow_button(self) -> Button:
-        tooltip = "Keep the board on the move being analyzed"
+        tooltip = tr("moves.control.follow_tooltip")
         button = Button(
             icon="crosshairs" if HAS_QTAWESOME else None,
             icon_position="only" if HAS_QTAWESOME else "left",
@@ -147,7 +148,7 @@ class MoveControls(QWidget):
             tooltip=tooltip,
         )
         if not HAS_QTAWESOME:
-            button.setText("Follow")
+            button.setText(tr("moves.control.follow"))
         button.setFixedSize(32, 30)
         button.setAccessibleName(tooltip)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -189,9 +190,9 @@ class MoveControls(QWidget):
         self._replay_active = bool(active)
         icon = "pause" if self._replay_active else "play"
         tooltip = (
-            "Pause auto-replay (Space)"
+            tr("moves.control.pause_tooltip")
             if self._replay_active
-            else "Play or pause auto-replay (Space)"
+            else tr("moves.control.play_tooltip")
         )
         self.btn_play.set_icon_spec(icon)
         self.btn_play.setToolTip(tooltip)

@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath
 from PyQt6.QtWidgets import QWidget
 
 from src.gui.styles import Styles
+from src.i18n import tr
 
 
 class RatioBar(QWidget):
@@ -21,7 +22,12 @@ class RatioBar(QWidget):
             (b_pct, Styles.COLOR_RESULT_LOSS),
         )
         self.setToolTip(
-            f"White {w_pct}% · Draws {d_pct}% · Black {b_pct}%"
+            tr(
+                "explorer.book.ratio_tooltip",
+                white=w_pct,
+                draws=d_pct,
+                black=b_pct,
+            )
         )
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override

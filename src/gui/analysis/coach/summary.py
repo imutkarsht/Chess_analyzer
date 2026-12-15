@@ -19,12 +19,6 @@ from src.utils.logger import logger
 from src.utils.text_utils import is_error_message
 from src.workers.analysis import GenerateSummaryThread
 
-# The Generate button lives below the summary: once a report exists the text
-# fills the space above it, so the action has to sit in the lower half to stay
-# reachable and to stop competing with the first line of the report.
-_BTN_GENERATE_SUMMARY = "Generate AI coach summary"
-_BTN_REGENERATE_SUMMARY = "Regenerate AI coach summary"
-
 # Placeholder shape for the report: a title line, then paragraphs of prose.
 _REPORT_SKELETON_SECTIONS = ((150, (0.96, 0.88, 0.62)), (120, (0.94, 0.70)))
 
@@ -44,7 +38,7 @@ class SummaryPanel(QFrame):
         self.ai_summary_layout.setSpacing(8)
 
         self.txt_ai_summary = TextArea(
-            placeholder="AI Coach summary & key takeaways will appear here...",
+            placeholder=tr("coach.summary.placeholder"),
             readonly=True,
         )
         self.txt_ai_summary.setSizePolicy(
@@ -56,8 +50,8 @@ class SummaryPanel(QFrame):
         # long generation, so the wait should look like the model is writing
         # rather than like the whole panel is blocked.
         self.ai_summary_skeleton = PulsingSkeleton(
-            title="AI Coach is writing the game report...",
-            subtitle="Weighing the turning points, accuracy and clock usage...",
+            title=tr("coach.summary.loading_title"),
+            subtitle=tr("coach.summary.loading_subtitle"),
             sections=_REPORT_SKELETON_SECTIONS,
             parent=self,
         )
@@ -67,10 +61,10 @@ class SummaryPanel(QFrame):
         # Below the summary, at the bottom of the Coach tab, so a full report
         # never pushes the action off the panel.
         self.btn_generate_summary = Button(
-            _BTN_GENERATE_SUMMARY,
+            tr("coach.summary.generate"),
             ButtonVariant.TONAL,
             icon="magic",
-            tooltip="Write a full-game report from this analysis",
+            tooltip=tr("coach.summary.generate_tooltip"),
         )
         self.btn_generate_summary.clicked.connect(self.generate_ai_summary)
         self.ai_summary_layout.addWidget(self.btn_generate_summary)
@@ -89,10 +83,10 @@ class SummaryPanel(QFrame):
             return
         if self.current_game.ai_summary:
             self.txt_ai_summary.setText(self.current_game.ai_summary)
-            self.btn_generate_summary.setText(_BTN_REGENERATE_SUMMARY)
+            self.btn_generate_summary.setText(tr("coach.summary.regenerate"))
         else:
             self.txt_ai_summary.clear()
-            self.btn_generate_summary.setText(_BTN_GENERATE_SUMMARY)
+            self.btn_generate_summary.setText(tr("coach.summary.generate"))
         # The body stays visible even when empty: it is what pins the action
         # to the bottom of the tab, and its placeholder explains the state.
         self.txt_ai_summary.setVisible(True)
@@ -137,7 +131,9 @@ class SummaryPanel(QFrame):
             previous = (self.current_game.ai_summary if self.current_game else "") or ""
             self.txt_ai_summary.setPlainText(previous)
             self.btn_generate_summary.setText(
-                _BTN_REGENERATE_SUMMARY if previous else _BTN_GENERATE_SUMMARY
+                tr("coach.summary.regenerate")
+                if previous
+                else tr("coach.summary.generate")
             )
             if "not configured" in summary.lower():
                 open_llm_settings(self)
@@ -157,7 +153,7 @@ class SummaryPanel(QFrame):
         self.txt_ai_summary.setText(summary)
         self.txt_ai_summary.setVisible(True)
         self.txt_ai_summary.verticalScrollBar().setValue(0)
-        self.btn_generate_summary.setText(_BTN_REGENERATE_SUMMARY)
+        self.btn_generate_summary.setText(tr("coach.summary.regenerate"))
         self._persist_ai_summary(summary)
 
     def _persist_ai_summary(self, text: str) -> None:

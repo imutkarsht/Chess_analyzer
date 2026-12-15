@@ -31,6 +31,7 @@ from src.gui.views.explorer.classifier import ExplorerClassifier
 from src.gui.views.explorer.engine_mixin import ExplorerEngineMixin
 from src.gui.views.explorer.online_mixin import ExplorerOnlineMixin
 from src.gui.views.explorer.ui_mixin import ExplorerUiMixin
+from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.path_utils import get_resource_path, get_user_data_dir
 
@@ -153,13 +154,13 @@ class ExplorerView(
         self.chk_engine.setEnabled(not locked)
         if locked:
             self.chk_engine.setToolTip(
-                "Pause the batch analysis to use engine lines"
+                tr("explorer.engine.batch_paused_tooltip")
             )
             self.session.pause()
             self.classifier.pause()
             return
         self.chk_engine.setToolTip(
-            "Show Stockfish candidate lines for this position"
+            tr("explorer.engine.lines_tooltip")
         )
         if self.chk_engine.isChecked():
             self.session.resume()
@@ -503,7 +504,7 @@ class ExplorerView(
     def _copy_to_clipboard(self, text: str, label: str) -> None:
         QApplication.clipboard().setText(text)
         self._set_engine_status(
-            f"✓ {label} copied", Styles.COLOR_ENGINE_READY
+            tr("explorer.copied", label=label), Styles.COLOR_ENGINE_READY
         )
         QTimer.singleShot(2000, self._restore_engine_status)
 

@@ -4,6 +4,7 @@ import chess
 
 from src.backend.analysis.chess_utils import position_key
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -24,14 +25,14 @@ class ExplorerEngineMixin:
             self.session.pause()
             return
         if self.chk_engine.isChecked():
-            self.lines_widget.set_empty_text("Analysing position…")
+            self.lines_widget.set_empty_text(tr("explorer.engine.analyzing_position"))
             self.session.request(fen, chess960=self.is_chess960, emit_empty=True)
             return
         self.session.clear(emit=False)
         self._clear_engine_panel()
 
     def _clear_engine_panel(self) -> None:
-        self.lines_widget.set_empty_text("Enable Engine Lines to see analysis")
+        self.lines_widget.set_empty_text(tr("explorer.engine.enable_hint"))
         self.lines_widget.clear()
         self.board_widget.set_best_move(None)
         self.board_widget.eval_bar.set_eval(0.0, None)
@@ -65,20 +66,20 @@ class ExplorerEngineMixin:
         """Return the status pill to the shared session's current state."""
         state = getattr(self.session, "state", "ready")
         if state == "thinking":
-            self._set_engine_status("⬤ Analyzing...", Styles.COLOR_ENGINE_BUSY)
+            self._set_engine_status(tr("explorer.engine.status_analyzing"), Styles.COLOR_ENGINE_BUSY)
         elif state == "error":
-            self._set_engine_status("⬤ Engine error", Styles.COLOR_ENGINE_BUSY)
+            self._set_engine_status(tr("explorer.engine.status_error"), Styles.COLOR_ENGINE_BUSY)
         else:
-            self._set_engine_status("⬤ Ready", Styles.COLOR_ENGINE_READY)
+            self._set_engine_status(tr("explorer.engine.status_ready"), Styles.COLOR_ENGINE_READY)
 
     def _on_engine_state(self, state):
         """Map the shared session's lifecycle to the status pill."""
         if state == "thinking":
-            self._set_engine_status("⬤ Analyzing...", Styles.COLOR_ENGINE_BUSY)
+            self._set_engine_status(tr("explorer.engine.status_analyzing"), Styles.COLOR_ENGINE_BUSY)
         elif state == "error":
-            self._set_engine_status("⬤ Engine error", Styles.COLOR_ENGINE_BUSY)
+            self._set_engine_status(tr("explorer.engine.status_error"), Styles.COLOR_ENGINE_BUSY)
         else:
-            self._set_engine_status("⬤ Ready", Styles.COLOR_ENGINE_READY)
+            self._set_engine_status(tr("explorer.engine.status_ready"), Styles.COLOR_ENGINE_READY)
 
     def _on_engine_error(self, message):
         logger.warning("Explorer live engine error: %s", message)
