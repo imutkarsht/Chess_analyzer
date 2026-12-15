@@ -100,6 +100,17 @@ def _used_keys() -> set[str]:
             first = node.args[0]
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 used.add(first.value)
+    try:
+        from src.config.settings_schema import SETTINGS
+    except Exception:  # noqa: BLE001 - schema lookup failure is reported separately
+        SETTINGS = ()
+    for spec in SETTINGS:
+        if not spec.ui or spec.tier == "internal":
+            continue
+        used.add(spec.label)
+        used.add(spec.description)
+        for choice in spec.choices:
+            used.add(choice.label)
     return used
 
 
@@ -266,6 +277,16 @@ def add_key(key: str, text: str, root: Path | None = None) -> int:
     return 0
 
 
+def _scaffold_value(spec, key: str) -> str:
+    """Default English placeholder when scaffolding missing SettingSpec keys."""
+    if key == spec.label:
+        return spec.key.replace("_", " ").capitalize()
+    if key == spec.description:
+        return f"Configure {spec.key.replace('_', ' ')}."
+    slug = key.rsplit(".", 1)[-1]
+    return slug.replace("_", " ").capitalize()
+
+
 def sync_settings(root: Path | None = None) -> int:
     """Scaffold English keys for every visible SettingSpec and choice."""
     root = _resolved_root(str(root) if root else None)
@@ -281,15 +302,10 @@ def sync_settings(root: Path | None = None) -> int:
     for spec in SETTINGS:
         if not spec.ui or spec.tier == "internal":
             continue
-        entries = {
-            f"settings.{spec.key}.label": spec.label,
-            f"settings.{spec.key}.description": spec.description,
-        }
-        for choice in spec.choices:
-            entries[f"settings.{spec.key}.choice.{choice.value}"] = choice.label
-        for key, value in entries.items():
+        expected_keys = [spec.label, spec.description, *(c.label for c in spec.choices)]
+        for key in expected_keys:
             if key not in data:
-                data[key] = value
+                data[key] = _scaffold_value(spec, key)
                 added += 1
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
