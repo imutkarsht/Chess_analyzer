@@ -35,6 +35,7 @@ from src.gui.components import (
 from src.gui.engine_lines.config import EngineLinesConfig
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
+from src.i18n import tr
 
 
 def format_pv_html(text: str) -> str:
@@ -161,7 +162,11 @@ class EngineLineRow(QWidget):
         self._pv_text = " ".join(tokens[: self.config.max_pv_plies])
         self._render_pv()
 
-        depth = f"depth {line.depth}" if line.depth else "depth unknown"
+        depth = (
+            tr("explorer.engine.depth", depth=line.depth)
+            if line.depth
+            else tr("explorer.engine.depth_unknown")
+        )
         self.setToolTip(f"{line.score_text} · {depth}\n{self._pv_full}")
 
     def clear(self) -> None:

@@ -8,6 +8,7 @@ from typing import Any
 from src.config.tour.registry import Tour, TourStep
 from src.constants import APP_VERSION, PAGE_HISTORY
 from src.gui.tour import anchors
+from src.i18n import tr
 
 
 def _ready(host: Any) -> bool:
@@ -25,54 +26,42 @@ TOUR = Tour(
     id="page.history",
     version=1,
     kind="page",
-    title="History",
+    title=lambda: tr("tour.page.history.title"),
     page_index=PAGE_HISTORY,
     ready=_ready,
     steps=(
         TourStep(
             id="page.history.filters",
-            title="Search and filters",
-            body=(
-                "Find games by player, opening, event, or date, then narrow "
-                "by result, format, source, or analysis status."
-            ),
+            title=lambda: tr("tour.page.history.filters.title"),
+            body=lambda: tr("tour.page.history.filters.body"),
             since=APP_VERSION,
             target=anchors.history_filters,
         ),
         TourStep(
             id="page.history.games",
-            title="Game archive",
-            body=(
-                "Each card shows accuracy and analysis status. Open a game "
-                "to review it or resume a paused analysis."
-            ),
+            title=lambda: tr("tour.page.history.games.title"),
+            body=lambda: tr("tour.page.history.games.body"),
             since=APP_VERSION,
             target=anchors.history_first_game,
         ),
         TourStep(
             id="page.history.import",
-            title="Import",
-            body=(
-                "Import a PGN or CSV archive and choose which games to add "
-                "to your local library."
-            ),
+            title=lambda: tr("tour.page.history.import.title"),
+            body=lambda: tr("tour.page.history.import.body"),
             since=APP_VERSION,
             target=anchors.history_import,
         ),
         TourStep(
             id="page.history.batch",
-            title="Batch analyze",
-            body="Analyze multiple unanalyzed or paused games in one queue.",
+            title=lambda: tr("tour.page.history.batch.title"),
+            body=lambda: tr("tour.page.history.batch.body"),
             since=APP_VERSION,
             target=anchors.history_batch,
         ),
         TourStep(
             id="page.history.export",
-            title="Export",
-            body=(
-                "Export analyzed games as annotated PGN, ready for "
-                "ChessBase, Lichess Studies, or a backup."
-            ),
+            title=lambda: tr("tour.page.history.export.title"),
+            body=lambda: tr("tour.page.history.export.body"),
             since=APP_VERSION,
             target=anchors.history_export,
         ),

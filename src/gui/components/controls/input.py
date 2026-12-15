@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
 from src.gui.icons import HAS_QTAWESOME, icon_qicon
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
+from src.i18n import tr
 
 # Widget classes that accept typed text; used by shortcut/navigation guards so
 # they do not each re-declare the tuple.
@@ -119,7 +120,7 @@ class Input(QLineEdit):
             self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         if password:
             self.setEchoMode(QLineEdit.EchoMode.Password)
-            self.setAccessibleName("Password")
+            self.setAccessibleName(tr("controls.input.password_a11y"))
         if clearable:
             self.textChanged.connect(self._sync_clear_action)
 
@@ -212,7 +213,7 @@ class Input(QLineEdit):
             self._clear_action = self._make_action(
                 "times",
                 QLineEdit.ActionPosition.TrailingPosition,
-                tooltip="Clear text",
+                tooltip=tr("controls.input.clear_tooltip"),
                 on_trigger=self.clear,
             )
             if self._clear_action is not None:
@@ -274,7 +275,11 @@ class Input(QLineEdit):
         return "eye-slash" if self._password_visible else "eye"
 
     def _reveal_tooltip(self) -> str:
-        return "Hide password" if self._password_visible else "Show password"
+        return (
+            tr("controls.input.hide_password_tooltip")
+            if self._password_visible
+            else tr("controls.input.show_password_tooltip")
+        )
 
 
 class TextArea(QTextEdit):

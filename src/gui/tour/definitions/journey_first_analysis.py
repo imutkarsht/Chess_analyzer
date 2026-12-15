@@ -16,6 +16,7 @@ from src.constants import (
     SRC_CHESSCOM,
 )
 from src.gui.tour import anchors
+from src.i18n import tr
 
 
 def _switch_page(host: Any, page_index: int) -> None:
@@ -141,39 +142,30 @@ TOUR = Tour(
     id=FIRST_ANALYSIS_JOURNEY_ID,
     version=1,
     kind="journey",
-    title="First Analysis",
+    title=lambda: tr("tour.journey.first_analysis.title"),
     steps=(
         TourStep(
             id="journey.welcome",
-            title="Let's analyze your first game",
-            body=(
-                "A quick walkthrough to import a game, run Stockfish, and read "
-                "your review. You can skip at any time."
-            ),
+            title=lambda: tr("tour.journey.welcome.title"),
+            body=lambda: tr("tour.journey.welcome.body"),
             since=APP_VERSION,
         ),
         TourStep(
             id="journey.load_entry",
-            title="Bring in a game",
-            body=(
-                "Import from Chess.com, Lichess, or a .pgn file — or drop moves "
-                "anywhere on the board."
-            ),
+            title=lambda: tr("tour.journey.load_entry.title"),
+            body=lambda: tr("tour.journey.load_entry.body"),
             since=APP_VERSION,
             target=anchors.landing_cta,
             prepare=lambda host: _switch_page(host, PAGE_ANALYSIS),
             interactive=True,
-            action_label="Open importer",
+            action_label=lambda: tr("tour.journey.load_entry.action"),
             action=_open_load_dialog,
             require_action=True,
         ),
         TourStep(
             id="journey.load_overview",
-            title="Choose an import source",
-            body=(
-                "Switch between Online accounts and local PGN files or "
-                "clipboard text."
-            ),
+            title=lambda: tr("tour.journey.load_overview.title"),
+            body=lambda: tr("tour.journey.load_overview.body"),
             since=APP_VERSION,
             target=anchors.load_panel_tabs,
             prepare=_ensure_load_online,
@@ -181,26 +173,20 @@ TOUR = Tour(
         ),
         TourStep(
             id="journey.fetch_online",
-            title="Fetch from Chess.com",
-            body=(
-                "Enter your username above, then fetch recent matches — or "
-                "switch to Lichess or PGN."
-            ),
+            title=lambda: tr("tour.journey.fetch_online.title"),
+            body=lambda: tr("tour.journey.fetch_online.body"),
             since=APP_VERSION,
             target=anchors.load_online_form,
             prepare=_ensure_load_online,
             interactive=True,
-            action_label="Fetch games",
+            action_label=lambda: tr("tour.journey.fetch_online.action"),
             action=_trigger_fetch,
             require_action=True,
         ),
         TourStep(
             id="journey.import_pick",
-            title="Pick games to import",
-            body=(
-                "Check the rows you want to keep, or double-click any match to "
-                "open it immediately."
-            ),
+            title=lambda: tr("tour.journey.import_pick.title"),
+            body=lambda: tr("tour.journey.import_pick.body"),
             since=APP_VERSION,
             target=anchors.import_table,
             prepare=lambda host: _switch_page(host, PAGE_HISTORY),
@@ -208,108 +194,87 @@ TOUR = Tour(
         ),
         TourStep(
             id="journey.import_actions",
-            title="Save or open",
-            body=(
-                "Save checked matches to History, or open a single game on "
-                "the board."
-            ),
+            title=lambda: tr("tour.journey.import_actions.title"),
+            body=lambda: tr("tour.journey.import_actions.body"),
             since=APP_VERSION,
             target=anchors.import_actions,
             prepare=lambda host: _switch_page(host, PAGE_HISTORY),
             interactive=True,
-            action_label="Save to History",
+            action_label=lambda: tr("tour.journey.import_actions.action"),
             action=_save_or_open_imported,
             require_action=True,
         ),
         TourStep(
             id="journey.history_open",
-            title="Open from History",
-            body="Click any saved match card here to inspect it on the board.",
+            title=lambda: tr("tour.journey.history_open.title"),
+            body=lambda: tr("tour.journey.history_open.body"),
             since=APP_VERSION,
             target=_history_open_target,
             prepare=_prepare_history_open,
             interactive=True,
-            action_label="Open top game",
+            action_label=lambda: tr("tour.journey.history_open.action"),
             action=_open_first_history_game,
             require_action=True,
         ),
         TourStep(
             id="journey.analyze_game",
-            title="Run Stockfish",
-            body=(
-                "Evaluates every move, detects tactics, and scores accuracy. "
-                "The tour resumes once finished."
-            ),
+            title=lambda: tr("tour.journey.analyze_game.title"),
+            body=lambda: tr("tour.journey.analyze_game.body"),
             since=APP_VERSION,
             target=anchors.analyze_button,
             prepare=lambda host: _switch_page(host, PAGE_ANALYSIS),
             interactive=True,
-            action_label="Analyze Game",
+            action_label=lambda: tr("tour.journey.analyze_game.action"),
             action=_start_analysis,
             require_action=True,
         ),
         TourStep(
             id="journey.engine_lines",
-            title="Move quality & engine lines",
-            body=(
-                "Each move gets a quality badge alongside Stockfish's top "
-                "continuations."
-            ),
+            title=lambda: tr("tour.journey.engine_lines.title"),
+            body=lambda: tr("tour.journey.engine_lines.body"),
             since=APP_VERSION,
             target=anchors.engine_lines,
             prepare=_prepare_analysis_eval,
         ),
         TourStep(
             id="journey.analysis_tabs",
-            title="Report, Coach & Tactics",
-            body=(
-                "Switch tabs for accuracy gauges, full-game summaries, AI "
-                "explanations, and motifs."
-            ),
+            title=lambda: tr("tour.journey.analysis_tabs.title"),
+            body=lambda: tr("tour.journey.analysis_tabs.body"),
             since=APP_VERSION,
             target=anchors.analysis_tabs,
         ),
         TourStep(
             id="journey.variations",
-            title="Branch into variations",
-            body=(
-                "Click any engine line here to enter variation mode — then play "
-                "moves on the board without altering your saved game."
-            ),
+            title=lambda: tr("tour.journey.variations.title"),
+            body=lambda: tr("tour.journey.variations.body"),
             since=APP_VERSION,
             target=anchors.variation_entry,
             prepare=_prepare_analysis_eval,
         ),
         TourStep(
             id="journey.explore_from_here",
-            title="Explore from here",
-            body=(
-                "Send this exact position to the Explorer sandbox to play free "
-                "moves, browse opening books, and see live engine lines."
-            ),
+            title=lambda: tr("tour.journey.explore_from_here.title"),
+            body=lambda: tr("tour.journey.explore_from_here.body"),
             since=APP_VERSION,
             target=anchors.explore_button,
             prepare=lambda host: _switch_page(host, PAGE_ANALYSIS),
             interactive=True,
-            action_label="Explore from here",
+            action_label=lambda: tr("tour.journey.explore_from_here.action"),
             action=_trigger_explore_from_here,
             require_action=True,
         ),
         TourStep(
             id="journey.handoff_explore",
-            title="Explorer sandbox",
-            body=(
-                "Play moves freely on the board, inspect live Stockfish "
-                "lines, and compare Book Moves."
-            ),
+            title=lambda: tr("tour.journey.handoff_explore.title"),
+            body=lambda: tr("tour.journey.handoff_explore.body"),
             since=APP_VERSION,
             target=anchors.explorer_board,
             prepare=_prepare_explorer_handoff,
         ),
         TourStep(
             id="journey.handoff_history",
-            title="History",
-            body="Search, filter, or export your saved archive.",
+            title=lambda: tr("tour.journey.handoff_history.title"),
+            body=lambda: tr("tour.journey.handoff_history.body"),
             since=APP_VERSION,
             target=anchors.journey_history_filters,
             prepare=lambda host: (
@@ -320,11 +285,8 @@ TOUR = Tour(
         ),
         TourStep(
             id="journey.handoff_stats",
-            title="Performance Stats",
-            body=(
-                "Track accuracy trends, phase precision, and tactical patterns "
-                "across your games."
-            ),
+            title=lambda: tr("tour.journey.handoff_stats.title"),
+            body=lambda: tr("tour.journey.handoff_stats.body"),
             since=APP_VERSION,
             target=anchors.metrics_ready_stats,
             prepare=lambda host: (
@@ -341,11 +303,8 @@ TOUR = Tour(
         ),
         TourStep(
             id="journey.handoff_settings",
-            title="Settings",
-            body=(
-                "Manage Stockfish, player usernames (to unlock Stats), "
-                "AI Coach, themes, and replay tours here."
-            ),
+            title=lambda: tr("tour.journey.handoff_settings.title"),
+            body=lambda: tr("tour.journey.handoff_settings.body"),
             since=APP_VERSION,
             target=anchors.settings_categories,
             prepare=lambda host: _switch_page(host, PAGE_SETTINGS),

@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from src.config.tour.registry import Tour, TourStep
+from src.config.tour.registry import Tour, TourStep, resolve_tour_text
 from src.gui.components import (
     Button,
     ButtonSize,
@@ -38,6 +38,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets
 from src.gui.utils.debounce import Debouncer
+from src.i18n import tr
 
 BUBBLE_WIDTH = 408
 BUBBLE_CONTENT_WIDTH = 364
@@ -119,7 +120,7 @@ class TourBubble(Card):
         )
         self._overlay = overlay
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("Guided tour")
+        self.setAccessibleName(tr("tour.overlay.accessible_name"))
         self._opacity = QGraphicsOpacityEffect(self)
         self._opacity.setOpacity(1.0)
         self.setGraphicsEffect(self._opacity)
@@ -135,17 +136,17 @@ class TourBubble(Card):
         self.chapter_label = Label(
             "", role=TextRole.MICRO, tone=TextTone.ACCENT, weight=700
         )
-        self.chapter_label.setAccessibleName("Tour progress")
+        self.chapter_label.setAccessibleName(tr("tour.overlay.progress_a11y"))
         top.addWidget(self.chapter_label)
         top.addStretch(1)
         self.skip_btn = Button(
-            "Skip",
+            tr("action.skip"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
-            tooltip="Skip tour (Esc)",
+            tooltip=tr("tour.overlay.skip_tooltip"),
             on_click=self._on_skip,
         )
-        self.skip_btn.setAccessibleName("Skip tour")
+        self.skip_btn.setAccessibleName(tr("tour.overlay.skip_a11y"))
         top.addWidget(self.skip_btn)
         self.close_btn = Button(
             "",
@@ -153,10 +154,10 @@ class TourBubble(Card):
             ButtonSize.SM,
             icon="times",
             icon_position="only",
-            tooltip="Close tour (Esc)",
+            tooltip=tr("tour.overlay.close_tooltip"),
             on_click=self._on_close,
         )
-        self.close_btn.setAccessibleName("Close tour")
+        self.close_btn.setAccessibleName(tr("tour.overlay.close_a11y"))
         top.addWidget(self.close_btn)
         layout.addLayout(top)
 
@@ -206,13 +207,13 @@ class TourBubble(Card):
         nav.setContentsMargins(0, 6, 0, 0)
         nav.setSpacing(8)
         self.back_btn = Button(
-            "Back",
+            tr("action.back"),
             ButtonVariant.FILLED,
             ButtonSize.SM,
             icon="arrow-left",
             on_click=self._on_back,
         )
-        self.back_btn.setAccessibleName("Previous tour step")
+        self.back_btn.setAccessibleName(tr("tour.overlay.back_a11y"))
         nav.addWidget(self.back_btn)
         nav.addStretch(1)
         self.cta_btn = Button(
@@ -226,14 +227,14 @@ class TourBubble(Card):
         self.cta_btn.hide()
         nav.addWidget(self.cta_btn)
         self.next_btn = Button(
-            "Next",
+            tr("action.next"),
             ButtonVariant.PRIMARY,
             ButtonSize.SM,
             icon="arrow-right",
             icon_position="right",
             on_click=self._on_next,
         )
-        self.next_btn.setAccessibleName("Next tour step")
+        self.next_btn.setAccessibleName(tr("tour.overlay.next_a11y"))
         nav.addWidget(self.next_btn)
         layout.addLayout(nav)
 
@@ -261,7 +262,7 @@ class TourOverlay(QWidget):
         self.manager = manager
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setAccessibleName("Guided tour backdrop")
+        self.setAccessibleName(tr("tour.overlay.backdrop_a11y"))
         self.setGeometry(parent.rect())
 
         self.bubble = TourBubble(parent, self)
@@ -429,28 +430,36 @@ class TourOverlay(QWidget):
     def _apply_content(
         self, tour: Tour, step: TourStep, index: int, total: int
     ) -> None:
-        chapter = (tour.title or "Guided tour").upper()
+        chapter = (
+            resolve_tour_text(tour.title) or tr("tour.overlay.accessible_name")
+        ).upper()
         if tour.kind == "journey":
             self.bubble.chapter_label.setText(chapter)
         else:
             self.bubble.chapter_label.setText(
-                f"{chapter}  ·  STEP {index + 1} OF {total}"
+                tr(
+                    "tour.overlay.step_chapter",
+                    chapter=chapter,
+                    current=index + 1,
+                    total=total,
+                )
             )
         override_active = self._override_step_id == step.id
         title = (
             self._override_title
             if override_active and self._override_title is not None
-            else step.title
+            else resolve_tour_text(step.title)
         )
         body = (
             self._override_body
             if override_active and self._override_body is not None
-            else step.body
+            else resolve_tour_text(step.body)
         )
         self.bubble.title_label.setText(title)
         self.bubble.body_label.setText(body)
 
-        has_cta = bool(step.action_label and step.action is not None)
+        action_label = resolve_tour_text(step.action_label)
+        has_cta = bool(action_label and step.action is not None)
         allow_next = (not step.require_action) or (
             override_active and self._override_allow_next
         )
@@ -461,8 +470,8 @@ class TourOverlay(QWidget):
                 else ButtonVariant.TONAL
             )
             self.bubble.cta_btn.set_variant(variant)
-            self.bubble.cta_btn.setText(step.action_label or "")
-            self.bubble.cta_btn.setAccessibleName(step.action_label or "")
+            self.bubble.cta_btn.setText(action_label)
+            self.bubble.cta_btn.setAccessibleName(action_label)
             self.bubble.cta_btn.show()
         else:
             self.bubble.cta_btn.hide()
@@ -470,9 +479,9 @@ class TourOverlay(QWidget):
         self.bubble.back_btn.setEnabled(index > 0)
         self.bubble.next_btn.setVisible(allow_next)
         last = index >= total - 1
-        self.bubble.next_btn.setText("Finish" if last else "Next")
+        self.bubble.next_btn.setText(tr("action.finish") if last else tr("action.next"))
         self.bubble.next_btn.setAccessibleName(
-            "Finish tour" if last else "Next tour step"
+            tr("tour.overlay.finish_a11y") if last else tr("tour.overlay.next_a11y")
         )
 
     def _size_bubble(self) -> None:
@@ -842,12 +851,14 @@ class TourOverlay(QWidget):
             return
         # PyQt6 does not expose QAccessibleEvent, so focus plus a fresh
         # accessible name is the announcement surface screen readers receive.
-        name = (
-            f"Tour step {self._index + 1} of {self._total}: "
-            f"{self._step.title}"
+        name = tr(
+            "tour.overlay.step_a11y",
+            current=self._index + 1,
+            total=self._total,
+            title=resolve_tour_text(self._step.title),
         )
         self.bubble.setAccessibleName(name)
-        self.bubble.setAccessibleDescription(self._step.body)
+        self.bubble.setAccessibleDescription(resolve_tour_text(self._step.body))
 
     # ------------------------------------------------------------------
     # Events

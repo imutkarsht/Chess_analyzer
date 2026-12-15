@@ -34,6 +34,7 @@ from src.gui.icons import IconSpec
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets, ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
 CARD_DRAG_MIME = "application/x-card-item"
 _DEFAULT_ID_PREFIX = "card"
@@ -728,7 +729,7 @@ class Card(QFrame):
             if need_handle and self._drag_handle is None:
                 handle = IconLabel("grip-vertical", size=15, tone=TextTone.MUTED, parent=self)
                 handle.setObjectName("CardDragHandle")
-                handle.setToolTip("Drag to reorder")
+                handle.setToolTip(tr("controls.card.drag_reorder_tooltip"))
                 handle.setCursor(Qt.CursorShape.OpenHandCursor)
                 self._drag_handle = handle
                 row.addWidget(handle, 0, Qt.AlignmentFlag.AlignVCenter)

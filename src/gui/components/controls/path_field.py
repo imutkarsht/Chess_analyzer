@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from src.gui.components.controls.button import Button, ButtonVariant
 from src.gui.components.controls.input import Input
+from src.i18n import tr
 
 
 class PathField(QWidget):
@@ -33,10 +34,10 @@ class PathField(QWidget):
         layout.addWidget(self.line_edit, 1)
 
         self.browse_btn = Button(
-            "Browse",
+            tr("controls.path.browse"),
             ButtonVariant.FILLED,
             icon="folder-open",
-            tooltip="Choose a file",
+            tooltip=tr("controls.path.browse_tooltip"),
             on_click=browse_callback,
             parent=self,
         )
@@ -47,10 +48,10 @@ class PathField(QWidget):
         self.clear_btn = None
         if clear_callback is not None:
             self.clear_btn = Button(
-                "Clear",
+                tr("action.clear"),
                 ButtonVariant.FILLED,
                 icon="times",
-                tooltip="Clear the path",
+                tooltip=tr("controls.path.clear_tooltip"),
                 on_click=clear_callback,
                 parent=self,
             )

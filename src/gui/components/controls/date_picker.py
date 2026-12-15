@@ -52,6 +52,7 @@ from src.gui.components.display.label import Label
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole
+from src.i18n import tr
 
 _FIELD_HEIGHT = 44
 _COMPACT_FIELD_HEIGHT = 38
@@ -209,7 +210,7 @@ class _CalendarPopup(QFrame):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("Calendar")
+        self.setAccessibleName(tr("controls.date_picker.calendar_a11y"))
 
         self._minimum = minimum
         self._maximum = maximum
@@ -277,7 +278,7 @@ class _CalendarPopup(QFrame):
             icon="chevron-left",
             icon_position="only",
             icon_size=18,
-            tooltip="Previous month",
+            tooltip=tr("controls.date_picker.prev_month"),
             on_click=lambda: self._change_month(-1),
         )
         self._next_btn = Button(
@@ -286,7 +287,7 @@ class _CalendarPopup(QFrame):
             icon="chevron-right",
             icon_position="only",
             icon_size=18,
-            tooltip="Next month",
+            tooltip=tr("controls.date_picker.next_month"),
             on_click=lambda: self._change_month(1),
         )
         for button in (self._prev_btn, self._next_btn):
@@ -328,13 +329,13 @@ class _CalendarPopup(QFrame):
         footer.setSpacing(8)
         footer.addStretch(1)
         self._today_btn = Button(
-            "Today",
+            tr("controls.date_picker.today"),
             ButtonVariant.LINK,
             ButtonSize.SM,
             on_click=self._select_today,
         )
         self._clear_btn = Button(
-            "Clear",
+            tr("action.clear"),
             ButtonVariant.LINK,
             ButtonSize.SM,
             on_click=self.clearRequested.emit,
@@ -363,7 +364,7 @@ class _CalendarPopup(QFrame):
             icon="arrow-left",
             icon_position="only",
             icon_size=16,
-            tooltip="Back to calendar",
+            tooltip=tr("controls.date_picker.back_to_calendar"),
             on_click=self._show_day_page,
         )
         self._prev_year_btn = Button(
@@ -372,7 +373,7 @@ class _CalendarPopup(QFrame):
             icon="chevron-left",
             icon_position="only",
             icon_size=18,
-            tooltip="Previous year",
+            tooltip=tr("controls.date_picker.prev_year"),
             on_click=lambda: self._change_year(-1),
         )
         self._next_year_btn = Button(
@@ -381,7 +382,7 @@ class _CalendarPopup(QFrame):
             icon="chevron-right",
             icon_position="only",
             icon_size=18,
-            tooltip="Next year",
+            tooltip=tr("controls.date_picker.next_year"),
             on_click=lambda: self._change_year(1),
         )
         for button in (self._back_btn, self._prev_year_btn, self._next_year_btn):
@@ -737,7 +738,7 @@ class DatePicker(QWidget):
         self.setFixedHeight(self._field_height + (_LABEL_OFFSET if label else 0))
         self._edit = QLineEdit(self)
         self.setFocusProxy(self._edit)
-        self.setAccessibleName(label or "Date")
+        self.setAccessibleName(label or tr("controls.date_picker.date_a11y"))
 
         self._label_widget: Label | None = None
         if label:
@@ -766,12 +767,12 @@ class DatePicker(QWidget):
             icon="calendar-alt",
             icon_position="only",
             icon_size=18,
-            tooltip="Choose date",
+            tooltip=tr("controls.date_picker.choose_date"),
             on_click=self._toggle_popup,
             parent=self,
         )
         self._icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._icon.setAccessibleName("Choose date")
+        self._icon.setAccessibleName(tr("controls.date_picker.choose_date"))
 
         manager = ThemeManager.instance()
         manager.theme_changed.connect(self._on_theme_changed)

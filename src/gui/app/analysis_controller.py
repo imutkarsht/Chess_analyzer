@@ -243,16 +243,23 @@ class AnalysisController(QObject):
             current_id = getattr(self.host.current_game, "game_id", None)
             if current_id and current_id == coordinator.active_game_id:
                 self.host.btn_analyze.setText(
-                    f"In batch ({coordinator.active_position}/{coordinator.batch_total})"
+                    tr(
+                        "analysis.header.in_batch_btn",
+                        position=coordinator.active_position,
+                        total=coordinator.batch_total,
+                    )
                 )
                 self.host.btn_analyze.setToolTip(
-                    "This game is being analyzed in the batch "
-                    f"({coordinator.active_position}/{coordinator.batch_total})"
+                    tr(
+                        "analysis.header.in_batch_tooltip",
+                        position=coordinator.active_position,
+                        total=coordinator.batch_total,
+                    )
                 )
             else:
-                self.host.btn_analyze.setText("Batch analysis running")
+                self.host.btn_analyze.setText(tr("analysis.header.batch_running_btn"))
                 self.host.btn_analyze.setToolTip(
-                    "Pause or cancel the batch from History before analyzing another game"
+                    tr("analysis.header.batch_running_tooltip")
                 )
             self.host.btn_analyze.set_danger(False)
             self.host.btn_analyze.set_icon_spec("lock")
@@ -265,8 +272,8 @@ class AnalysisController(QObject):
             pass
 
         if running:
-            self.host.btn_analyze.setText("Stop Analysis")
-            self.host.btn_analyze.setToolTip("Stop the running analysis")
+            self.host.btn_analyze.setText(tr("analysis.header.stop_btn"))
+            self.host.btn_analyze.setToolTip(tr("analysis.header.stop_tooltip"))
             self.host.btn_analyze.set_danger(True)
             self.host.btn_analyze.set_icon_spec("stop")
             self.host.btn_analyze.clicked.connect(self.stop_analysis)
@@ -282,20 +289,26 @@ class AnalysisController(QObject):
                 total = getattr(self.host.current_game, "total_moves_count", 0) or len(
                     getattr(self.host.current_game, "moves", [])
                 )
-                self.host.btn_analyze.setText(f"Resume ({analyzed}/{total})")
-                self.host.btn_analyze.setToolTip("Resume the paused analysis")
+                self.host.btn_analyze.setText(
+                    tr(
+                        "analysis.header.resume_btn",
+                        analyzed=analyzed,
+                        total=total,
+                    )
+                )
+                self.host.btn_analyze.setToolTip(tr("analysis.header.resume_tooltip"))
                 self.host.btn_analyze.set_danger(False)
                 self.host.btn_analyze.set_icon_spec("play")
                 self.host.btn_analyze.clicked.connect(lambda: self.start_analysis(resume=True))
             elif game_status == "completed":
-                self.host.btn_analyze.setText("Reanalyze Game")
-                self.host.btn_analyze.setToolTip("Run the analysis again")
+                self.host.btn_analyze.setText(tr("analysis.header.reanalyze_btn"))
+                self.host.btn_analyze.setToolTip(tr("analysis.header.reanalyze_tooltip"))
                 self.host.btn_analyze.set_danger(False)
                 self.host.btn_analyze.set_icon_spec("sync-alt")
                 self.host.btn_analyze.clicked.connect(lambda: self.start_analysis(resume=False))
             else:
-                self.host.btn_analyze.setText("Analyze Game")
-                self.host.btn_analyze.setToolTip("Analyze this game with Stockfish")
+                self.host.btn_analyze.setText(tr("analysis.header.analyze_btn"))
+                self.host.btn_analyze.setToolTip(tr("analysis.header.analyze_tooltip"))
                 self.host.btn_analyze.set_danger(False)
                 self.host.btn_analyze.set_icon_spec("play")
                 self.host.btn_analyze.clicked.connect(lambda: self.start_analysis(resume=False))

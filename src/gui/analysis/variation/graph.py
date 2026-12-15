@@ -32,6 +32,7 @@ from src.gui.components import (
 )
 from src.gui.icons import HAS_QTAWESOME, IconSpec
 from src.gui.styles import Styles
+from src.i18n import tr, trn
 from src.utils.format_utils import format_eval
 
 COL_W = 58
@@ -56,7 +57,7 @@ class _BranchChip(QFrame):
         self._color = color
         self._active = active
         self.setObjectName("BranchChip")
-        self.setAccessibleName(f"Branch {name}")
+        self.setAccessibleName(tr("variation.branch.a11y", name=name))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_menu)
@@ -81,8 +82,8 @@ class _BranchChip(QFrame):
         self.btn_delete.setFixedSize(13, 13)
         self.btn_delete.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_delete.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_delete.setToolTip("Delete this branch")
-        self.btn_delete.setAccessibleName("Delete this branch")
+        self.btn_delete.setToolTip(tr("variation.branch.delete_this_tooltip"))
+        self.btn_delete.setAccessibleName(tr("variation.branch.delete_this_tooltip"))
         self.btn_delete.hide()
         self.btn_delete.clicked.connect(lambda: self.delete_requested.emit(self.branch_id))
         layout.addWidget(self.btn_delete, 0)
@@ -117,8 +118,8 @@ class _BranchChip(QFrame):
 
     def _show_menu(self, pos: QPoint):
         menu = QMenu(self)
-        rename = menu.addAction("Rename branch")
-        delete = menu.addAction("Delete branch")
+        rename = menu.addAction(tr("variation.branch.rename_action"))
+        delete = menu.addAction(tr("variation.branch.delete_action"))
         chosen = menu.exec(self.mapToGlobal(pos))
         if chosen is rename:
             self.rename_requested.emit(self.branch_id)
@@ -149,7 +150,7 @@ class _VariationCanvas(QWidget):
         self.pills: dict[int, QPushButton] = {}
         Styles.apply_transparent(self, borderless=False)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip("Drag to pan · Scroll vertically · Shift-scroll horizontally")
+        self.setToolTip(tr("variation.canvas.pan_tooltip"))
 
     def wheelEvent(self, event):
         self._pan_wheel(event)
@@ -304,7 +305,7 @@ class VariationGraph(QFrame):
         self.lbl_icon = IconLabel(size=16, fallback="⑂", tone=TextTone.ACCENT)
         header.addWidget(self.lbl_icon)
 
-        self.lbl_title = Label("Variations", role=TextRole.BODY, size=12, weight=700)
+        self.lbl_title = Label(tr("variation.title"), role=TextRole.BODY, size=12, weight=700)
         header.addWidget(self.lbl_title)
 
         self.lbl_context = ElidedLabel("", role=TextRole.MICRO, tone=TextTone.SECONDARY)
@@ -313,16 +314,16 @@ class VariationGraph(QFrame):
         header.addWidget(self.lbl_context, 1)
 
         self.btn_best = self._action_button(
-            "play", "▶", "Play the engine's best move"
+            "play", "▶", tr("variation.action.play_best_tooltip")
         )
         self.btn_undo = self._action_button(
-            "undo", "↶", "Undo the last variation move (←)"
+            "undo", "↶", tr("variation.action.undo_tooltip")
         )
         self.btn_reset = self._action_button(
-            "home", "⌂", "Return to the branch point (Home)"
+            "home", "⌂", tr("variation.action.reset_tooltip")
         )
         self.btn_exit = self._action_button(
-            "times", "✕", "Exit Explore and return to the game (Esc)"
+            "times", "✕", tr("variation.action.exit_tooltip")
         )
         self.btn_best.clicked.connect(lambda _checked=False: self.play_best_requested.emit())
         self.btn_undo.clicked.connect(lambda _checked=False: self.undo_requested.emit())
@@ -512,12 +513,12 @@ class VariationGraph(QFrame):
             root.node_id,
             active=root.node_id == self.active_node_id,
         )
-        root_pill.setToolTip("Game position")
-        root_pill.setAccessibleName("Game position")
+        root_pill.setToolTip(tr("variation.root.tooltip"))
+        root_pill.setAccessibleName(tr("variation.root.tooltip"))
         root_pill.setProperty("variationRoot", True)
         root_pill.style().unpolish(root_pill)
         root_pill.style().polish(root_pill)
-        self._node_names[root.node_id] = "Game"
+        self._node_names[root.node_id] = tr("variation.root.name")
         pills[root.node_id] = root_pill
 
         for branch in self.tree.branches:
@@ -570,7 +571,9 @@ class VariationGraph(QFrame):
 
         self._render_ghost()
         self.canvas.update()
-        self.lbl_title.setText(f"Variations · {self.tree.branch_count()}")
+        self.lbl_title.setText(
+            tr("variation.title_count", count=self.tree.branch_count())
+        )
         self._scroll_to_active(active_node)
 
     def _make_pill(self, text: str, color: str, node_id: int, active: bool) -> QPushButton:
@@ -629,8 +632,12 @@ class VariationGraph(QFrame):
             center_y = PAD_Y + branch.lane * LANE_H + LANE_H // 2
             chip.move(center_x - width // 2, center_y - CHIP_H // 2)
             chip.setToolTip(
-                f"{branch.name} line · {len(self.tree.branch_moves(branch))} moves\n"
-                "Open branch tip · Double-click to rename"
+                trn(
+                    "variation.branch.chip_tooltip",
+                    len(self.tree.branch_moves(branch)),
+                    name=branch.name,
+                    count=len(self.tree.branch_moves(branch)),
+                )
             )
             chip.show()
             self._chips[branch.branch_id] = chip
@@ -661,8 +668,9 @@ class VariationGraph(QFrame):
         )
         self._ghost.setText(self._ghost_san)
         self._ghost.setToolTip(
-            f"Engine best: {self._ghost_san}"
-            + (f" ({self._ghost_eval})" if self._ghost_eval else "")
+            tr("variation.ghost.tooltip_eval", san=self._ghost_san, eval=self._ghost_eval)
+            if self._ghost_eval
+            else tr("variation.ghost.tooltip", san=self._ghost_san)
         )
         self._ghost.setFixedHeight(NODE_H)
         width = min(64, max(42, 14 + 7 * len(self._ghost_san)))

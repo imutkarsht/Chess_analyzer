@@ -26,7 +26,6 @@ from src.utils.logger import logger
 
 # Tabs that only make sense once the game has analysis results.
 _TABS_REQUIRING_ANALYSIS = (1, 2, 3)
-_TAB_LOCK_HINT = "Analyze this game to unlock this tab"
 
 
 class AnalysisPanel(QWidget):
@@ -59,12 +58,12 @@ class AnalysisPanel(QWidget):
         self.evaluation_tab = EvaluationTab()
         self.evaluation_tab.cache_toggled.connect(self.cache_toggled.emit)
         self.evaluation_tab.variation_requested.connect(self.variation_requested.emit)
-        self.tabs.add_tab("Evaluation", self.evaluation_tab)
+        self.tabs.add_tab(tr("analysis.tab.evaluation"), self.evaluation_tab)
         self._apply_tabs_style()
 
         # --- Tab 2: Report ---
         self.report_tab = ReportTab()
-        self.tabs.add_tab("Report", self.report_tab)
+        self.tabs.add_tab(tr("analysis.tab.report"), self.report_tab)
 
         # --- Tab 3: Coach ---
         self.coach_tab = CoachTab(GroqService())
@@ -72,12 +71,12 @@ class AnalysisPanel(QWidget):
         self.coach_tab.line_requested.connect(self.line_requested.emit)
         self.coach_tab.lines_requested.connect(self._on_coach_lines_requested)
         self.coach_tab.variation_requested.connect(self.variation_requested.emit)
-        self._coach_tab_index = self.tabs.add_tab("Coach", self.coach_tab)
+        self._coach_tab_index = self.tabs.add_tab(tr("analysis.tab.coach"), self.coach_tab)
 
         # --- Tab 4: Tactics ---
         self.tactics_tab = TacticsTab()
         self.tactics_tab.move_requested.connect(self.move_requested.emit)
-        self._tactics_tab_index = self.tabs.add_tab("Tactics", self.tactics_tab)
+        self._tactics_tab_index = self.tabs.add_tab(tr("analysis.tab.tactics"), self.tactics_tab)
         self._tactics_cache: dict[tuple[str, str], GameTacticsReport] = {}
 
         # Connect only once every tab exists: add_tab() selects the first tab.
@@ -173,7 +172,9 @@ class AnalysisPanel(QWidget):
         unlocked = self._analysis_tabs_unlocked()
         for index in _TABS_REQUIRING_ANALYSIS:
             self.tabs.set_tab_enabled(index, unlocked)
-            self.tabs.set_tab_tooltip(index, "" if unlocked else _TAB_LOCK_HINT)
+            self.tabs.set_tab_tooltip(
+                index, "" if unlocked else tr("analysis.tab.locked_tooltip")
+            )
         if not unlocked and self.tabs.current_index() in _TABS_REQUIRING_ANALYSIS:
             self.tabs.set_current_index(0)
 

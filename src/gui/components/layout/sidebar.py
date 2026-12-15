@@ -5,6 +5,7 @@ from src.gui.components.controls.button import Button, ButtonVariant
 from src.gui.icons import IconSpec, IconStyleManager
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets, ThemeManager
+from src.i18n import tr
 from src.utils.config import ConfigManager
 
 QTAWESOME_ICONS = {
@@ -46,23 +47,23 @@ class Sidebar(QFrame):
         self.layout.setContentsMargins(6, 20, 6, 20)
         self.layout.setSpacing(6)
 
-        nav_specs = [
-            ("Analyze", "analyze.png", 0),
-            ("Explorer", "explorer.png", 1),
-            ("History", "history.png", 2),
-            ("Stats", "stats.png", 3),
-            ("Settings", "settings.png", 4),
-        ]
+        self._nav_specs = (
+            (lambda: tr("nav.analysis"), "analyze.png", 0),
+            (lambda: tr("nav.explorer"), "explorer.png", 1),
+            (lambda: tr("nav.history"), "history.png", 2),
+            (lambda: tr("nav.stats"), "stats.png", 3),
+            (lambda: tr("nav.settings"), "settings.png", 4),
+        )
 
         self._nav_buttons = []
-        for text, icon_name, idx in nav_specs:
-            btn = self._make_nav_button(text, icon_name, idx)
+        for label_fn, icon_name, idx in self._nav_specs:
+            btn = self._make_nav_button(label_fn(), icon_name, idx)
             self._nav_buttons.append(btn)
             self.layout.addWidget(btn)
 
         self.layout.addStretch()
 
-        self.btn_help = self._make_nav_button("Help (F1)", "help.png", -1)
+        self.btn_help = self._make_nav_button(tr("nav.help"), "help.png", -1)
         self.btn_help.clicked.connect(self.show_help)
         self.layout.addWidget(self.btn_help)
 
@@ -75,7 +76,7 @@ class Sidebar(QFrame):
         self.btn_collapse.setFixedHeight(40)
         self.layout.addWidget(self.btn_collapse)
 
-        self.btn_exit = self._make_nav_button("Exit", "exit.png", -1)
+        self.btn_exit = self._make_nav_button(tr("nav.exit"), "exit.png", -1)
         self.btn_exit.clicked.connect(QApplication.instance().quit)
         self.layout.addWidget(self.btn_exit)
 
@@ -145,39 +146,35 @@ class Sidebar(QFrame):
 
     def apply_style(self, *_args):
         """Re-tint navigation icons; the frame chrome is owned by the global QSS."""
-        nav_specs = [
-            ("Analyze", "analyze.png", 0),
-            ("Explorer", "explorer.png", 1),
-            ("History", "history.png", 2),
-            ("Stats", "stats.png", 3),
-            ("Settings", "settings.png", 4),
-        ]
-        for btn, (_text, icon_name, _idx) in zip(self._nav_buttons, nav_specs, strict=False):
+        for btn, (_label_fn, icon_name, _idx) in zip(
+            self._nav_buttons, self._nav_specs, strict=False
+        ):
             self._apply_icon(btn, icon_name)
         self._apply_icon(self.btn_help, "help.png")
         self._apply_icon(self.btn_exit, "exit.png")
         self._update_collapse_icon()
 
     def _update_labels_and_icons(self):
-        nav_texts = ["Analyze", "Explorer", "History", "Stats", "Settings"]
         align = "center" if self._collapsed else "left"
-        for btn, txt in zip(self._nav_buttons, nav_texts, strict=False):
+        for btn, (label_fn, _icon_name, _idx) in zip(
+            self._nav_buttons, self._nav_specs, strict=False
+        ):
+            txt = label_fn()
             btn.setText(txt if not self._collapsed else "")
             btn.set_align(align)
             btn.setAccessibleName(txt)
             btn.setToolTip(txt if self._collapsed else "")
-        for btn, txt in ((self.btn_help, "Help (F1)"), (self.btn_exit, "Exit")):
+        for btn, txt in ((self.btn_help, tr("nav.help")), (self.btn_exit, tr("nav.exit"))):
             btn.setText(txt if not self._collapsed else "")
             btn.set_align(align)
             btn.setAccessibleName(txt)
             btn.setToolTip(txt if self._collapsed else "")
         self.btn_collapse.set_align(align)
-        self.btn_collapse.setAccessibleName(
-            "Expand sidebar" if self._collapsed else "Collapse sidebar"
+        collapse_label = (
+            tr("nav.expand_sidebar") if self._collapsed else tr("nav.collapse_sidebar")
         )
-        self.btn_collapse.setToolTip(
-            "Expand sidebar" if self._collapsed else "Collapse sidebar"
-        )
+        self.btn_collapse.setAccessibleName(collapse_label)
+        self.btn_collapse.setToolTip(collapse_label)
         self._labels_visible = not self._collapsed
         self._update_collapse_icon()
 
@@ -194,16 +191,9 @@ class Sidebar(QFrame):
             self._set_collapsed(False)
 
     def set_active(self, index):
-        nav_specs = [
-            ("Analyze", "analyze.png", 0),
-            ("Explorer", "explorer.png", 1),
-            ("History", "history.png", 2),
-            ("Stats", "stats.png", 3),
-            ("Settings", "settings.png", 4),
-        ]
         for i, btn in enumerate(self._nav_buttons):
             btn.setChecked(i == index)
-            self._apply_icon(btn, nav_specs[i][1])
+            self._apply_icon(btn, self._nav_specs[i][1])
 
     def toggle_collapse(self):
         if self._animating:

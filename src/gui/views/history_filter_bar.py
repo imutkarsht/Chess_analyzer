@@ -43,6 +43,7 @@ from src.gui.components import (
 )
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets, ThemeManager
+from src.i18n import tr, trn
 
 
 class HistoryFilterBar(QWidget):
@@ -86,12 +87,12 @@ class HistoryFilterBar(QWidget):
         layout.setSpacing(12)
 
         self.search_input = Input(
-            placeholder="Search player, opening, date...",
+            placeholder=tr("history.filter.search_placeholder"),
             variant=InputVariant.SEARCH,
             size=InputSize.MD,
             clearable=True,
         )
-        self.search_input.setAccessibleName("Search games")
+        self.search_input.setAccessibleName(tr("history.filter.search_a11y"))
         self.search_input.setMinimumWidth(220)
         self.search_input.setMaximumWidth(380)
         self.search_input.textChanged.connect(
@@ -100,32 +101,32 @@ class HistoryFilterBar(QWidget):
         layout.addWidget(self.search_input, 1)
 
         self.btn_filters = Button(
-            "Filters",
+            tr("history.filter.button"),
             ButtonVariant.HOLLOW,
             ButtonSize.MD,
             icon="filter",
             checkable=True,
-            tooltip="Show game filters",
+            tooltip=tr("history.filter.button_tooltip"),
             on_click=self._toggle_panel,
         )
-        self.btn_filters.setAccessibleName("Filters")
+        self.btn_filters.setAccessibleName(tr("history.filter.button"))
         layout.addWidget(self.btn_filters)
 
         layout.addStretch()
 
         self.sort_dropdown = Select(
             [
-                ("Newest First", "newest"),
-                ("Oldest First", "oldest"),
-                ("Most Moves", "most_moves"),
-                ("Fewest Moves", "fewest_moves"),
+                (tr("history.sort.newest"), "newest"),
+                (tr("history.sort.oldest"), "oldest"),
+                (tr("history.sort.most_moves"), "most_moves"),
+                (tr("history.sort.fewest_moves"), "fewest_moves"),
             ],
             size=SelectSize.SM,
             min_width=150,
-            accessible_name="Sort games",
+            accessible_name=tr("history.sort.a11y"),
             on_change=lambda _value: self.sort_changed.emit(),
         )
-        self.sort_dropdown.setToolTip("Choose the game list order")
+        self.sort_dropdown.setToolTip(tr("history.sort.tooltip"))
         layout.addWidget(self.sort_dropdown)
 
     def _build_tokens(self) -> None:
@@ -163,20 +164,20 @@ class HistoryFilterBar(QWidget):
         header = QHBoxLayout()
         header.setSpacing(8)
         title = Label(
-            "Filter games",
+            tr("history.filter.panel_title"),
             role=TextRole.BODY_STRONG,
             weight=600,
         )
         header.addWidget(title)
         header.addStretch()
         self.btn_reset = Button(
-            "Clear filters",
+            tr("empty.history.clear_filters"),
             ButtonVariant.LINK,
             ButtonSize.SM,
-            tooltip="Clear the search and all filters",
+            tooltip=tr("history.filter.clear_tooltip"),
             on_click=lambda: self.reset_filters(),
         )
-        self.btn_reset.setAccessibleName("Clear all filters")
+        self.btn_reset.setAccessibleName(tr("history.filter.clear_a11y"))
         header.addWidget(self.btn_reset)
         layout.addLayout(header)
 
@@ -188,14 +189,14 @@ class HistoryFilterBar(QWidget):
 
         self.result_filter = Select(
             [
-                ("All results", ""),
-                ("Wins", RESULT_WIN),
-                ("Losses", RESULT_LOSS),
-                ("Draws", RESULT_DRAW),
+                (tr("import.toolbar.result.all"), ""),
+                (tr("history.filter.result.wins"), RESULT_WIN),
+                (tr("history.filter.result.losses"), RESULT_LOSS),
+                (tr("history.filter.result.draws"), RESULT_DRAW),
             ],
             size=SelectSize.MD,
             min_width=180,
-            accessible_name="Result filter",
+            accessible_name=tr("history.filter.result_a11y"),
             on_change=lambda _value: self._on_filter_changed(),
         )
         self.result_filter.setSizePolicy(
@@ -204,17 +205,17 @@ class HistoryFilterBar(QWidget):
 
         self.type_filter = Select(
             [
-                ("All speeds", ""),
-                ("Bullet", "Bullet"),
-                ("Blitz", "Blitz"),
-                ("Rapid", "Rapid"),
-                ("Classical", "Classical"),
-                ("Daily", "Daily"),
-                ("UltraBullet", "UltraBullet"),
+                (tr("import.toolbar.speed.all"), ""),
+                (tr("settings.profile.rating.bullet"), "Bullet"),
+                (tr("settings.profile.rating.blitz"), "Blitz"),
+                (tr("settings.profile.rating.rapid"), "Rapid"),
+                (tr("settings.profile.rating.classical"), "Classical"),
+                (tr("settings.profile.rating.daily"), "Daily"),
+                (tr("history.filter.speed.ultrabullet"), "UltraBullet"),
             ],
             size=SelectSize.MD,
             min_width=180,
-            accessible_name="Time class filter",
+            accessible_name=tr("history.filter.speed_a11y"),
             on_change=lambda _value: self._on_filter_changed(),
         )
         self.type_filter.setSizePolicy(
@@ -223,14 +224,14 @@ class HistoryFilterBar(QWidget):
 
         self.source_filter = Select(
             [
-                ("All sources", ""),
-                ("Chess.com", "chesscom"),
-                ("Lichess", "lichess"),
-                ("File", "file"),
+                (tr("history.filter.source.all"), ""),
+                (tr("settings.integrations.platform.chesscom"), "chesscom"),
+                (tr("settings.integrations.platform.lichess"), "lichess"),
+                (tr("history.filter.source.file"), "file"),
             ],
             size=SelectSize.MD,
             min_width=180,
-            accessible_name="Source filter",
+            accessible_name=tr("history.filter.source_a11y"),
             on_change=lambda _value: self._on_filter_changed(),
         )
         self.source_filter.setSizePolicy(
@@ -239,10 +240,10 @@ class HistoryFilterBar(QWidget):
 
         self.analysis_filter = SegmentedControl(
             [
-                ("All", ""),
-                ("Analyzed", ANALYSIS_ANALYZED),
-                ("Unanalyzed", ANALYSIS_UNANALYZED),
-                ("Paused", ANALYSIS_PAUSED),
+                (tr("import.toolbar.history.all"), ""),
+                (tr("history.filter.analysis.analyzed"), ANALYSIS_ANALYZED),
+                (tr("history.filter.analysis.unanalyzed"), ANALYSIS_UNANALYZED),
+                (tr("history.filter.analysis.paused"), ANALYSIS_PAUSED),
             ],
             value="",
             size=ButtonSize.MD,
@@ -251,13 +252,13 @@ class HistoryFilterBar(QWidget):
         self.analysis_filter.valueChanged.connect(
             self._on_filter_changed
         )
-        self.analysis_filter.setAccessibleName("Analysis state filter")
+        self.analysis_filter.setAccessibleName(tr("history.filter.analysis_a11y"))
 
         self.ownership_filter = SegmentedControl(
             [
-                ("All", ""),
-                ("My games", OWNERSHIP_MINE),
-                ("Other games", OWNERSHIP_OTHER),
+                (tr("import.toolbar.history.all"), ""),
+                (tr("import.toolbar.result.my_games"), OWNERSHIP_MINE),
+                (tr("import.toolbar.result.not_my_games"), OWNERSHIP_OTHER),
             ],
             value="",
             size=ButtonSize.MD,
@@ -266,35 +267,35 @@ class HistoryFilterBar(QWidget):
         self.ownership_filter.valueChanged.connect(
             self._on_filter_changed
         )
-        self.ownership_filter.setAccessibleName("Game ownership filter")
+        self.ownership_filter.setAccessibleName(tr("history.filter.ownership_a11y"))
 
         grid.addWidget(
-            self._field("Result", self.result_filter), 0, 0
+            self._field(tr("history.filter.label.result"), self.result_filter), 0, 0
         )
         grid.addWidget(
-            self._field("Time class", self.type_filter), 0, 1
+            self._field(tr("history.filter.label.time_class"), self.type_filter), 0, 1
         )
         grid.addWidget(
-            self._field("Source", self.source_filter), 1, 0
+            self._field(tr("history.filter.label.source"), self.source_filter), 1, 0
         )
         grid.addWidget(
-            self._field("Games", self.ownership_filter), 1, 1
+            self._field(tr("history.filter.label.games"), self.ownership_filter), 1, 1
         )
         grid.addWidget(
-            self._field("Analysis", self.analysis_filter), 2, 0, 1, 2
+            self._field(tr("history.filter.label.analysis"), self.analysis_filter), 2, 0, 1, 2
         )
         layout.addLayout(grid)
 
         footer = QHBoxLayout()
         footer.addStretch()
         self.btn_done = Button(
-            "Done",
+            tr("action.done"),
             ButtonVariant.PRIMARY,
             ButtonSize.MD,
-            tooltip="Close the filter panel",
+            tooltip=tr("history.filter.done_tooltip"),
             on_click=self._close_panel,
         )
-        self.btn_done.setAccessibleName("Close filters")
+        self.btn_done.setAccessibleName(tr("history.filter.done_a11y"))
         footer.addWidget(self.btn_done)
         layout.addLayout(footer)
 
@@ -429,7 +430,7 @@ class HistoryFilterBar(QWidget):
             tokens.append(
                 (
                     "result",
-                    "Result",
+                    tr("history.filter.label.result"),
                     self.result_filter.current_text(),
                     colors.get(result, Styles.COLOR_TEXT_MUTED),
                 )
@@ -439,7 +440,7 @@ class HistoryFilterBar(QWidget):
             tokens.append(
                 (
                     "speed",
-                    "Time class",
+                    tr("history.filter.label.time_class"),
                     self.type_filter.current_text(),
                     Styles.COLOR_ACCENT,
                 )
@@ -449,7 +450,7 @@ class HistoryFilterBar(QWidget):
             tokens.append(
                 (
                     "source",
-                    "Source",
+                    tr("history.filter.label.source"),
                     self.source_filter.current_text(),
                     Styles.COLOR_TEXT_MUTED,
                 )
@@ -458,54 +459,65 @@ class HistoryFilterBar(QWidget):
         if analysis:
             labels = {
                 ANALYSIS_ANALYZED: (
-                    "Analyzed",
+                    tr("history.filter.analysis.analyzed"),
                     Styles.COLOR_GOOD,
                 ),
                 ANALYSIS_UNANALYZED: (
-                    "Unanalyzed",
+                    tr("history.filter.analysis.unanalyzed"),
                     Styles.COLOR_TEXT_MUTED,
                 ),
                 ANALYSIS_PAUSED: (
-                    "Paused",
+                    tr("history.filter.analysis.paused"),
                     Styles.COLOR_INACCURACY,
                 ),
             }
             label, color = labels[analysis]
-            tokens.append(("analysis", "Analysis", label, color))
+            tokens.append(("analysis", tr("history.filter.label.analysis"), label, color))
         ownership = self.ownership_filter.value()
         if ownership:
             labels = {
-                OWNERSHIP_MINE: ("My games", Styles.COLOR_ACCENT),
+                OWNERSHIP_MINE: (
+                    tr("import.toolbar.result.my_games"),
+                    Styles.COLOR_ACCENT,
+                ),
                 OWNERSHIP_OTHER: (
-                    "Other games",
+                    tr("import.toolbar.result.not_my_games"),
                     Styles.COLOR_TEXT_MUTED,
                 ),
             }
             label, color = labels[ownership]
-            tokens.append(("ownership", "Games", label, color))
+            tokens.append(("ownership", tr("history.filter.label.games"), label, color))
         return tokens
 
     def _sync_summary(self) -> None:
         tokens = self._active_tokens()
         count = len(tokens)
-        self.btn_filters.setText("Filters" if count == 0 else f"Filters · {count}")
+        self.btn_filters.setText(
+            tr("history.filter.button")
+            if count == 0
+            else tr("history.filter.button_active", count=count)
+        )
         self.btn_filters.setAccessibleName(
-            "Filters" if count == 0 else f"Filters, {count} active"
+            tr("history.filter.button")
+            if count == 0
+            else tr("history.filter.button_a11y_active", count=count)
         )
         self.btn_filters.setToolTip(
-            "Show game filters"
+            tr("history.filter.button_tooltip")
             if count == 0
-            else f"Show game filters ({count} active)"
+            else tr("history.filter.button_tooltip_active", count=count)
         )
         self._sync_count_label()
         self._rebuild_tokens(tokens)
 
     def _sync_count_label(self) -> None:
         count = len(self._active_tokens())
-        games = f"{self._result_count:,} " + (
-            "game" if self._result_count == 1 else "games"
+        games = trn(
+            "history.filter.count_games",
+            self._result_count,
+            count=f"{self._result_count:,}",
         )
-        filters = f"{count} " + ("filter" if count == 1 else "filters")
+        filters = trn("history.filter.count_filters", count, count=count)
         self.token_count_label.setText(f"{games} · {filters}")
 
     def _rebuild_tokens(
@@ -530,7 +542,9 @@ class HistoryFilterBar(QWidget):
             chip = FilterChip(
                 f"{category}: {value}",
                 dot_color=color,
-                accessible_label=f"{category} filter, {value}",
+                accessible_label=tr(
+                    "history.filter.chip_a11y", category=category, value=value
+                ),
             )
             chip.open_requested.connect(
                 lambda k=key: self._open_filter(k)
@@ -542,13 +556,13 @@ class HistoryFilterBar(QWidget):
             self.token_layout.addWidget(chip)
             chip.show()
         clear = Button(
-            "Clear filters",
+            tr("empty.history.clear_filters"),
             ButtonVariant.LINK,
             ButtonSize.SM,
-            tooltip="Clear the search and all filters",
+            tooltip=tr("history.filter.clear_tooltip"),
             on_click=lambda: self.reset_filters(),
         )
-        clear.setAccessibleName("Clear all filters")
+        clear.setAccessibleName(tr("history.filter.clear_a11y"))
         self._token_buttons.append(clear)
         self.token_layout.addWidget(clear)
         clear.show()

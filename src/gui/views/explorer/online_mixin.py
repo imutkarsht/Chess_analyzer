@@ -8,6 +8,7 @@ from PyQt6.QtCore import QTimer
 from src.backend.analysis.chess_utils import position_key
 from src.backend.api.import_limits import current_token
 from src.backend.storage.game_history import GameHistoryManager
+from src.i18n import tr
 from src.utils.logger import logger
 from src.workers.imports import LichessExplorerWorker
 
@@ -63,9 +64,9 @@ class ExplorerOnlineMixin:
     def _explorer_disabled_reason(self) -> str:
         """Human-readable reason the online explorer is not being used."""
         if not current_token(self.config_manager):
-            return "Add a Lichess token in Settings → Integrations to load online explorer data."
+            return tr("explorer.online.missing_token")
         if not self._explorer_enabled():
-            return "Online explorer is disabled in Settings → Integrations."
+            return tr("explorer.online.disabled")
         return ""
 
     def _render_cached_explorer(self, fen: str) -> bool:
@@ -111,31 +112,26 @@ class ExplorerOnlineMixin:
             getattr(self, "polyglot_service", None), "books", ()
         )
         if source == "polyglot" and not books:
-            self._update_explorer_hint(
-                "No Polyglot books configured. Add one in "
-                "Settings → Analysis → Opening Book."
-            )
+            self._update_explorer_hint(tr("explorer.book.no_books"))
         elif source == "polyglot":
-            self._update_explorer_hint(
-                "No Polyglot book moves at this position."
-            )
+            self._update_explorer_hint(tr("explorer.book.no_polyglot_moves"))
         elif source == "eco":
-            self._update_explorer_hint(
-                "No built-in ECO moves at this position."
-            )
+            self._update_explorer_hint(tr("explorer.book.no_eco_moves"))
 
     def update_opening_db(self, fen):
         norm_fen = position_key(fen)
         node_id = self.opening_db.get_node_by_fen(norm_fen)
 
         if not self.board_widget.board.move_stack:
-            self.opening_badge.setText("Opening: -")
+            self.opening_badge.setText(tr("explorer.opening_empty"))
 
         if node_id is not None:
             openings = self.opening_db.get_openings_at_node(node_id)
             if openings:
                 best = max(openings, key=lambda x: len(x[1]))
-                self.opening_badge.setText(f"Opening: {best[0]} - {best[1]}")
+                self.opening_badge.setText(
+                    tr("explorer.opening_value", eco=best[0], name=best[1])
+                )
 
         sync_service = getattr(self, "_sync_polyglot_service", None)
         if sync_service is not None:
@@ -164,15 +160,12 @@ class ExplorerOnlineMixin:
             )
             if cached_shown:
                 if not current_token(self.config_manager):
-                    hint = (
-                        "Showing cached explorer data. Add a Lichess token in "
-                        "Settings → Integrations for live updates."
-                    )
+                    hint = tr("explorer.online.cached_missing_token")
             else:
                 self._draw_offline_source(node_id, "auto")
                 if source == "lichess":
-                    hint = self._explorer_disabled_reason() or (
-                        "Lichess is unavailable; showing the local book."
+                    hint = self._explorer_disabled_reason() or tr(
+                        "explorer.online.unavailable_local_fallback"
                     )
             self._update_explorer_hint(hint or None)
             self.board_widget.draw_interactive_overlays()
@@ -275,10 +268,7 @@ class ExplorerOnlineMixin:
         logger.warning(f"Lichess explorer fetch failed: {message}")
         self._explorer_failures += 1
         if message == "unauthorized":
-            self._update_explorer_hint(
-                "Lichess rejected the explorer token. Update it in "
-                "Settings → Integrations."
-            )
+            self._update_explorer_hint(tr("explorer.online.invalid_token"))
         elif message in {"offline", "rate_limited"} or self._explorer_failures >= 3:
             cooldown = 300 if message == "offline" else 120
             self._explorer_offline_until = time.time() + cooldown

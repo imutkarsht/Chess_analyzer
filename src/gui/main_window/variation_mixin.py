@@ -5,6 +5,7 @@ from PyQt6.QtCore import QTimer
 
 from src.backend.analysis.chess_utils import canonical_fen
 from src.constants import COACH_LINE_INTERVAL_MS
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -15,7 +16,7 @@ class VariationMixin:
         if not self.current_game:
             return
         if self.analysis_controller._full_analysis_running:
-            self._set_status("Finish the running analysis before exploring variations", "warning")
+            self._set_status(tr("status.variation.finish_analysis_explore"), "warning")
             return
 
         chess960 = bool(getattr(self.current_game.metadata, "chess960", False))
@@ -60,7 +61,7 @@ class VariationMixin:
         if not self.current_game or not uci_moves:
             return
         if self.analysis_controller._full_analysis_running:
-            self._set_status("Finish the running analysis before replaying a line", "warning")
+            self._set_status(tr("status.variation.finish_analysis_replay"), "warning")
             return
         chess960 = bool(getattr(self.current_game.metadata, "chess960", False))
         self._stop_coach_line_autoplay()
@@ -71,7 +72,7 @@ class VariationMixin:
             return_index=self.board_widget.current_move_index,
             chess960=chess960,
             auto_play=False,
-            root_label="Coach line",
+            root_label=tr("variation.coach_line"),
         )
         if not started:
             return
@@ -162,7 +163,7 @@ class VariationMixin:
         if not self.current_game:
             return
         if self.analysis_controller._full_analysis_running:
-            self._set_status("Finish the running analysis before exploring variations", "warning")
+            self._set_status(tr("status.variation.finish_analysis_explore"), "warning")
             return
         positions = self._game_position_fens()
         fen = positions.get(index)

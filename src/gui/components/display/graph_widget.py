@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from src.gui.styles import Styles
+from src.i18n import tr
 
 
 class _GraphCursorOverlay(QWidget):
@@ -69,9 +70,7 @@ class GraphWidget(QWidget):
 
         self.figure = Figure(figsize=(5, 2.2), dpi=100)
         self.canvas = FigureCanvas(self.figure)
-        self.canvas.setToolTip(
-            "Hover for move details · Click to jump to that move"
-        )
+        self.canvas.setToolTip(tr("analysis.graph.tooltip"))
         self.layout.addWidget(self.canvas)
         self.ax = self.figure.add_subplot(111)
         self._last_hover_draw = 0.0

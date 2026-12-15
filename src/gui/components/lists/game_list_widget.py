@@ -27,6 +27,7 @@ from src.gui.components.feedback.empty_state import EmptyState
 from src.gui.components.lists.game_list_item_widget import GameListItemWidget
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.utils.smooth_scroll import SmoothScroll
+from src.i18n import tr, trn
 
 
 class GameListWidget(QWidget):
@@ -85,7 +86,7 @@ class GameListWidget(QWidget):
 
         # The result count replaces a section title that only repeated the page title.
         self.title_lbl = Label(
-            "0 games",
+            trn("history.filter.count_games", 0, count="0"),
             role=TextRole.BODY,
             weight=600,
             tone=TextTone.SECONDARY,
@@ -101,11 +102,11 @@ class GameListWidget(QWidget):
             icon="th-large",
             icon_position="only",
             checkable=True,
-            tooltip="Switch to detailed cards",
+            tooltip=tr("history.list.detailed_tooltip"),
             on_click=lambda: self.set_view_mode("detailed"),
         )
         self.btn_detailed.setFixedSize(30, 26)
-        self.btn_detailed.setAccessibleName("Switch to detailed cards")
+        self.btn_detailed.setAccessibleName(tr("history.list.detailed_tooltip"))
 
         self.btn_compact = Button(
             variant=ButtonVariant.FILLED,
@@ -113,11 +114,11 @@ class GameListWidget(QWidget):
             icon="list",
             icon_position="only",
             checkable=True,
-            tooltip="Switch to compact table",
+            tooltip=tr("history.list.compact_tooltip"),
             on_click=lambda: self.set_view_mode("compact"),
         )
         self.btn_compact.setFixedSize(30, 26)
-        self.btn_compact.setAccessibleName("Switch to compact table")
+        self.btn_compact.setAccessibleName(tr("history.list.compact_tooltip"))
 
         header_bar_layout.addWidget(self.btn_detailed)
         header_bar_layout.addWidget(self.btn_compact)
@@ -369,11 +370,11 @@ class GameListWidget(QWidget):
         self._batch_active_id = active_game_id
         self._batch_locked = bool(locked)
         self._batch_states = {
-            game_id: "Queued" for game_id in (queued_ids or set())
+            game_id: tr("history.list.queued") for game_id in (queued_ids or set())
         }
         if active_game_id:
-            self._batch_states[active_game_id] = (
-                f"In batch · {position}/{total}"
+            self._batch_states[active_game_id] = tr(
+                "history.list.in_batch", position=position, total=total
             )
         for row, game in enumerate(self._all_games):
             item = self.list_widget.item(row)
@@ -614,7 +615,13 @@ class GameListWidget(QWidget):
         self._fill_timer.start()
 
     def _update_count(self):
-        self.title_lbl.setText(f"{self._total:,} game{'' if self._total == 1 else 's'}")
+        self.title_lbl.setText(
+            trn(
+                "history.filter.count_games",
+                self._total,
+                count=f"{self._total:,}",
+            )
+        )
 
     # ── Navigation ────────────────────────────────────────────────────────────
 

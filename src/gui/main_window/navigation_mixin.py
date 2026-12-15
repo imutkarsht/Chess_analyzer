@@ -17,6 +17,7 @@ from src.constants import (
 from src.gui.components import TEXT_INPUT_TYPES, Select
 from src.gui.utils.clock import compute_clock_times
 from src.gui.utils.shortcut_manager import ShortcutManager
+from src.i18n import tr
 
 
 class NavigationMixin:
@@ -66,7 +67,7 @@ class NavigationMixin:
     def explore_current_position(self):
         """Switches to the Explorer tab and loads the current board position."""
         if not self.current_game:
-            self._set_status("Load a game first before exploring", "warning")
+            self._set_status(tr("status.nav.load_before_explore"), "warning")
             return
         if hasattr(self, "variation") and self.variation.is_active:
             self.variation.exit()
@@ -90,48 +91,82 @@ class NavigationMixin:
         # File / analysis
         sm.register(
             "open_game",
-            "Open / load game",
+            tr("shortcut.open_game"),
             "Ctrl+O",
             lambda: QTimer.singleShot(0, lambda: self.game_loading_controller.open_load_dialog(0)),
             category="File",
         )
         sm.register(
-            "paste_game", "Paste PGN from clipboard", "Ctrl+V", self._handle_paste, category="File"
+            "paste_game",
+            tr("shortcut.paste_game"),
+            "Ctrl+V",
+            self._handle_paste,
+            category="File",
         )
         # Ctrl+A triggers analysis only when not typing inside a text field
         sm.register(
-            "analyze", "Analyze game", "Ctrl+A", self._handle_analyze_shortcut, category="Analysis"
+            "analyze",
+            tr("shortcut.analyze"),
+            "Ctrl+A",
+            self._handle_analyze_shortcut,
+            category="Analysis",
         )
 
         # Navigation
         sm.register(
-            "nav_prev", "Previous move", ("Left", "K"), self._nav_prev, category="Navigation"
+            "nav_prev",
+            tr("shortcut.nav_prev"),
+            ("Left", "K"),
+            self._nav_prev,
+            category="Navigation",
         )
-        sm.register("nav_next", "Next move", ("Right", "J"), self._nav_next, category="Navigation")
         sm.register(
-            "nav_first", "First move", ("Home", "Down"), self._nav_first, category="Navigation"
+            "nav_next",
+            tr("shortcut.nav_next"),
+            ("Right", "J"),
+            self._nav_next,
+            category="Navigation",
         )
-        sm.register("nav_last", "Last move", ("End", "Up"), self._nav_last, category="Navigation")
+        sm.register(
+            "nav_first",
+            tr("shortcut.nav_first"),
+            ("Home", "Down"),
+            self._nav_first,
+            category="Navigation",
+        )
+        sm.register(
+            "nav_last",
+            tr("shortcut.nav_last"),
+            ("End", "Up"),
+            self._nav_last,
+            category="Navigation",
+        )
         sm.register(
             "nav_next_critical",
-            "Next mistake / blunder / miss",
+            tr("shortcut.nav_next_critical"),
             ("N", "Shift+Right"),
             lambda: self._nav_critical(1),
             category="Navigation",
         )
         sm.register(
             "nav_prev_critical",
-            "Previous mistake / blunder / miss",
+            tr("shortcut.nav_prev_critical"),
             ("P", "Shift+Left"),
             lambda: self._nav_critical(-1),
             category="Navigation",
         )
 
         # Board
-        sm.register("flip_board", "Flip board", "F", self._handle_flip_shortcut, category="Board")
+        sm.register(
+            "flip_board",
+            tr("shortcut.flip_board"),
+            "F",
+            self._handle_flip_shortcut,
+            category="Board",
+        )
         sm.register(
             "toggle_replay",
-            "Play / pause auto-replay",
+            tr("shortcut.toggle_replay"),
             "Space",
             self._toggle_replay,
             category="Board",
@@ -140,38 +175,51 @@ class NavigationMixin:
         # Variation mode
         sm.register(
             "prev_branch",
-            "Previous sibling branch",
+            tr("shortcut.prev_branch"),
             "Alt+Up",
             lambda: self._cycle_variation_branch(-1),
             category="Variations",
         )
         sm.register(
             "next_branch",
-            "Next sibling branch",
+            tr("shortcut.next_branch"),
             "Alt+Down",
             lambda: self._cycle_variation_branch(1),
             category="Variations",
         )
         sm.register(
             "escape",
-            "Exit variation / leave Explorer",
+            tr("shortcut.escape"),
             "Escape",
             self._on_escape,
             category="Variations",
         )
 
         # Pages
-        for index, name in enumerate(PAGE_NAMES):
+        page_label_fns = (
+            lambda: tr("shortcut.page_analyze"),
+            lambda: tr("shortcut.page_explore"),
+            lambda: tr("shortcut.page_history"),
+            lambda: tr("shortcut.page_metrics"),
+            lambda: tr("shortcut.page_settings"),
+        )
+        for index, (name, label_fn) in enumerate(zip(PAGE_NAMES, page_label_fns, strict=True)):
             sm.register(
                 f"page_{name.lower()}",
-                f"Go to {name}",
+                label_fn(),
                 str(index + 1),
                 lambda i=index: self._go_to_page(i),
                 category="Pages",
             )
 
         # Help
-        sm.register("start_tour", "Start page tour", "Ctrl+T", self.start_tour, category="Help")
+        sm.register(
+            "start_tour",
+            tr("shortcut.start_tour"),
+            "Ctrl+T",
+            self.start_tour,
+            category="Help",
+        )
 
         self._replay_timer = QTimer(self)
         self._replay_timer.setInterval(REPLAY_INTERVAL_MS)
@@ -196,14 +244,18 @@ class NavigationMixin:
             return
         moves = self.current_game.moves
         if not any(m.classification for m in moves):
-            self._set_status("Analyze the game first to jump between mistakes", "warning")
+            self._set_status(tr("status.nav.analyze_before_mistakes"), "warning")
             return
         idx = find_critical_move(
             moves, self.board_widget.current_move_index, step, CRITICAL_CLASSIFICATIONS
         )
         if idx is None:
-            direction = "after" if step > 0 else "before"
-            self._set_status(f"No mistakes, blunders or misses {direction} this move", "info")
+            message = (
+                tr("status.nav.no_mistakes_after")
+                if step > 0
+                else tr("status.nav.no_mistakes_before")
+            )
+            self._set_status(message, "info")
             return
         self.on_move_selected(idx)
 
@@ -225,7 +277,7 @@ class NavigationMixin:
             return
         if self._variation_active():
             self._stop_coach_line_autoplay()
-            self._set_status("Exit the variation (Esc) to replay the game", "info")
+            self._set_status(tr("status.nav.exit_variation_to_replay"), "info")
             return
 
         # Replay owns the board while it runs; following the analysis would
@@ -237,13 +289,13 @@ class NavigationMixin:
             self.on_move_selected(-1, manual=False)
         self._replay_timer.start()
         self._set_replay_button_state(True)
-        self._set_status("Auto-replay started (Space to pause)", "info")
+        self._set_status(tr("status.nav.replay_started"), "info")
 
     def _stop_replay(self):
         was_active = self._replay_timer.isActive()
         if was_active:
             self._replay_timer.stop()
-            self._set_status("Auto-replay paused", "info")
+            self._set_status(tr("status.nav.replay_paused"), "info")
         self._set_replay_button_state(False)
 
     def _set_replay_button_state(self, active: bool) -> None:

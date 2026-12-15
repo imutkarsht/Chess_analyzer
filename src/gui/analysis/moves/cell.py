@@ -9,6 +9,8 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QToolButton, QVBoxLayout, QWidg
 from src.gui.components import IconLabel, Label, TextRole, TextTone
 from src.gui.icons import icon_qicon
 from src.gui.styles import Styles
+from src.gui.tactics_meta import classification_label
+from src.i18n import tr, trn
 from src.utils.format_utils import format_duration
 
 # Every classified move keeps its badge. Only decisive/problem moves get colour
@@ -149,14 +151,33 @@ class MoveCellWidget(QWidget):
             track = Styles.COLOR_SURFACE_LIGHT
             self._bar.setStyleSheet(Styles.get_think_time_bar_style(colour, track, ratio))
             self._bar.show()
-            self.setToolTip(
-                f"{self._tooltip_prefix()}{entry.san} · Think time: {time_str}"
+            prefix = self._tooltip_prefix()
+            tooltip = (
+                tr(
+                    "moves.cell.classified_think_tooltip",
+                    classification=prefix,
+                    san=entry.san,
+                    time=time_str,
+                )
+                if prefix
+                else tr(
+                    "moves.cell.think_tooltip",
+                    san=entry.san,
+                    time=time_str,
+                )
             )
+            self.setToolTip(tooltip)
         else:
             self._time_label.setText("")
             self._time_label.hide()
             self._bar.hide()
-            self.setToolTip(f"{self._tooltip_prefix()}{entry.san}")
+            prefix = self._tooltip_prefix()
+            tooltip = (
+                tr("moves.cell.classified_tooltip", classification=prefix, san=entry.san)
+                if prefix
+                else entry.san
+            )
+            self.setToolTip(tooltip)
 
     def set_show_time(self, show_time: bool) -> None:
         """Hide the clock and think-time bar for the Explorer's plain list."""
@@ -172,7 +193,7 @@ class MoveCellWidget(QWidget):
     def _tooltip_prefix(self) -> str:
         if not self._classification_name or self._classification_name == "Pending":
             return ""
-        return f"{self._classification_name}: "
+        return classification_label(self._classification_name)
 
     def set_state(self, selected: bool, row_active: bool) -> None:
         """Paint the active half-move and the faint tint of its partner."""
@@ -198,8 +219,11 @@ class MoveCellWidget(QWidget):
             return
         self._variation_btn.setText("" if self._variation_icon() else str(self._variation_count))
         self._variation_btn.setToolTip(
-            f"Explore {self._variation_count} saved variation"
-            f"{'s' if self._variation_count != 1 else ''} from this position"
+            trn(
+                "moves.cell.explore_variations_tooltip",
+                self._variation_count,
+                count=self._variation_count,
+            )
         )
 
     def _apply_san_style(self) -> None:

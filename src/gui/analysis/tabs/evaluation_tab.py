@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from src.gui.components import Checkbox
 from src.gui.engine_lines import EngineLinesConfig, EngineLinesWidget
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.config import ConfigManager
 
 if TYPE_CHECKING:
@@ -43,14 +44,14 @@ class EvaluationTab(QWidget):
         toggles_layout.setContentsMargins(0, 6, 0, 6)
         toggles_layout.setSpacing(10)
 
-        self.toggle_checkbox = Checkbox("Engine Lines")
+        self.toggle_checkbox = Checkbox(tr("explorer.toggle.engine"))
         self.toggle_checkbox.setChecked(self.config_manager.engine_lines_enabled)
         toggles_layout.addWidget(self.toggle_checkbox)
 
-        self.cache_checkbox = Checkbox("Use Cache")
+        self.cache_checkbox = Checkbox(tr("explorer.toggle.cache"))
         self.cache_checkbox.setChecked(self.config_manager.use_cache)
         self.cache_checkbox.setToolTip(
-            "Reuse cached engine evaluations for this game"
+            tr("analysis.eval.cache_tooltip")
         )
         self.cache_checkbox.toggled.connect(self.cache_toggled.emit)
         toggles_layout.addWidget(self.cache_checkbox)
@@ -58,7 +59,7 @@ class EvaluationTab(QWidget):
         self.eval_layout.addLayout(toggles_layout)
 
         self.lines_widget = EngineLinesWidget(
-            EngineLinesConfig(empty_text="No engine lines yet")
+            EngineLinesConfig(empty_text=tr("analysis.eval.no_lines"))
         )
         self.lines_widget.line_clicked.connect(self._on_line_clicked)
         self.eval_layout.addWidget(self.lines_widget, stretch=0)

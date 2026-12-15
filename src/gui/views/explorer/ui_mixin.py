@@ -31,6 +31,7 @@ from src.gui.components import (
 from src.gui.engine_lines import EngineLinesConfig, EngineLinesWidget
 from src.gui.resources import ResourceManager
 from src.gui.styles import Styles
+from src.i18n import tr
 
 
 class ExplorerUiMixin:
@@ -64,14 +65,14 @@ class ExplorerUiMixin:
         header_layout.setContentsMargins(20, 6, 20, 6)
 
         self.title_lbl = Label(
-            "Opening Explorer",
+            tr("explorer.title"),
             role=TextRole.SUBHEADING,
             weight=700,
         )
         header_layout.addWidget(self.title_lbl)
 
         self.opening_badge = Label(
-            "Opening: -",
+            tr("explorer.opening_empty"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
         )
@@ -80,28 +81,28 @@ class ExplorerUiMixin:
         header_layout.addStretch()
 
         self.btn_flip = Button(
-            "Flip Board",
+            tr("explorer.action.flip_board"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
-            tooltip="Flip the board orientation (F)",
+            tooltip=tr("explorer.action.flip_board_tooltip"),
             on_click=self._flip_board,
         )
         header_layout.addWidget(self.btn_flip)
 
         self.btn_copy_fen = Button(
-            "Copy FEN",
+            tr("explorer.action.copy_fen"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
-            tooltip="Copy the current position as FEN",
+            tooltip=tr("explorer.action.copy_fen_tooltip"),
             on_click=self._copy_fen,
         )
         header_layout.addWidget(self.btn_copy_fen)
 
         self.btn_copy_pgn = Button(
-            "Copy PGN",
+            tr("explorer.action.copy_pgn"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
-            tooltip="Copy the explored moves as PGN",
+            tooltip=tr("explorer.action.copy_pgn_tooltip"),
             on_click=self._copy_pgn,
         )
         header_layout.addWidget(self.btn_copy_pgn)
@@ -116,10 +117,16 @@ class ExplorerUiMixin:
         self.left_layout.setSpacing(6)
 
         self.black_header_widget = self._build_player_header(
-            "Black", side="black", label_attr="lbl_black", captured_attr="captured_black"
+            tr("dialog.promotion.black"),
+            side="black",
+            label_attr="lbl_black",
+            captured_attr="captured_black",
         )
         self.white_header_widget = self._build_player_header(
-            "White", side="white", label_attr="lbl_white", captured_attr="captured_white"
+            tr("dialog.promotion.white"),
+            side="white",
+            label_attr="lbl_white",
+            captured_attr="captured_white",
         )
 
         self.board_widget = Board(BoardConfig(classification_overlay="last_move"))
@@ -180,27 +187,27 @@ class ExplorerUiMixin:
         toggles_layout.setContentsMargins(0, 0, 0, 4)
         toggles_layout.setSpacing(8)
 
-        self.chk_classify = Checkbox("Classify Moves", CheckboxVariant.COMPACT)
+        self.chk_classify = Checkbox(tr("explorer.toggle.classify"), CheckboxVariant.COMPACT)
         self.chk_classify.setChecked(self.classify_enabled)
-        self.chk_classify.setToolTip("Label explored moves with their engine quality")
+        self.chk_classify.setToolTip(tr("explorer.toggle.classify_tooltip"))
         self.chk_classify.toggled.connect(self.on_classify_toggled)
 
-        self.chk_legal = Checkbox("Legal Moves", CheckboxVariant.COMPACT)
+        self.chk_legal = Checkbox(tr("explorer.toggle.legal"), CheckboxVariant.COMPACT)
         self.chk_legal.setChecked(True)
-        self.chk_legal.setToolTip("Show legal move markers on the board")
+        self.chk_legal.setToolTip(tr("explorer.toggle.legal_tooltip"))
         self.chk_legal.toggled.connect(self.on_legal_moves_toggled)
 
         engine_default = bool(
             getattr(self.config_manager, "engine_lines_enabled", True)
         )
-        self.chk_engine = Checkbox("Engine Lines", CheckboxVariant.COMPACT)
+        self.chk_engine = Checkbox(tr("explorer.toggle.engine"), CheckboxVariant.COMPACT)
         self.chk_engine.setChecked(engine_default)
-        self.chk_engine.setToolTip("Show Stockfish candidate lines for this position")
+        self.chk_engine.setToolTip(tr("explorer.toggle.engine_tooltip"))
         self.chk_engine.toggled.connect(self.on_engine_toggled)
 
-        self.chk_cache = Checkbox("Use Cache", CheckboxVariant.COMPACT)
+        self.chk_cache = Checkbox(tr("explorer.toggle.cache"), CheckboxVariant.COMPACT)
         self.chk_cache.setChecked(True)
-        self.chk_cache.setToolTip("Reuse cached Lichess results for explored positions")
+        self.chk_cache.setToolTip(tr("explorer.toggle.cache_tooltip"))
 
         for chk in (self.chk_classify, self.chk_legal, self.chk_engine, self.chk_cache):
             toggles_layout.addWidget(chk)
@@ -209,7 +216,7 @@ class ExplorerUiMixin:
 
     def _build_engine_lines(self, right_layout: QVBoxLayout) -> None:
         self.lines_widget = EngineLinesWidget(
-            EngineLinesConfig(empty_text="Enable Engine Lines to see analysis")
+            EngineLinesConfig(empty_text=tr("explorer.engine.enable_hint"))
         )
         self.lines_widget.line_clicked.connect(self.on_engine_line_clicked)
         self.lines_widget.setVisible(self.chk_engine.isChecked())
@@ -220,14 +227,14 @@ class ExplorerUiMixin:
         controls_row.setContentsMargins(0, 0, 0, 0)
         controls_row.setSpacing(8)
         controls_row.addWidget(
-            Label("Source", role=TextRole.MICRO, tone=TextTone.MUTED)
+            Label(tr("explorer.book.source_label"), role=TextRole.MICRO, tone=TextTone.MUTED)
         )
         self.book_source_control = SegmentedControl(
             (
-                ("Auto", "auto"),
-                ("Lichess", "lichess"),
-                ("Polyglot", "polyglot"),
-                ("ECO", "eco"),
+                (tr("explorer.book.source.auto"), "auto"),
+                (tr("explorer.book.source.lichess"), "lichess"),
+                (tr("explorer.book.source.polyglot"), "polyglot"),
+                (tr("explorer.book.source.eco"), "eco"),
             ),
             value=self._book_source(),
             parent=self,
@@ -238,11 +245,11 @@ class ExplorerUiMixin:
         controls_row.addWidget(self.book_source_control)
         controls_row.addSpacing(8)
         self.book_select_label = Label(
-            "Book", role=TextRole.MICRO, tone=TextTone.MUTED
+            tr("explorer.book.book_label"), role=TextRole.MICRO, tone=TextTone.MUTED
         )
         controls_row.addWidget(self.book_select_label)
         self.book_select = Select(
-            [("All enabled", "")],
+            [(tr("explorer.book.all_enabled"), "")],
             value="",
             size=SelectSize.SM,
             min_width=170,
@@ -255,7 +262,7 @@ class ExplorerUiMixin:
             size=ButtonSize.XS,
             icon="search",
             icon_position="only",
-            tooltip="Inspect the active Polyglot book",
+            tooltip=tr("explorer.book.inspect_tooltip"),
             on_click=self._open_book_inspector,
             parent=self,
         )
@@ -265,11 +272,11 @@ class ExplorerUiMixin:
         self._refresh_book_select()
 
         self.book_toggle = Button(
-            "▶  Book Moves",
+            tr("explorer.book.toggle_initial"),
             ButtonVariant.GHOST,
             checkable=True,
             align="left",
-            tooltip="Collapse the opening book",
+            tooltip=tr("explorer.book.collapse_tooltip"),
             on_click=None,
         )
         self.book_toggle.setChecked(True)
@@ -311,13 +318,13 @@ class ExplorerUiMixin:
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )
         self.lichess_attribution.setOpenExternalLinks(True)
-        self.lichess_attribution.setToolTip("Open lichess.org in your browser")
+        self.lichess_attribution.setToolTip(tr("explorer.book.lichess_tooltip"))
         self.lichess_attribution.setVisible(False)
         right_layout.addWidget(self.lichess_attribution)
         self._refresh_attribution_text()
 
     def _build_moves_section(self, right_layout: QVBoxLayout) -> None:
-        self.move_list_label = Label("Moves", role=TextRole.BODY_LARGE, weight=700)
+        self.move_list_label = Label(tr("explorer.moves_label"), role=TextRole.BODY_LARGE, weight=700)
         right_layout.addWidget(self.move_list_label)
 
         self.move_list_view = MoveListView(variant="explorer")
@@ -345,11 +352,12 @@ class ExplorerUiMixin:
         right_layout.addWidget(self.move_controls)
 
     def _refresh_attribution_text(self) -> None:
-        self.lichess_attribution.setText(
-            'powered by <a href="https://lichess.org" '
+        link = (
+            '<a href="https://lichess.org" '
             f'style="color: {Styles.COLOR_ACCENT}; text-decoration: none;">'
             "lichess.org</a>"
         )
+        self.lichess_attribution.setText(tr("explorer.book.powered_by", link=link))
 
     # ------------------------------------------------------------------
     # Theme refresh

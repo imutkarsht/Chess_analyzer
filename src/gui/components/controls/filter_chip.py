@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QWidget
 
 from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
+from src.i18n import tr
 
 
 def _dot_icon(color: str) -> QIcon:
@@ -56,9 +57,11 @@ class FilterChip(QFrame):
             parent=self,
         )
         self.body.setAccessibleName(
-            f"{accessible_label}. Open filter." if accessible_label else text
+            tr("controls.filter_chip.open_a11y", label=accessible_label)
+            if accessible_label
+            else text
         )
-        self.body.setToolTip("Change this filter")
+        self.body.setToolTip(tr("controls.filter_chip.change_tooltip"))
         layout.addWidget(self.body)
 
         self.close_button = Button(
@@ -66,12 +69,14 @@ class FilterChip(QFrame):
             size=ButtonSize.SM,
             icon="times",
             icon_position="only",
-            tooltip="Remove filter",
+            tooltip=tr("controls.filter_chip.remove_tooltip"),
             on_click=lambda: self.remove_requested.emit(),
             parent=self,
         )
         self.close_button.setAccessibleName(
-            f"Remove {accessible_label}" if accessible_label else "Remove filter"
+            tr("controls.filter_chip.remove_a11y", label=accessible_label)
+            if accessible_label
+            else tr("controls.filter_chip.remove_tooltip")
         )
         layout.addWidget(self.close_button)
         self.refresh_styles()

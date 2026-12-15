@@ -28,6 +28,7 @@ from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.utils.assets import app_logo_path
 from src.gui.utils.links import open_url
+from src.i18n import tr
 
 
 class WelcomePanel(QFrame):
@@ -89,14 +90,14 @@ class WelcomePanel(QFrame):
         card_layout.addSpacing(12)
 
         # ── Title ─────────────────────────────────────────────────────────
-        self.title_label = Label("Chess Analyzer Pro", role=TextRole.PAGE_TITLE)
+        self.title_label = Label(tr("app.name"), role=TextRole.PAGE_TITLE)
         self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(self.title_label)
         card_layout.addSpacing(6)
 
         # ── Metadata line ─────────────────────────────────────────────────
         self.meta_label = Label(
-            f"v{APP_VERSION}  ·  Open Source",
+            tr("welcome.meta", version=APP_VERSION),
             role=TextRole.MICRO,
             weight=500,
             tone=TextTone.SECONDARY,
@@ -107,8 +108,7 @@ class WelcomePanel(QFrame):
 
         # ── Description ───────────────────────────────────────────────────
         self.desc_label = Label(
-            "Free, local-first chess analysis. Unlimited reviews at any depth, "
-            "fully offline and private.",
+            tr("welcome.description"),
             role=TextRole.BODY_LARGE,
             tone=TextTone.PRIMARY,
             wrap=True,
@@ -128,11 +128,11 @@ class WelcomePanel(QFrame):
 
         # ── Outlined CTA: Star on GitHub ───────────────────────────────────
         self.btn_github = Button(
-            "Star on GitHub",
+            tr("welcome.action.star_github"),
             ButtonVariant.OUTLINED,
             icon="fa5b.github",
             full_width=True,
-            tooltip="Open the GitHub repository in your browser",
+            tooltip=tr("welcome.action.star_github_tooltip"),
             on_click=self._open_github,
         )
         self.btn_github.setFixedHeight(self.CTA_HEIGHT)
@@ -142,11 +142,11 @@ class WelcomePanel(QFrame):
 
         # ── Hollow CTA: Rate & Review (neutral, readable) ─────────────────
         self.btn_review = Button(
-            "Rate && Review",
+            tr("welcome.action.rate_review"),
             ButtonVariant.HOLLOW,
             icon="star",
             full_width=True,
-            tooltip="Open the in-app rating form",
+            tooltip=tr("welcome.action.rate_review_tooltip"),
             on_click=self._open_review,
         )
         self.btn_review.setFixedHeight(self.TONAL_HEIGHT)
@@ -162,27 +162,27 @@ class WelcomePanel(QFrame):
 
         util_specs = [
             (
-                "Report Issue",
+                tr("welcome.link.report_issue"),
                 "bug",
-                "Open the bug report form",
+                tr("welcome.link.report_issue_tooltip"),
                 lambda: open_feedback_dialog(self, initial_tab="bug"),
             ),
             (
-                "Suggest Feature",
+                tr("welcome.link.suggest_feature"),
                 "lightbulb",
-                "Open the feature request form",
+                tr("welcome.link.suggest_feature_tooltip"),
                 lambda: open_feedback_dialog(self, initial_tab="feature"),
             ),
             (
-                "About",
+                tr("welcome.link.about"),
                 "info-circle",
-                "Open the about page in your browser",
+                tr("welcome.link.about_tooltip"),
                 self._open_about,
             ),
             (
-                "Website",
+                tr("welcome.link.website"),
                 "globe",
-                "Open the Chess Analyzer Pro website",
+                tr("welcome.link.website_tooltip"),
                 self._open_website,
             ),
         ]

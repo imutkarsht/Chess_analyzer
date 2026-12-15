@@ -100,7 +100,7 @@ class StatusBarMixin:
         the separator and label stay hidden until there is something real to
         report (loading, analysing, warnings, errors).
         """
-        idle = not message or message == "Ready"
+        idle = not message or message in {"Ready", tr("status.ready")}
         for widget in (
             getattr(self, "_status_sep", None),
             getattr(self, "_status_lbl", None),
