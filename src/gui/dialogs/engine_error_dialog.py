@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -168,7 +169,7 @@ class EngineNotFoundPanel(QWidget):
         invalidate_engine_cache()
         self._engine_path = binary_path
         self._status.setText(
-            tr("error.engine.downloaded", name=os.path.basename(binary_path))
+            tr("error.engine.downloaded", name=Path(binary_path).name)
         )
         self._status.set_tone(TextTone.BEST)
         self._release_worker()

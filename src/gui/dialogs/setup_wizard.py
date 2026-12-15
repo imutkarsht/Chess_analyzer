@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import (
@@ -126,7 +127,7 @@ class SetupWizard(QDialog):
             engine = self.settings.get("engine_path") or self.config_manager.engine_path
             if engine and engine != "stockfish":
                 parts.append(
-                    tr("wizard.done.engine_ready", name=os.path.basename(engine))
+                    tr("wizard.done.engine_ready", name=Path(engine).name)
                 )
             else:
                 parts.append(tr("wizard.done.engine_missing"))
