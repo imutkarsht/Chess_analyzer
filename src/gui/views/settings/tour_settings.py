@@ -10,6 +10,7 @@ from src.config.tour.registry import FIRST_ANALYSIS_JOURNEY_ID, WHATS_NEW_TOUR_I
 from src.gui.components import Button, ButtonVariant, Label, TextRole, TextTone
 from src.gui.tour.definitions import build_registry
 from src.gui.views.settings.components import make_select
+from src.i18n import tr
 
 
 class TourSettings(QGroupBox):
@@ -18,7 +19,7 @@ class TourSettings(QGroupBox):
     replay_requested = pyqtSignal(str)
 
     def __init__(self, parent=None):
-        super().__init__("Guided Tours", parent)
+        super().__init__(tr("settings.tours.title"), parent)
         self.setProperty("settingsCard", True)
         self.setup_ui()
 
@@ -28,7 +29,7 @@ class TourSettings(QGroupBox):
         layout.setSpacing(10)
 
         self.desc_label = Label(
-            "Replay a short page tour at any time, or press Ctrl+T on any page.",
+            tr("settings.tours.description"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -40,7 +41,7 @@ class TourSettings(QGroupBox):
         controls.setSpacing(10)
 
         self.tour_combo = make_select(300)
-        self.tour_combo.setAccessibleName("Select page tour")
+        self.tour_combo.setAccessibleName(tr("settings.tours.combo_a11y"))
         registry = build_registry(strict=False)
         whats_new = registry.get(WHATS_NEW_TOUR_ID)
         if whats_new is not None:
@@ -53,14 +54,14 @@ class TourSettings(QGroupBox):
         controls.addWidget(self.tour_combo)
 
         self.replay_btn = Button(
-            "Replay Tour",
+            tr("settings.tours.replay_btn"),
             ButtonVariant.FILLED,
             icon="play",
-            tooltip="Start the selected page tour",
+            tooltip=tr("settings.tours.replay_tooltip"),
             on_click=self._on_replay_clicked,
             parent=self,
         )
-        self.replay_btn.setAccessibleName("Replay selected tour")
+        self.replay_btn.setAccessibleName(tr("settings.tours.replay_a11y"))
         controls.addWidget(self.replay_btn)
         controls.addStretch(1)
 

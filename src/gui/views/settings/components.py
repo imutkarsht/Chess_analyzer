@@ -32,6 +32,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.i18n import tr
 
 # Central size tokens for settings controls.
 CONTROL_NARROW = 120
@@ -216,8 +217,11 @@ class SettingsBinder(QObject):
         if spec is None:
             raise KeyError(f"Unknown setting: {key}")
 
+        spec_label = tr(spec.label)
+        spec_description = tr(spec.description)
+
         if choices is None and spec.choices:
-            choices = [(choice.value, choice.label) for choice in spec.choices]
+            choices = [(choice.value, tr(choice.label)) for choice in spec.choices]
 
         if widget is None:
             widget = self._make_widget(spec, choices)
@@ -225,19 +229,19 @@ class SettingsBinder(QObject):
             self._populate_select(widget, choices)
 
         if spec.kind == "bool" and isinstance(widget, Checkbox):
-            widget.setAccessibleName(label or spec.label)
+            widget.setAccessibleName(label or spec_label)
 
         if advanced is None:
             advanced = spec.tier == "advanced"
         if hint is None:
-            hint = spec.description
+            hint = spec_description
         if width is _UNSET:
             width = self._width_for(spec, widget)
         if inline_hint is None:
             inline_hint = spec.kind == "bool"
 
         self.form.add_row(
-            label or spec.label,
+            label or spec_label,
             container or widget,
             hint=hint,
             advanced=advanced,
@@ -259,7 +263,7 @@ class SettingsBinder(QObject):
         if spec.kind == "choice":
             select = make_select(CONTROL_DEFAULT)
             self._populate_select(
-                select, choices or [(c.value, c.label) for c in spec.choices]
+                select, choices or [(c.value, tr(c.label)) for c in spec.choices]
             )
             return select
         if spec.kind == "secret":
@@ -267,7 +271,7 @@ class SettingsBinder(QObject):
             field.setMaximumWidth(420)
             return field
         if spec.kind == "path":
-            return make_line_edit(spec.description, CONTROL_WIDE)
+            return make_line_edit(tr(spec.description), CONTROL_WIDE)
         if spec.kind == "int":
             return make_spin(
                 maximum=int(spec.maximum if spec.maximum is not None else 9999),

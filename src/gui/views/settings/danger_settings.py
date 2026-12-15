@@ -11,13 +11,14 @@ from src.gui.views.settings.storage_actions import (
     refresh_after_data_change,
 )
 from src.gui.views.settings.storage_card import StorageCard
+from src.i18n import tr
 
 
 class DangerSettings(StorageCard):
     """Delete every game and cache the app has stored locally."""
 
     def __init__(self, parent=None):
-        super().__init__("Danger Zone", parent)
+        super().__init__(tr("settings.danger.title"), parent)
         self.setup_ui()
 
     def setup_ui(self) -> None:
@@ -28,21 +29,18 @@ class DangerSettings(StorageCard):
         outer.addWidget(self.form)
 
         self.clear_data_btn = Button(
-            "Reset All Data",
+            tr("settings.danger.reset_btn"),
             ButtonVariant.DANGER,
             icon="trash-alt",
-            tooltip="Permanently delete games, analyses, and caches",
+            tooltip=tr("settings.danger.reset_tooltip"),
             on_click=self.reset_all_data,
             parent=self,
         )
         self.clear_data_btn.setMaximumWidth(200)
         self.form.add_row(
-            "All local data",
+            tr("settings.danger.reset_row"),
             self.clear_data_btn,
-            hint=(
-                "Delete every game, cached evaluation, explanation, and cached "
-                "web response. This cannot be undone."
-            ),
+            hint=tr("settings.danger.reset_hint"),
             width=None,
         )
         self.register_busy_widgets(self.clear_data_btn)
@@ -55,23 +53,22 @@ class DangerSettings(StorageCard):
             return
         if not confirm_dialog(
             self,
-            "Reset All Data",
-            "Delete your entire game history and every cache? This cannot be "
-            "undone. Back up your data first if you want to keep it.",
-            confirm_label="Reset All Data",
+            tr("settings.danger.confirm_title"),
+            tr("settings.danger.confirm_body"),
+            confirm_label=tr("settings.danger.reset_btn"),
         ):
             return
         close_analyzer_cache(self.window())
         self.run_task(
             lambda: GameHistoryManager().clear_all_data(),
             self._on_reset_done,
-            loading_message="Deleting local data…",
+            loading_message=tr("settings.danger.deleting_loading"),
         )
 
     def _on_reset_done(self, _result) -> None:
         refresh_after_data_change(self.window())
         self.data_changed.emit()
-        self._toast("All local data cleared.")
+        self._toast(tr("settings.danger.cleared_toast"))
 
     # ------------------------------------------------------------------
     # Lifecycle hooks used by SettingsView

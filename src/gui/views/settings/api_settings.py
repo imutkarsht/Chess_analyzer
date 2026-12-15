@@ -31,7 +31,26 @@ from src.gui.views.settings.components import (
     CONTROL_WIDE,
     SettingsForm,
 )
+from src.i18n import tr
 from src.workers import LLMProfileTestWorker
+
+_PROVIDER_LABEL_KEYS = {
+    "groq": lambda: tr("settings.api.provider.groq"),
+    "openai": lambda: tr("settings.api.provider.openai"),
+    "lmstudio": lambda: tr("settings.api.provider.lmstudio"),
+    "minimax": lambda: tr("settings.api.provider.minimax"),
+    "custom": lambda: tr("settings.api.provider.custom"),
+}
+
+_PROVIDER_KEY_PLACEHOLDER_KEYS = {
+    "lmstudio": lambda: tr("settings.api.provider.lmstudio.key_placeholder"),
+    "minimax": lambda: tr("settings.api.provider.minimax.key_placeholder"),
+    "custom": lambda: tr("settings.api.provider.custom.key_placeholder"),
+}
+
+_PROVIDER_MODEL_PLACEHOLDER_KEYS = {
+    "custom": lambda: tr("settings.api.provider.custom.model_placeholder"),
+}
 
 
 def test_llm_sync(profile: dict, tuning: tuple | None = None) -> tuple:
@@ -49,9 +68,8 @@ def test_llm_sync(profile: dict, tuning: tuple | None = None) -> tuple:
     except ImportError:
         return (
             False,
-            "✗ openai SDK missing",
-            "The 'openai' package is not installed. Run "
-            "'pip install openai' in your environment.",
+            tr("settings.api.test.sdk_missing_short"),
+            tr("settings.api.test.sdk_missing_details"),
         )
 
     p = profile or {}
@@ -67,17 +85,21 @@ def test_llm_sync(profile: dict, tuning: tuple | None = None) -> tuple:
     if requires_key and not p.get("api_key"):
         return (
             False,
-            "✗ API key required",
-            "Enter a real API key in the field above.",
+            tr("settings.api.test.key_required_short"),
+            tr("settings.api.test.key_required_details"),
         )
     if not base_url:
         return (
             False,
-            "✗ No base URL set",
-            "Set a base URL (preset or custom).",
+            tr("settings.api.test.no_base_url_short"),
+            tr("settings.api.test.no_base_url_details"),
         )
     if not model:
-        return (False, "✗ No model set", "Set a model name.")
+        return (
+            False,
+            tr("settings.api.test.no_model_short"),
+            tr("settings.api.test.no_model_details"),
+        )
 
     try:
         temperature, max_tokens, reasoning_effort = tuning or (None, None, "")
@@ -94,7 +116,7 @@ def test_llm_sync(profile: dict, tuning: tuple | None = None) -> tuple:
                        "content": "Reply with exactly: OK"}],
             **options,
         )
-        return (True, "✓ Connected", "")
+        return (True, tr("settings.api.test.connected_short"), "")
     except Exception as exc:
         exc_type = type(exc).__name__
         full = f"{exc_type}: {exc}"
@@ -103,11 +125,8 @@ def test_llm_sync(profile: dict, tuning: tuple | None = None) -> tuple:
             if isinstance(exc, (AuthenticationError, PermissionDeniedError)):
                 return (
                     False,
-                    "✗ Authentication failed",
-                    "The API key was rejected by the provider.\n\n"
-                    f"Details: {full}\n\n"
-                    "Check the key in the API Configuration above "
-                    "and the provider's dashboard.",
+                    tr("settings.api.test.auth_failed_short"),
+                    tr("settings.api.test.auth_failed_details", details=full),
                 )
         except ImportError:
             pass
@@ -116,7 +135,7 @@ def test_llm_sync(profile: dict, tuning: tuple | None = None) -> tuple:
 
 class ApiSettings(QGroupBox):
     def __init__(self, config_manager, parent=None):
-        super().__init__("API Configuration", parent)
+        super().__init__(tr("settings.api.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
 
@@ -147,28 +166,36 @@ class ApiSettings(QGroupBox):
             size=ButtonSize.SM,
             icon="plus",
             icon_position="only",
-            tooltip="New profile",
+            tooltip=tr("settings.api.add_profile_tooltip"),
             on_click=self._new_llm_profile,
             parent=self,
         )
-        self.llm_add_btn.setAccessibleName("Add LLM profile")
+        self.llm_add_btn.setAccessibleName(tr("settings.api.add_profile_accessible"))
 
         self.llm_del_btn = Button(
             variant=ButtonVariant.DANGER,
             size=ButtonSize.SM,
             icon="minus",
             icon_position="only",
-            tooltip="Delete profile",
+            tooltip=tr("settings.api.delete_profile_tooltip"),
             on_click=self._delete_llm_profile,
             parent=self,
         )
-        self.llm_del_btn.setAccessibleName("Delete LLM profile")
+        self.llm_del_btn.setAccessibleName(tr("settings.api.delete_profile_accessible"))
 
-        self.llm_set_active_btn = Button('Set active', ButtonVariant.FILLED, icon='star', on_click=self._on_set_active, parent=self)
-        self.llm_set_active_btn.setToolTip(
-            "Use this profile for AI Coach and game reports"
+        self.llm_set_active_btn = Button(
+            tr("settings.api.set_active_btn"),
+            ButtonVariant.FILLED,
+            icon="star",
+            on_click=self._on_set_active,
+            parent=self,
         )
-        self.llm_set_active_btn.setAccessibleName("Set active LLM profile")
+        self.llm_set_active_btn.setToolTip(
+            tr("settings.api.set_active_tooltip")
+        )
+        self.llm_set_active_btn.setAccessibleName(
+            tr("settings.api.set_active_accessible")
+        )
 
         selector = QWidget()
         Styles.apply_transparent(selector)
@@ -181,46 +208,47 @@ class ApiSettings(QGroupBox):
         selector_row.addWidget(self.llm_set_active_btn)
         selector_row.addStretch(1)
         self._profile_form.add_row(
-            "LLM Profile",
+            tr("settings.api.profile_label"),
             selector,
             width=None,
-            hint="Only the active profile is used by Coach and game reports.",
+            hint=tr("settings.api.profile_hint"),
         )
 
         # --- Profile editor rows ---
         self.llm_profile_name = Input()
         self._profile_form.add_row(
-            "Name",
+            tr("settings.api.name_label"),
             self.llm_profile_name,
             advanced=True,
             width=CONTROL_DEFAULT,
-            hint="A label like Work or Local. Must be unique.",
+            hint=tr("settings.api.name_hint"),
         )
 
         self.llm_provider_combo = Select(min_width=220)
         for pkey, pmeta in self._llm_providers.items():
-            self.llm_provider_combo.addItem(pmeta["label"], userData=pkey)
+            label_fn = _PROVIDER_LABEL_KEYS.get(pkey)
+            self.llm_provider_combo.addItem(
+                label_fn() if label_fn else pmeta["label"],
+                userData=pkey,
+            )
         self.llm_provider_combo.currentIndexChanged.connect(self._on_provider_changed)
         self._profile_form.add_row(
-            "Provider",
+            tr("settings.api.provider_label"),
             self.llm_provider_combo,
             width=CONTROL_DEFAULT,
-            hint=(
-                "Cloud providers receive game data. LM Studio runs entirely "
-                "on this machine."
-            ),
+            hint=tr("settings.api.provider_hint"),
         )
 
         self.llm_key_input = Input(password=True)
         self.llm_key_input.setMaximumWidth(420)
         self.llm_help_btn = Button(
-            "Get API key ↗",
+            tr("settings.api.help_btn"),
             ButtonVariant.LINK,
-            tooltip="Open the provider's API key page in your browser",
+            tooltip=tr("settings.api.help_tooltip"),
             on_click=self._open_provider_help,
             parent=self,
         )
-        self.llm_help_btn.setAccessibleName("Open provider API key page")
+        self.llm_help_btn.setAccessibleName(tr("settings.api.help_accessible"))
         self.llm_help_btn.setVisible(False)
 
         key_row = QWidget()
@@ -232,27 +260,27 @@ class ApiSettings(QGroupBox):
         key_layout.addWidget(self.llm_help_btn)
         key_layout.addStretch(1)
         self._profile_form.add_row(
-            "API Key",
+            tr("settings.api.api_key_label"),
             key_row,
             width=None,
-            hint="Stored in the OS keychain, never in config.json.",
+            hint=tr("settings.api.api_key_hint"),
         )
 
         self.llm_model_input = Input()
         self._profile_form.add_row(
-            "Model",
+            tr("settings.api.model_label"),
             self.llm_model_input,
             width=CONTROL_DEFAULT,
-            hint="Use the provider's exact model id.",
+            hint=tr("settings.api.model_hint"),
         )
 
         self.llm_url_input = Input(placeholder="http://localhost:1234/v1")
         self._base_url_wrapper = self._profile_form.add_row(
-            "Base URL",
+            tr("settings.api.base_url_label"),
             self.llm_url_input,
             advanced=True,
             width=CONTROL_WIDE,
-            hint="Auto-filled for presets. Change only for proxies or self-hosted endpoints.",
+            hint=tr("settings.api.base_url_hint"),
         )
 
         for field in (
@@ -266,14 +294,14 @@ class ApiSettings(QGroupBox):
         # --- Test connection ---
         act_row = QHBoxLayout()
         self.llm_test_btn = Button(
-            "Test connection",
+            tr("settings.api.test_btn"),
             ButtonVariant.FILLED,
             icon="plug",
-            tooltip="Send a test request to the selected provider",
+            tooltip=tr("settings.api.test_tooltip"),
             on_click=self._test_llm_profile,
             parent=self,
         )
-        self.llm_test_btn.setAccessibleName("Test LLM connection")
+        self.llm_test_btn.setAccessibleName(tr("settings.api.test_accessible"))
         act_row.addWidget(self.llm_test_btn)
         act_row.addStretch()
         api_layout.addLayout(act_row)
@@ -291,9 +319,7 @@ class ApiSettings(QGroupBox):
         api_layout.addLayout(status_row)
 
         self.llm_privacy_label = Label(
-            "Cloud providers receive the game data you send for explanations "
-            "and reports. LM Studio runs locally. Without a working profile, "
-            "Coach uses offline summaries.",
+            tr("settings.api.privacy_notice"),
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -313,7 +339,7 @@ class ApiSettings(QGroupBox):
         active_name = self.config_manager.llm_active_profile
         select_idx = 0
         for i, p in enumerate(profiles):
-            name = p.get("name", f"Profile {i+1}")
+            name = p.get("name", tr("settings.api.profile_fallback", index=i + 1))
             self.llm_profile_combo.addItem(name)
             if name == active_name:
                 select_idx = i
@@ -377,8 +403,16 @@ class ApiSettings(QGroupBox):
         requires_key = preset.get("requires_key", True)
 
         self.llm_key_input.setEnabled(requires_key or is_custom)
-        self.llm_key_input.setPlaceholderText(preset.get("key_placeholder", ""))
-        self.llm_model_input.setPlaceholderText(preset.get("model_placeholder", ""))
+        key_ph_fn = _PROVIDER_KEY_PLACEHOLDER_KEYS.get(provider)
+        self.llm_key_input.setPlaceholderText(
+            key_ph_fn() if key_ph_fn else preset.get("key_placeholder", "")
+        )
+        model_ph_fn = _PROVIDER_MODEL_PLACEHOLDER_KEYS.get(provider)
+        self.llm_model_input.setPlaceholderText(
+            model_ph_fn()
+            if model_ph_fn
+            else preset.get("model_placeholder", "")
+        )
 
         self._help_url = preset.get("help_url", "")
         self.llm_help_btn.setVisible(bool(self._help_url))
@@ -429,12 +463,12 @@ class ApiSettings(QGroupBox):
         profile = self._current_profile_dict()
         new_name = profile["name"]
         if not new_name:
-            self._warn("Profile name cannot be empty.")
+            self._warn(tr("settings.api.warn.name_empty"))
             return False
         if new_name != old_name and any(
             p.get("name") == new_name for p in profiles
         ):
-            self._warn(f'A profile named "{new_name}" already exists.')
+            self._warn(tr("settings.api.warn.name_duplicate", name=new_name))
             return False
 
         profiles[idx] = profile
@@ -459,7 +493,9 @@ class ApiSettings(QGroupBox):
     def _update_active_label(self) -> None:
         active = self.config_manager.llm_active_profile
         if active:
-            self.llm_active_label.setText(f'Active profile: "{active}"')
+            self.llm_active_label.setText(
+                tr("settings.api.active_label", name=active)
+            )
         else:
             self.llm_active_label.setText("")
 
@@ -470,7 +506,9 @@ class ApiSettings(QGroupBox):
         can_delete = self.llm_profile_combo.count() > 1
         self.llm_del_btn.setEnabled(can_delete)
         self.llm_del_btn.setToolTip(
-            "Delete profile" if can_delete else "Keep at least one profile"
+            tr("settings.api.delete_profile_tooltip")
+            if can_delete
+            else tr("settings.api.keep_one_tooltip")
         )
 
     def _warn(self, message: str) -> None:
@@ -485,13 +523,17 @@ class ApiSettings(QGroupBox):
     # ------------------------------------------------------------------
     def _new_llm_profile(self) -> None:
         from PyQt6.QtWidgets import QInputDialog
-        name, ok = QInputDialog.getText(self, "New LLM Profile", "Profile name:")
+        name, ok = QInputDialog.getText(
+            self,
+            tr("settings.api.new_dialog.title"),
+            tr("settings.api.new_dialog.prompt"),
+        )
         if not ok or not name.strip():
             return
         name = name.strip()
         profiles = self.config_manager.get_profiles()
         if any(p["name"] == name for p in profiles):
-            self._warn(f'A profile named "{name}" already exists.')
+            self._warn(tr("settings.api.warn.name_duplicate", name=name))
             return
         preset = self._llm_providers["groq"]
         profiles.append({
@@ -510,15 +552,18 @@ class ApiSettings(QGroupBox):
             return
         profiles = self.config_manager.get_profiles()
         if len(profiles) <= 1:
-            self._warn("You must keep at least one profile.")
+            self._warn(tr("settings.api.warn.keep_one"))
             return
         idx = self.llm_profile_combo.currentIndex()
         if not (0 <= idx < len(profiles)):
             return
         name = profiles[idx].get("name", "")
-        if not confirm_dialog(self, "Delete Profile",
-                              f'Delete profile "{name}"?',
-                              confirm_label="Delete"):
+        if not confirm_dialog(
+            self,
+            tr("settings.api.delete_dialog.title"),
+            tr("settings.api.delete_dialog.message", name=name),
+            confirm_label=tr("settings.api.delete_dialog.confirm"),
+        ):
             return
         profiles.pop(idx)
         active = self.config_manager.llm_active_profile
@@ -532,17 +577,19 @@ class ApiSettings(QGroupBox):
     # ------------------------------------------------------------------
     def _test_llm_profile(self) -> None:
         profile = self._current_profile_dict()
-        model = profile.get("model") or "default model"
+        model = profile.get("model") or tr("settings.api.default_model_fallback")
         tuning = explanation_tuning(self.config_manager)
 
         self.llm_test_btn.setEnabled(False)
         self.llm_test_result.set_tone(TextTone.SECONDARY)
-        self.llm_test_result.setText("Testing…")
+        self.llm_test_result.setText(tr("settings.api.testing_inline"))
 
         previous_toast = getattr(self, "_test_toast", None)
         if previous_toast is not None:
             previous_toast.dismiss()
-        self._test_toast = ToastManager.loading(self, f"Testing {model}…")
+        self._test_toast = ToastManager.loading(
+            self, tr("settings.api.testing_toast", model=model)
+        )
 
         worker = LLMProfileTestWorker(profile, tuning, test_llm_sync)
         self._test_worker = worker
@@ -554,23 +601,38 @@ class ApiSettings(QGroupBox):
                 return
             color = TextTone.GOOD if success else TextTone.BLUNDER
             self.llm_test_result.set_tone(color)
-            text = f"{msg} · {model} · {elapsed_ms:.0f} ms" if success else msg
+            text = (
+                tr(
+                    "settings.api.test_connected_inline",
+                    message=msg,
+                    model=model,
+                    elapsed_ms=f"{elapsed_ms:.0f}",
+                )
+                if success
+                else msg
+            )
             self.llm_test_result.setText(text)
             self.llm_test_btn.setEnabled(True)
             if success:
                 self._test_toast.update(
-                    f"Connected · {model} · {elapsed_ms:.0f} ms", variant="success"
+                    tr(
+                        "settings.api.test_connected_toast",
+                        model=model,
+                        elapsed_ms=f"{elapsed_ms:.0f}",
+                    ),
+                    variant="success",
                 )
             else:
-                self._test_toast.update(msg or "Connection test failed.", variant="error")
+                self._test_toast.update(
+                    msg or tr("settings.api.test_failed_short"), variant="error"
+                )
             self._test_toast = None
             if not success and details:
                 try:
                     show_error_dialog(
                         self,
-                        "LLM Connection Test Failed",
-                        "The test request failed. The full error is shown below — "
-                        "you can copy it with Ctrl+C.",
+                        tr("settings.api.error_dialog.title"),
+                        tr("settings.api.error_dialog.message"),
                         details,
                     )
                 except Exception as exc:

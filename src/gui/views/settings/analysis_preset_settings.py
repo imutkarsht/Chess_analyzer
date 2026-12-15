@@ -31,6 +31,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.i18n import tr
 
 _TINT_TONES = {
     "green": TextTone.RESULT_WIN,
@@ -105,8 +106,15 @@ class AnalysisPresetCard(Card):
             selection_color=tint,
             min_height=72,
             max_width=220,
-            tooltip=f"{preset.title} preset\n{details}",
-            accessible_name=f"{preset.title} preset",
+            tooltip=tr(
+                "settings.analysis_preset.card_tooltip",
+                title=preset.title,
+                details=details,
+            ),
+            accessible_name=tr(
+                "settings.analysis_preset.card_a11y",
+                title=preset.title,
+            ),
             object_name="AnalysisPresetCard",
             parent=parent,
         )
@@ -142,7 +150,7 @@ class AnalysisPresetCard(Card):
         header.addWidget(title)
         if preset.key == "light":
             default_badge = Label(
-                "Default",
+                tr("settings.analysis_preset.default_badge"),
                 role=TextRole.MICRO_STRONG,
                 tone=TextTone.ACCENT,
                 parent=self,
@@ -192,7 +200,10 @@ class AnalysisPresetCard(Card):
         self.check.setVisible(bool(checked))
         description = self._base_description
         if checked:
-            description += " Selected."
+            description = tr(
+                "settings.analysis_preset.selected_description",
+                description=description,
+            )
         self.setAccessibleDescription(description)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
@@ -231,7 +242,7 @@ class AnalysisPresetSettings(QGroupBox):
     preset_selected = pyqtSignal(str)
 
     def __init__(self, parent=None):
-        super().__init__("Analysis Preset", parent)
+        super().__init__(tr("settings.analysis_preset.title"), parent)
         self.setProperty("settingsCard", True)
         self._cards: dict[str, AnalysisPresetCard] = {}
         self._group = CardGroup(mode="single", parent=self)
@@ -244,8 +255,7 @@ class AnalysisPresetSettings(QGroupBox):
         outer.setSpacing(10)
 
         description = Label(
-            "Choose a profile, or tune individual settings below. "
-            "Higher presets take longer to analyze.",
+            tr("settings.analysis_preset.description"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -269,14 +279,14 @@ class AnalysisPresetSettings(QGroupBox):
         status_row.setContentsMargins(0, 0, 0, 0)
         status_row.setSpacing(8)
         self.custom_badge = Label(
-            "Custom",
+            tr("settings.analysis_preset.custom_badge"),
             role=TextRole.MICRO_STRONG,
             tone=TextTone.ACCENT,
             parent=self,
         )
         self.custom_badge.setObjectName("PresetCustomBadge")
         self.status_label = Label(
-            "Manual changes are preserved.",
+            tr("settings.analysis_preset.custom_status"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             parent=self,

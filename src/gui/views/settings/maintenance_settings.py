@@ -10,6 +10,7 @@ from src.gui.components import Button, ButtonVariant, confirm_dialog
 from src.gui.views.settings.components import SettingsForm
 from src.gui.views.settings.storage_actions import close_analyzer_cache, ensure_idle
 from src.gui.views.settings.storage_card import StorageCard
+from src.i18n import tr, trn
 from src.utils.logger import logger
 from src.utils.path_utils import get_resource_path, get_user_data_dir
 
@@ -38,7 +39,7 @@ class MaintenanceSettings(StorageCard):
     """Reclaim space from the caches and the history database."""
 
     def __init__(self, parent=None):
-        super().__init__("Maintenance", parent)
+        super().__init__(tr("settings.maintenance.title"), parent)
         self.setup_ui()
 
     def setup_ui(self) -> None:
@@ -49,92 +50,92 @@ class MaintenanceSettings(StorageCard):
         outer.addWidget(self.form)
 
         self.clear_cache_btn = Button(
-            "Clear Cache",
+            tr("settings.maintenance.clear_cache_btn"),
             ButtonVariant.FILLED,
             icon="broom",
-            tooltip="Delete cached engine evaluations",
+            tooltip=tr("settings.maintenance.clear_cache_tooltip"),
             on_click=self.clear_cache,
             parent=self,
         )
         self.form.add_row(
-            "Analysis cache",
+            tr("settings.maintenance.clear_cache_row"),
             self.clear_cache_btn,
-            hint="Remove cached engine evaluations.",
+            hint=tr("settings.maintenance.clear_cache_hint"),
             width=None,
         )
 
         self.clear_explanations_btn = Button(
-            "Clear Explanations",
+            tr("settings.maintenance.clear_explanations_btn"),
             ButtonVariant.FILLED,
             icon="comment-slash",
-            tooltip="Delete cached AI move explanations",
+            tooltip=tr("settings.maintenance.clear_explanations_tooltip"),
             on_click=self.clear_explanations,
             parent=self,
         )
         self.form.add_row(
-            "Explanation cache",
+            tr("settings.maintenance.clear_explanations_row"),
             self.clear_explanations_btn,
-            hint="Remove cached AI Coach move explanations.",
+            hint=tr("settings.maintenance.clear_explanations_hint"),
             width=None,
         )
 
         self.clear_api_cache_btn = Button(
-            "Clear API Cache",
+            tr("settings.maintenance.clear_api_btn"),
             ButtonVariant.FILLED,
             icon="cloud-download-alt",
-            tooltip="Delete cached Chess.com and Lichess game lists",
+            tooltip=tr("settings.maintenance.clear_api_tooltip"),
             on_click=self.clear_api_cache,
             parent=self,
         )
         self.form.add_row(
-            "API cache",
+            tr("settings.maintenance.clear_api_row"),
             self.clear_api_cache_btn,
-            hint="Remove cached Chess.com and Lichess game lists.",
+            hint=tr("settings.maintenance.clear_api_hint"),
             width=None,
         )
 
         self.clear_explorer_cache_btn = Button(
-            "Clear Explorer Cache",
+            tr("settings.maintenance.clear_explorer_btn"),
             ButtonVariant.FILLED,
             icon="globe",
-            tooltip="Delete cached opening-explorer responses",
+            tooltip=tr("settings.maintenance.clear_explorer_tooltip"),
             on_click=self.clear_explorer_cache,
             parent=self,
         )
         self.form.add_row(
-            "Explorer cache",
+            tr("settings.maintenance.clear_explorer_row"),
             self.clear_explorer_cache_btn,
-            hint="Remove cached opening-explorer responses.",
+            hint=tr("settings.maintenance.clear_explorer_hint"),
             width=None,
         )
 
         self.optimize_db_btn = Button(
-            "Optimize DB",
+            tr("settings.maintenance.optimize_db_btn"),
             ButtonVariant.FILLED,
             icon="tools",
-            tooltip="Compact the history database and checkpoint WAL files",
+            tooltip=tr("settings.maintenance.optimize_db_tooltip"),
             on_click=self.optimize_db,
             parent=self,
         )
         self.form.add_row(
-            "Database",
+            tr("settings.maintenance.optimize_db_row"),
             self.optimize_db_btn,
-            hint="Compact the history database and checkpoint WAL files.",
+            hint=tr("settings.maintenance.optimize_db_hint"),
             width=None,
         )
 
         self.rebuild_index_btn = Button(
-            "Rebuild Index",
+            tr("settings.maintenance.rebuild_index_btn"),
             ButtonVariant.FILLED,
             icon="sync-alt",
-            tooltip="Regenerate the opening index from bundled data",
+            tooltip=tr("settings.maintenance.rebuild_index_tooltip"),
             on_click=self.rebuild_index,
             parent=self,
         )
         self.form.add_row(
-            "Opening index",
+            tr("settings.maintenance.rebuild_index_row"),
             self.rebuild_index_btn,
-            hint="Regenerate the opening index from the built-in opening data.",
+            hint=tr("settings.maintenance.rebuild_index_hint"),
             width=None,
             advanced=True,
         )
@@ -165,77 +166,82 @@ class MaintenanceSettings(StorageCard):
             return
         if not confirm_dialog(
             self,
-            "Clear Analysis Cache",
-            "Remove all cached engine evaluations? Your game history is kept.",
-            confirm_label="Clear Cache",
+            tr("settings.maintenance.clear_cache_confirm_title"),
+            tr("settings.maintenance.clear_cache_confirm_body"),
+            confirm_label=tr("settings.maintenance.clear_cache_btn"),
         ):
             return
         close_analyzer_cache(self.window())
         self.run_task(
             lambda: AnalysisCache().clear_cache(),
             self._on_analysis_cleared,
-            loading_message="Clearing analysis cache…",
+            loading_message=tr("settings.maintenance.clear_cache_loading"),
         )
 
     def _on_analysis_cleared(self, removed) -> None:
-        self._toast(f"Removed {int(removed):,} cached evaluations.")
+        n = int(removed)
+        self._toast(trn("settings.maintenance.clear_cache_toast", n, count=f"{n:,}"))
         self.data_changed.emit()
 
     def clear_explanations(self) -> None:
         if not confirm_dialog(
             self,
-            "Clear Explanation Cache",
-            "Remove all cached AI Coach explanations? Game analyses are kept.",
-            confirm_label="Clear Explanations",
+            tr("settings.maintenance.clear_explanations_confirm_title"),
+            tr("settings.maintenance.clear_explanations_confirm_body"),
+            confirm_label=tr("settings.maintenance.clear_explanations_btn"),
         ):
             return
         close_analyzer_cache(self.window())
         self.run_task(
             lambda: AnalysisCache().clear_explanations(),
             self._on_explanations_cleared,
-            loading_message="Clearing explanations…",
+            loading_message=tr("settings.maintenance.clear_explanations_loading"),
         )
 
     def _on_explanations_cleared(self, removed) -> None:
-        self._toast(f"Removed {int(removed):,} cached explanations.")
+        n = int(removed)
+        self._toast(
+            trn("settings.maintenance.clear_explanations_toast", n, count=f"{n:,}")
+        )
         self.data_changed.emit()
 
     def clear_api_cache(self) -> None:
         if not confirm_dialog(
             self,
-            "Clear API Cache",
-            "Remove cached Chess.com and Lichess game lists? They will be "
-            "downloaded again the next time you browse them.",
-            confirm_label="Clear API Cache",
+            tr("settings.maintenance.clear_api_confirm_title"),
+            tr("settings.maintenance.clear_api_confirm_body"),
+            confirm_label=tr("settings.maintenance.clear_api_btn"),
         ):
             return
         self.run_task(
             lambda: GameHistoryManager().clear_api_cache(),
             self._on_api_cleared,
-            loading_message="Clearing cached games…",
+            loading_message=tr("settings.maintenance.clear_api_loading"),
         )
 
     def _on_api_cleared(self, _result) -> None:
-        self._toast("API cache cleared.")
+        self._toast(tr("settings.maintenance.clear_api_toast"))
         self.data_changed.emit()
 
     def clear_explorer_cache(self) -> None:
         if not confirm_dialog(
             self,
-            "Clear Explorer Cache",
-            "Remove cached opening-explorer responses? They will be fetched "
-            "again the next time you open a position.",
-            confirm_label="Clear Explorer Cache",
+            tr("settings.maintenance.clear_explorer_confirm_title"),
+            tr("settings.maintenance.clear_explorer_confirm_body"),
+            confirm_label=tr("settings.maintenance.clear_explorer_btn"),
         ):
             return
         self.run_task(
             lambda: GameHistoryManager().clear_explorer_cache(),
             self._on_explorer_cleared,
-            loading_message="Clearing explorer cache…",
+            loading_message=tr("settings.maintenance.clear_explorer_loading"),
         )
 
     def _on_explorer_cleared(self, removed) -> None:
-        self._toast(f"Removed {int(removed):,} cached explorer positions.")
+        n = int(removed)
+        self._toast(
+            trn("settings.maintenance.clear_explorer_toast", n, count=f"{n:,}")
+        )
         self.data_changed.emit()
 
     def optimize_db(self) -> None:
@@ -245,7 +251,7 @@ class MaintenanceSettings(StorageCard):
         self.run_task(
             self._optimize_database,
             self._on_optimized,
-            loading_message="Optimizing database…",
+            loading_message=tr("settings.maintenance.optimize_db_loading"),
         )
 
     @staticmethod
@@ -255,15 +261,15 @@ class MaintenanceSettings(StorageCard):
         history.checkpoint()
 
     def _on_optimized(self, _result) -> None:
-        self._toast("Database optimized and compacted.")
+        self._toast(tr("settings.maintenance.optimize_db_toast"))
         self.data_changed.emit()
 
     def rebuild_index(self) -> None:
         if not confirm_dialog(
             self,
-            "Rebuild Opening Index",
-            "Regenerate the opening index from the built-in opening data?",
-            confirm_label="Rebuild",
+            tr("settings.maintenance.rebuild_index_confirm_title"),
+            tr("settings.maintenance.rebuild_index_confirm_body"),
+            confirm_label=tr("settings.maintenance.rebuild_index_confirm_btn"),
         ):
             return
         explorer = getattr(self.window(), "explorer_view", None)
@@ -274,13 +280,13 @@ class MaintenanceSettings(StorageCard):
             rebuild_opening_index,
             lambda _result: self._on_index_rebuilt(explorer_db),
             lambda message: self._on_index_failed(explorer_db, message),
-            loading_message="Rebuilding opening index…",
+            loading_message=tr("settings.maintenance.rebuild_index_loading"),
         )
 
     def _on_index_rebuilt(self, explorer_db) -> None:
         if explorer_db is not None:
             explorer_db.connect()
-        self._toast("Opening index rebuilt.")
+        self._toast(tr("settings.maintenance.rebuild_index_toast"))
         self.data_changed.emit()
 
     def _on_index_failed(self, explorer_db, message) -> None:

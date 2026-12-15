@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QGroupBox, QVBoxLayout
 from src.gui.components import RadioChoice, TooltipManager
 from src.gui.theme import Motion
 from src.gui.views.settings.components import SettingsBinder, SettingsForm, make_select
+from src.i18n import tr
 
 
 class WindowLayoutSettings(QGroupBox):
@@ -15,7 +16,7 @@ class WindowLayoutSettings(QGroupBox):
     history_view_changed = pyqtSignal()
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Window && Layout", parent)
+        super().__init__(tr("settings.window_layout.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.setup_ui()
@@ -48,14 +49,19 @@ class WindowLayoutSettings(QGroupBox):
         )
 
     def _add_sidebar_row(self):
-        self.sidebar_choice = RadioChoice([(False, "Expanded"), (True, "Collapsed")])
+        self.sidebar_choice = RadioChoice(
+            [
+                (False, tr("settings.window_layout.sidebar_expanded")),
+                (True, tr("settings.window_layout.sidebar_collapsed")),
+            ]
+        )
         self.sidebar_expanded_radio, self.sidebar_collapsed_radio = (
             self.sidebar_choice.radios()
         )
         self.binder.add(
             "sidebar_start_collapsed",
             self.sidebar_choice,
-            label="Sidebar",
+            label=tr("settings.window_layout.sidebar_label"),
             hint="",
             width=None,
             on_change=lambda _value: self.sidebar_prefs_changed.emit(),

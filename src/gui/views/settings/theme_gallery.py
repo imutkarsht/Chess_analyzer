@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 
 from src.gui.components import CardGroup, Label, TextRole, ThemeCard
 from src.gui.theme import DARK, LIGHT, ThemeManager, ThemePalette
+from src.i18n import tr
 
 _SYSTEM_THEME = "system"
 _BASE_THEME_IDS = ("light", "dark")
@@ -30,23 +31,30 @@ _CARD_WIDTH = 200
 _CARD_SPACING = 16
 _MAX_COLUMNS = 5
 
-_SYSTEM_DESCRIPTION = (
-    "Automatically follows your operating system's light or dark appearance."
-)
-
 
 def _accent_preview() -> str:
     return ThemeManager.accent()
 
 
 def _bundle_mode_label(bundle) -> str:
-    return bundle.mode_label or str(bundle.mode).title()
+    if bundle.mode_label:
+        return bundle.mode_label
+    mode = str(bundle.mode).lower()
+    if mode == "light":
+        return tr("settings.theme_gallery.mode_light")
+    if mode == "dark":
+        return tr("settings.theme_gallery.mode_dark")
+    return str(bundle.mode).title()
 
 
 def _bundle_description(bundle) -> str:
     if bundle.description:
         return bundle.description
-    return f"{bundle.display_name} theme with a {bundle.mode} palette."
+    return tr(
+        "settings.theme_gallery.bundle_fallback_desc",
+        name=bundle.display_name,
+        mode=bundle.mode,
+    )
 
 
 class _ThemeSection(QWidget):
@@ -168,9 +176,9 @@ class ThemeGallery(QWidget):
         bundles = ThemeManager.registered_bundles()
         system_card = self._make_card(
             _SYSTEM_THEME,
-            "System",
-            "Follows OS",
-            _SYSTEM_DESCRIPTION,
+            tr("settings.theme_gallery.system_title"),
+            tr("settings.theme_gallery.system_badge"),
+            tr("settings.theme_gallery.system_description"),
         )
         base_cards = [
             self._make_bundle_card(bundles[bundle_id])
@@ -182,9 +190,15 @@ class ThemeGallery(QWidget):
             for bundle_id in self._ordered_theme_ids(bundles)
         ]
 
-        layout.addWidget(self._add_section("Automatic", [system_card]))
-        layout.addWidget(self._add_section("Base", base_cards))
-        layout.addWidget(self._add_section("Themes", theme_cards))
+        layout.addWidget(
+            self._add_section(tr("settings.theme_gallery.section.automatic"), [system_card])
+        )
+        layout.addWidget(
+            self._add_section(tr("settings.theme_gallery.section.base"), base_cards)
+        )
+        layout.addWidget(
+            self._add_section(tr("settings.theme_gallery.section.themes"), theme_cards)
+        )
         self._sync_selection(self.config_manager.get("theme_mode", _SYSTEM_THEME))
 
     @staticmethod

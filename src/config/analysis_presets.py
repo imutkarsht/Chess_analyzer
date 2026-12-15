@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +16,7 @@ from src.constants import (
     DEFAULT_LIVE_MULTI_PV,
     DEFAULT_MULTI_PV,
 )
+from src.i18n import tr, trn
 
 CUSTOM_PRESET = "custom"
 DEFAULT_PRESET = "light"
@@ -35,12 +37,20 @@ class AnalysisPreset:
     """One selectable Stockfish performance profile."""
 
     key: str
-    title: str
-    tagline: str
+    _title_builder: Callable[[], str]
+    _tagline_builder: Callable[[], str]
     icon: str
     tint: str
     strength: int
     settings: tuple[tuple[str, Any], ...]
+
+    @property
+    def title(self) -> str:
+        return self._title_builder()
+
+    @property
+    def tagline(self) -> str:
+        return self._tagline_builder()
 
     def values(self, cpu_count: int | None = None) -> dict[str, Any]:
         threads = int(dict(self.settings)["engine_threads"])
@@ -54,8 +64,8 @@ class AnalysisPreset:
 PRESETS: tuple[AnalysisPreset, ...] = (
     AnalysisPreset(
         "light",
-        "Light",
-        "Fast, low CPU",
+        lambda: tr("settings.analysis_preset.light.title"),
+        lambda: tr("settings.analysis_preset.light.tagline"),
         "leaf",
         "green",
         1,
@@ -71,8 +81,8 @@ PRESETS: tuple[AnalysisPreset, ...] = (
     ),
     AnalysisPreset(
         "balanced",
-        "Balanced",
-        "Everyday review",
+        lambda: tr("settings.analysis_preset.balanced.title"),
+        lambda: tr("settings.analysis_preset.balanced.tagline"),
         "bolt",
         "amber",
         2,
@@ -88,8 +98,8 @@ PRESETS: tuple[AnalysisPreset, ...] = (
     ),
     AnalysisPreset(
         "deep",
-        "Deep",
-        "Max accuracy, slow",
+        lambda: tr("settings.analysis_preset.deep.title"),
+        lambda: tr("settings.analysis_preset.deep.tagline"),
         "gem",
         "violet",
         3,
@@ -152,16 +162,27 @@ def spec_items(key: str, cpu_count: int | None = None) -> tuple[tuple[str, str],
     values = resolve_preset(key, cpu_count)
     if not values:
         return ()
+    live_lines = int(values["live_multi_pv"])
     return (
-        ("Threads", str(int(values["engine_threads"]))),
-        ("Hash", f"{int(values['engine_hash'])} MB"),
-        ("Depth", str(int(values["analysis_depth"]))),
-        ("Time", f"{float(values['time_per_move']):g} s"),
-        ("Full lines", str(int(values["multi_pv"]))),
+        (tr("settings.analysis_preset.spec.threads"), str(int(values["engine_threads"]))),
         (
-            "Live",
-            f"{float(values['live_analysis_time']):g} s / "
-            f"{int(values['live_multi_pv'])} lines",
+            tr("settings.analysis_preset.spec.hash"),
+            tr("settings.analysis_preset.spec.hash_value", mb=int(values["engine_hash"])),
+        ),
+        (tr("settings.analysis_preset.spec.depth"), str(int(values["analysis_depth"]))),
+        (
+            tr("settings.analysis_preset.spec.time"),
+            tr("settings.analysis_preset.spec.time_value", seconds=f"{float(values['time_per_move']):g}"),
+        ),
+        (tr("settings.analysis_preset.spec.full_lines"), str(int(values["multi_pv"]))),
+        (
+            tr("settings.analysis_preset.spec.live"),
+            trn(
+                "settings.analysis_preset.spec.live_value",
+                live_lines,
+                seconds=f"{float(values['live_analysis_time']):g}",
+                lines=live_lines,
+            ),
         ),
     )
 

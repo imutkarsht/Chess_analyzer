@@ -31,6 +31,7 @@ from src.gui.views.settings.components import (
     make_select,
 )
 from src.gui.views.settings.profile_preview import ProfilePreview
+from src.i18n import tr
 
 
 def _divider() -> QFrame:
@@ -53,7 +54,7 @@ class _ProfileCard(BackgroundTaskCard):
     def _install_preview(self, input_widget) -> None:
         self.preview = ProfilePreview(self.platform, self)
         self.preview.setMaximumWidth(660)
-        self.form.add_row("Profile", self.preview, width=None)
+        self.form.add_row(tr("settings.integrations.profile_row"), self.preview, width=None)
         input_widget.editingFinished.connect(self._refresh_preview)
 
     def _refresh_preview(self) -> None:
@@ -79,7 +80,7 @@ class ChessComCard(_ProfileCard):
     """Chess.com handle and public profile preview."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Chess.com", "chesscom", config_manager, parent)
+        super().__init__(tr("settings.integrations.chesscom.title"), "chesscom", config_manager, parent)
         self.setup_ui()
 
     def setup_ui(self) -> None:
@@ -92,8 +93,8 @@ class ChessComCard(_ProfileCard):
 
         self.username_input = self.binder.add(
             "chesscom_username",
-            make_line_edit("e.g. magnuscarlsen"),
-            hint="Your Chess.com handle. Also used for one-click game imports.",
+            make_line_edit(tr("settings.integrations.chesscom.username_placeholder")),
+            hint=tr("settings.integrations.chesscom.username_hint"),
         )
         self.chesscom_input = self.username_input
         self._install_preview(self.username_input)
@@ -118,7 +119,7 @@ class LichessCard(_ProfileCard):
     token_changed = pyqtSignal()
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Lichess", "lichess", config_manager, parent)
+        super().__init__(tr("settings.integrations.lichess.title"), "lichess", config_manager, parent)
         self.setup_ui()
 
     def setup_ui(self) -> None:
@@ -131,19 +132,27 @@ class LichessCard(_ProfileCard):
 
         self.username_input = self.binder.add(
             "lichess_username",
-            make_line_edit("e.g. drnykterstein"),
-            hint="Your Lichess handle. Also used for one-click game imports.",
+            make_line_edit(tr("settings.integrations.lichess.username_placeholder")),
+            hint=tr("settings.integrations.lichess.username_hint"),
         )
         self.lichess_input = self.username_input
         self._install_preview(self.username_input)
 
         self.lichess_token_input = Input(password=True)
         self.lichess_token_input.setMaximumWidth(420)
-        self.lichess_token_input.setPlaceholderText("lip_… (optional)")
+        self.lichess_token_input.setPlaceholderText(
+            tr("settings.integrations.lichess.token_placeholder")
+        )
 
-        self.validate_token_btn = Button('Validate', ButtonVariant.FILLED, icon='key', on_click=self._validate_token, parent=self)
+        self.validate_token_btn = Button(
+            tr("settings.integrations.lichess.validate_btn"),
+            ButtonVariant.FILLED,
+            icon="key",
+            on_click=self._validate_token,
+            parent=self,
+        )
         self.validate_token_btn.setToolTip(
-            "Check the token against your Lichess account"
+            tr("settings.integrations.lichess.validate_tooltip")
         )
 
         self.token_status_label = Label(
@@ -172,10 +181,7 @@ class LichessCard(_ProfileCard):
             self.lichess_token_input,
             container=token_row,
             width=None,
-            hint=(
-                "Optional. Unlocks private archive downloads and enables the "
-                "online opening explorer."
-            ),
+            hint=tr("settings.integrations.lichess.token_hint"),
         )
         self.lichess_token_input.editingFinished.connect(self._on_token_committed)
         self.lichess_token_input.textChanged.connect(self._on_token_text_changed)
@@ -209,11 +215,13 @@ class LichessCard(_ProfileCard):
         token = self.current_token()
         if not token:
             self.token_status_label.set_tone(TextTone.SECONDARY)
-            self.token_status_label.setText("Enter a token first.")
+            self.token_status_label.setText(tr("settings.integrations.lichess.token_empty"))
             return
 
         self.token_status_label.set_tone(TextTone.SECONDARY)
-        self.token_status_label.setText("Checking token…")
+        self.token_status_label.setText(
+            tr("settings.integrations.lichess.token_checking_inline")
+        )
 
         # Imported here so the settings package does not pull the API stack in
         # until the user actually asks for a network check.
@@ -223,7 +231,7 @@ class LichessCard(_ProfileCard):
             lambda: LichessAPI().get_account(token),
             self._on_account_checked,
             self._on_account_error,
-            loading_message="Checking Lichess token…",
+            loading_message=tr("settings.integrations.lichess.token_checking_status"),
         )
 
     def _on_account_checked(self, result: object) -> None:
@@ -231,26 +239,48 @@ class LichessCard(_ProfileCard):
         if status == "ok" and isinstance(data, dict) and data.get("username"):
             self.token_status_label.set_tone(TextTone.GOOD)
             self.token_status_label.setText(
-                f"✓ Valid — signed in as {data['username']}"
+                tr(
+                    "settings.integrations.lichess.token_valid_inline",
+                    username=data["username"],
+                )
             )
-            self._toast(f"Token verified as {data['username']}.")
+            self._toast(
+                tr(
+                    "settings.integrations.lichess.token_valid_status",
+                    username=data["username"],
+                )
+            )
         elif status == "unauthorized":
             self.token_status_label.set_tone(TextTone.BLUNDER)
-            self.token_status_label.setText("✗ Token rejected by Lichess.")
-            self._toast("Lichess rejected this token.", "error")
+            self.token_status_label.setText(
+                tr("settings.integrations.lichess.token_rejected_inline")
+            )
+            self._toast(
+                tr("settings.integrations.lichess.token_rejected_status"), "error"
+            )
         elif status == "offline":
             self.token_status_label.set_tone(TextTone.ENGINE_BUSY)
-            self.token_status_label.setText("Can't reach Lichess right now.")
-            self._toast("Can't reach Lichess right now.", "warning")
+            self.token_status_label.setText(
+                tr("settings.integrations.lichess.token_offline_status")
+            )
+            self._toast(
+                tr("settings.integrations.lichess.token_offline_status"), "warning"
+            )
         else:
             self.token_status_label.set_tone(TextTone.BLUNDER)
-            self.token_status_label.setText("✗ Token check failed.")
-            self._toast("Token check failed.", "error")
+            self.token_status_label.setText(
+                tr("settings.integrations.lichess.token_failed_inline")
+            )
+            self._toast(
+                tr("settings.integrations.lichess.token_failed_status"), "error"
+            )
 
     def _on_account_error(self, _message: str) -> None:
         self.token_status_label.set_tone(TextTone.BLUNDER)
-        self.token_status_label.setText("✗ Token check failed.")
-        self._toast("Token check failed.", "error")
+        self.token_status_label.setText(
+            tr("settings.integrations.lichess.token_failed_inline")
+        )
+        self._toast(tr("settings.integrations.lichess.token_failed_status"), "error")
 
     def reload_from_config(self) -> None:
         self.binder.load()
@@ -274,7 +304,7 @@ class ImportNetworkCard(QGroupBox):
     """Import cap and profile cache policy."""
 
     def __init__(self, config_manager, token_provider, parent=None):
-        super().__init__("Import & Network", parent)
+        super().__init__(tr("settings.integrations.network.title"), parent)
         self.config_manager = config_manager
         self._token_provider = token_provider
         self.setProperty("settingsCard", True)
@@ -298,7 +328,7 @@ class ImportNetworkCard(QGroupBox):
         self.binder.add(
             "api_games_limit",
             self.games_limit_input,
-            hint="Recent games fetched per import (up to 50).",
+            hint=tr("settings.integrations.network.max_games_hint"),
             width=CONTROL_WIDE,
             on_change=self._on_games_limit_changed,
         )
@@ -326,7 +356,7 @@ class ImportNetworkCard(QGroupBox):
 
         if limit == requested:
             return ""
-        return f"Games limit capped at {limit} (the maximum allowed)."
+        return tr("settings.integrations.network.max_games_capped", limit=limit)
 
     def _on_games_limit_changed(self, value) -> None:
         self.apply_games_limit(value)

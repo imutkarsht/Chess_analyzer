@@ -8,6 +8,7 @@ import chess
 
 from src.backend.models.analysis_batch import BATCH_PAUSED, BATCH_RUNNING
 from src.gui.components import ToastManager
+from src.i18n import tr
 from src.utils.logger import logger
 
 __all__ = [
@@ -45,7 +46,7 @@ def ensure_idle(window) -> bool:
 
     ToastManager.warning(
         window,
-        "Finish or cancel the current analysis or batch before changing local data.",
+        tr("settings.storage.busy_analysis_warning"),
     )
     return False
 

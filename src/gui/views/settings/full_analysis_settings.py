@@ -4,24 +4,27 @@ from PyQt6.QtWidgets import QGroupBox, QVBoxLayout
 
 from src.gui.components import SliderCounter
 from src.gui.views.settings.components import SettingsBinder, SettingsForm, make_select
+from src.i18n import tr
 
-# The engine also receives a depth limit, so "No cap" means depth-only.
-TIME_CAP_CHOICES = [
-    (0.5, "0.5 s"),
-    (1.0, "1 s"),
-    (2.0, "2 s"),
-    (3.0, "3 s"),
-    (5.0, "5 s"),
-    (10.0, "10 s"),
-    (None, "No cap"),
-]
+
+def _time_cap_choices() -> list[tuple[float | None, str]]:
+    """The engine also receives a depth limit, so 'No cap' means depth-only."""
+    return [
+        (0.5, tr("settings.time_per_move.choice.0_5")),
+        (1.0, tr("settings.time_per_move.choice.1")),
+        (2.0, tr("settings.time_per_move.choice.2")),
+        (3.0, tr("settings.time_per_move.choice.3")),
+        (5.0, tr("settings.time_per_move.choice.5")),
+        (10.0, tr("settings.time_per_move.choice.10")),
+        (None, tr("settings.time_per_move.choice.never")),
+    ]
 
 
 class FullAnalysisSettings(QGroupBox):
     """How the engine searches positions during a full-game analysis."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Full Analysis", parent)
+        super().__init__(tr("settings.full_analysis.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.setup_ui()
@@ -38,14 +41,14 @@ class FullAnalysisSettings(QGroupBox):
             "analysis_depth",
             make_select(100),
             choices=[(depth, str(depth)) for depth in range(10, 26)],
-            hint="Higher depth is more accurate but slower.",
+            hint=tr("settings.full_analysis.depth_hint"),
             width=100,
         )
 
         self.time_cap_combo = self.binder.add(
             "time_per_move",
             make_select(150),
-            choices=TIME_CAP_CHOICES,
+            choices=_time_cap_choices(),
             width=150,
         )
 
@@ -54,7 +57,7 @@ class FullAnalysisSettings(QGroupBox):
         self.binder.add(
             "multi_pv",
             self.multi_pv_input,
-            hint="1–5; raising this multiplies analysis time and CPU load.",
+            hint=tr("settings.full_analysis.multi_pv_hint"),
             width=None,
         )
 

@@ -9,6 +9,7 @@ from src.gui.views.settings.components import (
     SettingsForm,
     make_select,
 )
+from src.i18n import tr
 
 
 class CoachSettings(QGroupBox):
@@ -19,7 +20,7 @@ class CoachSettings(QGroupBox):
     """
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Move Explanations", parent)
+        super().__init__(tr("settings.coach.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         self.setup_ui()
@@ -50,7 +51,7 @@ class CoachSettings(QGroupBox):
         )
 
         cache_note = Label(
-            "Explanation cache lifetime and clearing live in Data & Storage.",
+            tr("settings.coach.cache_note"),
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
             wrap=True,

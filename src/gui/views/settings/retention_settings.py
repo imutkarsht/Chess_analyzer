@@ -6,31 +6,36 @@ from src.backend.storage.cache import AnalysisCache
 from src.gui.components import SliderCounter
 from src.gui.views.settings.components import SettingsBinder, SettingsForm, make_select
 from src.gui.views.settings.storage_card import StorageCard
+from src.i18n import tr, trn
 
-EXPLORER_TTL_CHOICES = [
-    (1, "1 hour"),
-    (6, "6 hours"),
-    (24, "24 hours"),
-    (48, "48 hours"),
-    (168, "7 days"),
-    (720, "30 days"),
-    (None, "Never expire"),
-]
 
-EXPLANATION_TTL_CHOICES = [
-    (7, "7 days"),
-    (30, "30 days"),
-    (90, "90 days"),
-    (365, "1 year"),
-    (None, "Never expire"),
-]
+def _explorer_ttl_choices() -> list[tuple[int | None, str]]:
+    return [
+        (1, tr("settings.retention.ttl.1h")),
+        (6, tr("settings.retention.ttl.6h")),
+        (24, tr("settings.retention.ttl.24h")),
+        (48, tr("settings.retention.ttl.48h")),
+        (168, tr("settings.retention.ttl.7d")),
+        (720, tr("settings.retention.ttl.30d")),
+        (None, tr("settings.retention.ttl.never")),
+    ]
+
+
+def _explanation_ttl_choices() -> list[tuple[int | None, str]]:
+    return [
+        (7, tr("settings.retention.ttl.7d")),
+        (30, tr("settings.retention.ttl.30d")),
+        (90, tr("settings.retention.ttl.90d")),
+        (365, tr("settings.retention.ttl.1y")),
+        (None, tr("settings.retention.ttl.never")),
+    ]
 
 
 class RetentionSettings(StorageCard):
     """How long caches are kept and how many evaluations are stored."""
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Cache Retention", parent)
+        super().__init__(tr("settings.retention.title"), parent)
         self.config_manager = config_manager
         self.setup_ui()
 
@@ -45,7 +50,7 @@ class RetentionSettings(StorageCard):
         self.explorer_ttl_combo = self.binder.add(
             "explorer_cache_ttl_hours",
             make_select(180),
-            choices=EXPLORER_TTL_CHOICES,
+            choices=_explorer_ttl_choices(),
             width=180,
         )
 
@@ -62,7 +67,7 @@ class RetentionSettings(StorageCard):
         self.binder.add(
             "analysis_cache_max_entries",
             self.analysis_cap_input,
-            hint="Oldest entries are evicted first.",
+            hint=tr("settings.retention.cap_hint"),
             width=None,
             on_change=self._apply_capacity,
         )
@@ -70,7 +75,7 @@ class RetentionSettings(StorageCard):
         self.explain_ttl_combo = self.binder.add(
             "explain_cache_ttl_days",
             make_select(180),
-            choices=EXPLANATION_TTL_CHOICES,
+            choices=_explanation_ttl_choices(),
             width=180,
         )
 
@@ -85,12 +90,13 @@ class RetentionSettings(StorageCard):
         self.run_task(
             lambda: AnalysisCache().prune_cache(cap),
             self._on_pruned,
-            loading_message="Pruning old evaluations…",
+            loading_message=tr("settings.retention.pruning_loading"),
         )
 
     def _on_pruned(self, removed) -> None:
         if removed:
-            self._toast(f"Pruned {int(removed):,} cached evaluations.")
+            n = int(removed)
+            self._toast(trn("settings.retention.pruned_toast", n, count=f"{n:,}"))
         self.data_changed.emit()
 
     # ------------------------------------------------------------------

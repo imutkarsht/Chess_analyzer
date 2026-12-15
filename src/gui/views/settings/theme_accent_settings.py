@@ -27,6 +27,7 @@ from src.gui.icons import IconStyleManager
 from src.gui.theme import ACCENT_PRESETS, AccentPreset, ThemeManager
 from src.gui.views.settings.components import SettingsBinder, SettingsForm
 from src.gui.views.settings.theme_gallery import ThemeGallery
+from src.i18n import tr
 
 
 class ThemeAccentSettings(QGroupBox):
@@ -35,7 +36,7 @@ class ThemeAccentSettings(QGroupBox):
     theme_refreshed = pyqtSignal()
 
     def __init__(self, config_manager, parent=None):
-        super().__init__("Appearance", parent)
+        super().__init__(tr("settings.theme_accent.title"), parent)
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         title_font = self.font()
@@ -88,18 +89,14 @@ class ThemeAccentSettings(QGroupBox):
     # ------------------------------------------------------------------
     def _add_tint_row(self, outer: QVBoxLayout) -> None:
         self.tint_checkbox = Checkbox(
-            "Accent tint",
+            tr("settings.tint_enabled.label"),
             CheckboxVariant.SWITCH,
             parent=self,
         )
-        self.tint_checkbox.setAccessibleName("Accent tint")
-        self.tint_checkbox.setToolTip(
-            "Mix the accent colour into window and card surfaces. "
-            "Available for Light and Dark themes."
-        )
+        self.tint_checkbox.setAccessibleName(tr("settings.tint_enabled.label"))
+        self.tint_checkbox.setToolTip(tr("settings.tint_enabled.description"))
         self.tint_checkbox.setAccessibleDescription(
-            "Mix the accent colour into window and card surfaces. "
-            "Available for Light and Dark themes."
+            tr("settings.tint_enabled.description")
         )
         self.tint_checkbox.stateChanged.connect(
             lambda _state: self._on_tint_changed(self.tint_checkbox.isChecked())
@@ -129,26 +126,26 @@ class ThemeAccentSettings(QGroupBox):
     def _add_accent_section(self, outer: QVBoxLayout) -> None:
         header = QHBoxLayout()
         header.setContentsMargins(4, 0, 0, 0)
-        header.addWidget(Label("Accent", role=TextRole.SUBHEADING))
+        header.addWidget(Label(tr("settings.theme_accent.accent_heading"), role=TextRole.SUBHEADING))
         header.addStretch(1)
         outer.addLayout(header)
 
         self.system_accent_btn = Button(
-            "System accent",
+            tr("settings.theme_accent.system_accent_btn"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
             checkable=True,
-            tooltip="Follow the operating system accent colour",
+            tooltip=tr("settings.theme_accent.system_accent_tooltip"),
             on_click=self._use_system_accent,
             parent=self,
         )
         self.custom_accent_btn = Button(
-            "Custom\u2026",
+            tr("settings.theme_accent.custom_accent_btn"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
             icon="palette",
             checkable=True,
-            tooltip="Choose a custom accent colour",
+            tooltip=tr("settings.theme_accent.custom_accent_tooltip"),
             on_click=self.change_accent_color,
             parent=self,
         )
@@ -233,7 +230,7 @@ class ThemeAccentSettings(QGroupBox):
         color = QColorDialog.getColor(
             initial=QColor(ThemeManager.accent()),
             parent=self,
-            title="Select Accent Color",
+            title=tr("settings.theme_accent.color_dialog_title"),
         )
         if color.isValid():
             name = color.name()
