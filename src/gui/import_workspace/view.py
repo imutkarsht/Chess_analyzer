@@ -38,6 +38,7 @@ from src.gui.import_workspace.toolbar import ImportToolbar
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr, trn
 from src.utils.config import ConfigManager
 from src.workers.imports import BulkGameImportWorker, MiniBoardFenWorker, MiniBoardPosition
 
@@ -168,7 +169,7 @@ class GameImportView(QWidget):
 
         self.table_stack = QStackedWidget()
         self.table_stack.addWidget(self.table)
-        self.empty_state = EmptyState("No games match these filters.")
+        self.empty_state = EmptyState(tr("import.empty.no_matches"))
         self.table_stack.addWidget(self.empty_state)
         self.table_stack.setCurrentWidget(self.table)
         surface_layout.addWidget(self.table_stack, 1)
@@ -337,7 +338,7 @@ class GameImportView(QWidget):
         self._fen_failed.clear()
         self.model.set_candidates([])
         self.header.reset()
-        self.lbl_selection.setText("0 of 0 row(s) selected.")
+        self.lbl_selection.setText(tr("import.action_bar.selection", count=0, total=0))
         self.lbl_filtered.setText("")
         self.toolbar.btn_clear_filters.setVisible(False)
         self.table_stack.setCurrentWidget(self.table)
@@ -466,21 +467,26 @@ class GameImportView(QWidget):
         self._import_worker = None
         self._finish_import()
         if inserted:
-            ToastManager.success(
-                self,
-                f"Added {inserted} game(s) to history"
-                + (f" ({skipped} skipped)." if skipped else "."),
-            )
+            if skipped:
+                msg = trn(
+                    "import.toast.added_with_skipped",
+                    inserted,
+                    inserted=inserted,
+                    skipped=skipped,
+                )
+            else:
+                msg = trn("import.toast.added", inserted, inserted=inserted)
+            ToastManager.success(self, msg)
         else:
             ToastManager.info(
-                self, "Those games are already in history."
+                self, tr("import.toast.already_in_history")
             )
         self.games_added.emit(inserted, skipped)
 
     def _on_import_failed(self, message: str) -> None:
         self._import_worker = None
         self._finish_import()
-        ToastManager.error(self, f"Could not add games: {message}")
+        ToastManager.error(self, tr("import.toast.add_failed", error=message))
 
     def _finish_import(self) -> None:
         self.action_bar.finish_import()

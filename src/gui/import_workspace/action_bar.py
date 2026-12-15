@@ -14,6 +14,7 @@ from src.gui.components import (
     TextRole,
     TextTone,
 )
+from src.i18n import tr
 
 
 class ImportActionBar(QFrame):
@@ -30,7 +31,7 @@ class ImportActionBar(QFrame):
         layout.setSpacing(10)
 
         self.lbl_selection = Label(
-            "0 of 0 row(s) selected.",
+            tr("import.action_bar.selection", count=0, total=0),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
@@ -50,7 +51,7 @@ class ImportActionBar(QFrame):
         layout.addStretch(1)
 
         self.btn_add = Button(
-            "Add to history",
+            tr("import.action_bar.add_to_history"),
             ButtonVariant.HOLLOW,
             ButtonSize.MD,
             icon="database",
@@ -60,7 +61,7 @@ class ImportActionBar(QFrame):
         layout.addWidget(self.btn_add)
 
         self.btn_open = Button(
-            "Open game",
+            tr("import.action_bar.open_game"),
             ButtonVariant.PRIMARY,
             ButtonSize.MD,
             icon="play",
@@ -74,12 +75,14 @@ class ImportActionBar(QFrame):
         self, count: int, total: int, can_open_current: bool
     ) -> None:
         self.lbl_selection.setText(
-            f"{count} of {total} row(s) selected."
+            tr("import.action_bar.selection", count=count, total=total)
         )
         self.btn_open.setEnabled(count == 1 or (count == 0 and can_open_current))
         self.btn_add.setEnabled(count >= 1)
         self.btn_add.setText(
-            f"Add {count} to history" if count > 1 else "Add to history"
+            tr("import.action_bar.add_count_to_history", count=count)
+            if count > 1
+            else tr("import.action_bar.add_to_history")
         )
         if count >= 2:
             self.btn_open.set_variant(ButtonVariant.HOLLOW)
@@ -91,7 +94,9 @@ class ImportActionBar(QFrame):
         self.btn_add.refresh_styles()
 
     def begin_import(self, total: int) -> None:
-        self._import_label.setText(f"Adding 0 / {total}…")
+        self._import_label.setText(
+            tr("import.action_bar.adding_progress", done=0, total=total)
+        )
         self._import_label.setVisible(True)
         self._import_progress.setRange(0, total)
         self._import_progress.setValue(0)
@@ -100,7 +105,9 @@ class ImportActionBar(QFrame):
         self.btn_open.setEnabled(False)
 
     def update_progress(self, done: int, total: int) -> None:
-        self._import_label.setText(f"Adding {done} / {total}…")
+        self._import_label.setText(
+            tr("import.action_bar.adding_progress", done=done, total=total)
+        )
         self._import_progress.setValue(done)
 
     def finish_import(self) -> None:

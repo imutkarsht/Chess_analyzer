@@ -37,6 +37,7 @@ from src.gui.components import (
 from src.gui.import_workspace import GameBatch
 from src.gui.theme import ThemeManager
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr, trn
 from src.utils.config import ConfigManager
 from src.workers.imports import ApiWorker
 
@@ -196,16 +197,16 @@ class OnlineFetchPanel(QWidget):
         # Source / mode toolbar — no form labels.
         self.platform_selector = SegmentedSelector(
             [
-                ("chesscom", "Chess.com", "assets/icons/chesscom.png"),
-                ("lichess", "Lichess", "assets/icons/lichess.png"),
+                ("chesscom", tr("settings.integrations.platform.chesscom"), "assets/icons/chesscom.png"),
+                ("lichess", tr("settings.integrations.platform.lichess"), "assets/icons/lichess.png"),
             ],
             "chesscom",
         )
         self.mode_selector = SegmentedSelector(
             [
-                ("recent", "Recent", "history"),
-                ("date", "By Date", "calendar-alt"),
-                ("url", "By URL", "link"),
+                ("recent", tr("dialog.load_game.mode.recent"), "history"),
+                ("date", tr("dialog.load_game.mode.date"), "calendar-alt"),
+                ("url", tr("dialog.load_game.mode.url"), "link"),
             ],
             "recent",
         )
@@ -238,11 +239,13 @@ class OnlineFetchPanel(QWidget):
         card.setSpacing(16)
 
         self.username_input = Input(
-            placeholder="Username",
+            placeholder=tr("dialog.load_game.username_label"),
             size=InputSize.LG,
             on_submit=self._fetch,
         )
-        self.username_field = FormField("Username", self.username_input)
+        self.username_field = FormField(
+            tr("dialog.load_game.username_label"), self.username_input
+        )
         card.addWidget(self.username_field)
 
         self.date_picker = DatePicker(
@@ -253,9 +256,9 @@ class OnlineFetchPanel(QWidget):
             compact=True,
         )
         self.date_field = FormField(
-            "Date",
+            tr("dialog.load_game.date_label"),
             self.date_picker,
-            "Fetches games played on this calendar day.",
+            tr("dialog.load_game.date_hint"),
         )
         card.addWidget(self.date_field)
 
@@ -265,27 +268,27 @@ class OnlineFetchPanel(QWidget):
             on_submit=self._fetch,
         )
         self.url_field = FormField(
-            "Game URL",
+            tr("dialog.load_game.url_label"),
             self.url_input,
-            "Paste a Chess.com or Lichess game link.",
+            tr("dialog.load_game.url_hint"),
         )
         card.addWidget(self.url_field)
 
         self.fetch_btn = Button(
-            "Fetch games",
+            tr("dialog.load_game.fetch_games_btn"),
             ButtonVariant.PRIMARY,
             ButtonSize.MD,
             icon="cloud-download-alt",
             full_width=True,
-            tooltip="Load games matching the selected filters",
+            tooltip=tr("dialog.load_game.fetch_games_tooltip"),
             on_click=self._fetch,
         )
         self.fetch_btn.setMinimumHeight(40)
         self.cancel_btn = Button(
-            "Cancel",
+            tr("action.cancel"),
             ButtonVariant.GHOST,
             ButtonSize.MD,
-            tooltip="Stop fetching games",
+            tooltip=tr("dialog.load_game.cancel_fetch_tooltip"),
             on_click=self._cancel_fetch,
         )
         self.cancel_btn.setVisible(False)
@@ -323,7 +326,7 @@ class OnlineFetchPanel(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(8, 8, 8, 8)
         self._skeleton = PulsingSkeleton(
-            "Fetching games…", " ", sections=()
+            tr("dialog.load_game.fetching"), " ", sections=()
         )
         layout.addWidget(self._skeleton)
         layout.addStretch(1)
@@ -345,7 +348,7 @@ class OnlineFetchPanel(QWidget):
         layout.addWidget(self._error_icon, 0, Qt.AlignmentFlag.AlignHCenter)
 
         self._error_title = Label(
-            "Couldn't fetch games",
+            tr("dialog.load_game.error_title"),
             role=TextRole.BODY_LARGE,
             weight=600,
         )
@@ -358,10 +361,10 @@ class OnlineFetchPanel(QWidget):
         )
         self._error_message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         retry = Button(
-            "Try again",
+            tr("dialog.load_game.try_again"),
             ButtonVariant.TONAL,
             ButtonSize.SM,
-            tooltip="Retry the last fetch",
+            tooltip=tr("dialog.load_game.retry_tooltip"),
             on_click=self._fetch,
         )
         retry.setMaximumWidth(120)
@@ -387,11 +390,11 @@ class OnlineFetchPanel(QWidget):
             fallback="?",
         )
 
-        title = Label("No games found", role=TextRole.SUBHEADING)
+        title = Label(tr("dialog.load_game.empty_title"), role=TextRole.SUBHEADING)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty_title = title
         description = Label(
-            "Try another username, date, or check that the profile is public.",
+            tr("dialog.load_game.empty_description"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -403,17 +406,17 @@ class OnlineFetchPanel(QWidget):
         actions.setSpacing(8)
         actions.addStretch(1)
         change = Button(
-            "Change filters",
+            tr("dialog.load_game.change_filters_btn"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
-            tooltip="Return to the import form",
+            tooltip=tr("dialog.load_game.change_filters_tooltip"),
             on_click=self._show_filters,
         )
         settings = Button(
-            "Open settings",
+            tr("dialog.load_game.open_settings_btn"),
             ButtonVariant.LINK,
             ButtonSize.SM,
-            tooltip="Open Integration settings to add a token",
+            tooltip=tr("dialog.load_game.open_settings_tooltip"),
             on_click=self.navigate_to_settings.emit,
         )
         actions.addWidget(change)
@@ -475,9 +478,9 @@ class OnlineFetchPanel(QWidget):
                 if platform == "lichess"
                 else "https://www.chess.com/game/…"
             )
-            self.fetch_btn.setText("Fetch game")
+            self.fetch_btn.setText(tr("dialog.load_game.fetch_game_btn"))
         else:
-            self.fetch_btn.setText("Fetch games")
+            self.fetch_btn.setText(tr("dialog.load_game.fetch_games_btn"))
         self._refresh_username_hint()
 
     def _refresh_username_hint(self) -> None:
@@ -488,22 +491,30 @@ class OnlineFetchPanel(QWidget):
                 self.config_manager.api_games_limit,
                 current_token(self.config_manager),
             )
+            platform_name = (
+                tr("settings.integrations.platform.chesscom")
+                if platform == "chesscom"
+                else tr("settings.integrations.platform.lichess")
+            )
             self.username_field.set_description(
-                f"Fetches the last {limit} games from "
-                f"{'Chess.com' if platform == 'chesscom' else 'Lichess'}."
+                trn(
+                    "dialog.load_game.recent_hint",
+                    limit,
+                    limit=limit,
+                    platform=platform_name,
+                )
             )
         elif mode == "date":
             self.username_field.set_description(
-                "Fetches every game played on the selected day."
+                tr("dialog.load_game.date_username_hint")
             )
         elif platform == "chesscom":
             self.username_field.set_description(
-                "Required for Chess.com links: the game is found in this "
-                "player's public archive."
+                tr("dialog.load_game.url_chesscom_hint")
             )
         else:
             self.username_field.set_description(
-                "Used to find the game in this player's archive."
+                tr("dialog.load_game.url_lichess_hint")
             )
 
     def _show_filters(self) -> None:
@@ -527,7 +538,7 @@ class OnlineFetchPanel(QWidget):
         qdate = self.date_picker.date()
 
         if mode == "date" and (qdate is None or not qdate.isValid()):
-            ToastManager.warning(self, "Please pick a date.")
+            ToastManager.warning(self, tr("dialog.load_game.pick_date"))
             return
         date = (
             datetime.date(qdate.year(), qdate.month(), qdate.day())
@@ -537,7 +548,7 @@ class OnlineFetchPanel(QWidget):
 
         username_required = mode in ("recent", "date")
         if username_required and not username:
-            ToastManager.warning(self, "Please enter a username.")
+            ToastManager.warning(self, tr("dialog.load_game.enter_username"))
             self.username_input.setFocus()
             self.fetch_validation_failed.emit("empty_username")
             return
@@ -545,13 +556,13 @@ class OnlineFetchPanel(QWidget):
         game_id = ""
         if mode == "url":
             if not url:
-                ToastManager.warning(self, "Please paste a game URL.")
+                ToastManager.warning(self, tr("dialog.load_game.paste_url"))
                 self.url_input.setFocus()
                 return
             detected = self._platform_for_url(url)
             if detected is None:
                 ToastManager.error(
-                    self, "That link is not a Chess.com or Lichess game URL."
+                    self, tr("dialog.load_game.invalid_url")
                 )
                 return
             if detected != platform:
@@ -573,14 +584,13 @@ class OnlineFetchPanel(QWidget):
                 game_id = ChessComAPI.extract_game_id(url)
 
             if not game_id:
-                ToastManager.error(self, "Could not read a game ID from that URL.")
+                ToastManager.error(self, tr("dialog.load_game.invalid_game_id"))
                 return
 
             if platform == "chesscom" and not username:
                 ToastManager.warning(
                     self,
-                    "Enter your Chess.com username so the game can be found "
-                    "in your public archive.",
+                    tr("dialog.load_game.chesscom_archive_username"),
                 )
                 self.username_input.setFocus()
                 return
@@ -670,7 +680,7 @@ class OnlineFetchPanel(QWidget):
         if worker is not self._worker:
             return
         self._finish_loading()
-        message = str(err_msg or "The request failed.")
+        message = str(err_msg or tr("dialog.load_game.request_failed"))
         self._error_message.setText(message)
         self._show_state(_STATE_ERROR)
         self.fetch_failed.emit(message)
@@ -685,27 +695,46 @@ class OnlineFetchPanel(QWidget):
         if restore_form or was_loading:
             self._show_state(_STATE_FORM)
         if not silent:
-            ToastManager.info(self, "Fetch cancelled.")
+            ToastManager.info(self, tr("dialog.load_game.fetch_cancelled"))
 
     def _query_summary(self) -> str:
         query = self._last_query
         if not query:
             return ""
-        platform = "Lichess" if query.get("platform") == "lichess" else "Chess.com"
+        platform = (
+            tr("settings.integrations.platform.lichess")
+            if query.get("platform") == "lichess"
+            else tr("settings.integrations.platform.chesscom")
+        )
         mode = query.get("mode")
         if mode == "url":
             username = query.get("username")
-            if platform == "Chess.com" and username:
-                return f"{platform} · {username} · game link"
-            return f"{platform} · game link"
-        username = query.get("username") or "saved username"
+            if query.get("platform") == "chesscom" and username:
+                return tr(
+                    "dialog.load_game.summary.url_with_user",
+                    platform=platform,
+                    username=username,
+                )
+            return tr("dialog.load_game.summary.url", platform=platform)
+        username = query.get("username") or tr("dialog.load_game.saved_username")
         if mode == "date":
             date = query.get("date")
-            return (
-                f"{platform} · {username} · "
-                f"{date.strftime('%b %d, %Y') if date else 'selected date'}"
+            date_text = (
+                date.strftime("%b %d, %Y")
+                if date
+                else tr("dialog.load_game.selected_date")
             )
-        return f"{platform} · {username} · recent games"
+            return tr(
+                "dialog.load_game.summary.date",
+                platform=platform,
+                username=username,
+                date=date_text,
+            )
+        return tr(
+            "dialog.load_game.summary.recent",
+            platform=platform,
+            username=username,
+        )
 
     def _clear(self) -> None:
         self._cancel_fetch(silent=True)

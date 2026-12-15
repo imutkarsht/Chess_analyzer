@@ -29,6 +29,25 @@ from src.gui.components import (
 from src.gui.icons import HAS_QTAWESOME
 from src.gui.styles import Styles
 from src.gui.utils.assets import app_logo_path
+from src.i18n import tr
+
+_PROVIDER_LABEL_FNS = {
+    "groq": lambda: tr("settings.api.provider.groq"),
+    "openai": lambda: tr("settings.api.provider.openai"),
+    "lmstudio": lambda: tr("settings.api.provider.lmstudio"),
+    "minimax": lambda: tr("settings.api.provider.minimax"),
+    "custom": lambda: tr("settings.api.provider.custom"),
+}
+
+_PROVIDER_KEY_PH_FNS = {
+    "lmstudio": lambda: tr("settings.api.provider.lmstudio.key_placeholder"),
+    "minimax": lambda: tr("settings.api.provider.minimax.key_placeholder"),
+    "custom": lambda: tr("settings.api.provider.custom.key_placeholder"),
+}
+
+_PROVIDER_MODEL_PH_FNS = {
+    "custom": lambda: tr("settings.api.provider.custom.model_placeholder"),
+}
 
 
 def _wizard_card(
@@ -88,13 +107,12 @@ def build_welcome_page(wizard) -> QWidget:
         logo_label = IconLabel(logo_path, size=110)
         layout.addWidget(logo_label, 0, Qt.AlignmentFlag.AlignCenter)
 
-    title = Label("Chess Analyzer Pro", role=TextRole.PAGE_TITLE)
+    title = Label(tr("wizard.welcome.title"), role=TextRole.PAGE_TITLE)
     title.setAlignment(Qt.AlignmentFlag.AlignCenter)
     layout.addWidget(title)
 
     subtitle = Label(
-        "Analyze your games, uncover your blind spots, and track your performance.\n"
-        "Let's get your workspace customized in just a couple minutes.",
+        tr("wizard.welcome.subtitle"),
         role=TextRole.BODY,
         tone=TextTone.SECONDARY,
         wrap=True,
@@ -107,7 +125,7 @@ def build_welcome_page(wizard) -> QWidget:
     layout.addWidget(btn_space)
 
     wizard.get_started_btn = Button(
-        "Get Started",
+        tr("wizard.welcome.get_started"),
         ButtonVariant.PRIMARY,
         size=ButtonSize.LG,
         on_click=lambda: wizard._go_to(2),
@@ -126,12 +144,11 @@ def build_profile_page(wizard) -> QWidget:
     layout.setContentsMargins(50, 30, 50, 30)
     layout.setSpacing(10)
 
-    heading = Label("Link Chess Accounts", role=TextRole.SECTION_TITLE)
+    heading = Label(tr("wizard.profile.title"), role=TextRole.SECTION_TITLE)
     layout.addWidget(heading)
 
     helper = Label(
-        "Optional: Enter your handles so Chess Analyzer Pro can pre-fill game fetch dialogues "
-        "and aggregate your stats across games. Your credentials are never stored.",
+        tr("wizard.profile.subtitle"),
         role=TextRole.BODY,
         tone=TextTone.SECONDARY,
         wrap=True,
@@ -143,26 +160,28 @@ def build_profile_page(wizard) -> QWidget:
     card_layout = card.body_layout
 
     # Chess.com
-    lbl = Label("Chess.com Username", role=TextRole.BODY, weight=600)
+    lbl = Label(tr("wizard.profile.chesscom_label"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(lbl)
     wizard.chesscom_input = Input(
-        placeholder="e.g. magnuscarlsen", size=InputSize.LG
+        placeholder=tr("settings.integrations.chesscom.username_placeholder"),
+        size=InputSize.LG,
     )
     wizard.chesscom_input.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     card_layout.addWidget(wizard.chesscom_input)
 
     # Lichess
-    lbl = Label("Lichess Username", role=TextRole.BODY, weight=600)
+    lbl = Label(tr("wizard.profile.lichess_label"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(lbl)
     wizard.lichess_input = Input(
-        placeholder="e.g. drnykterstein", size=InputSize.LG
+        placeholder=tr("settings.integrations.lichess.username_placeholder"),
+        size=InputSize.LG,
     )
     wizard.lichess_input.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     card_layout.addWidget(wizard.lichess_input)
 
     # Lichess Token
     tok_row = QHBoxLayout()
-    lbl = Label("Lichess Personal API Token", role=TextRole.BODY, weight=600)
+    lbl = Label(tr("wizard.profile.lichess_token_label"), role=TextRole.BODY, weight=600)
     tok_row.addWidget(lbl)
     tok_row.addStretch()
 
@@ -172,14 +191,15 @@ def build_profile_page(wizard) -> QWidget:
     card_layout.addLayout(tok_row)
 
     wizard.lichess_token_input = Input(
-        placeholder="lip_...", size=InputSize.LG, password=True
+        placeholder=tr("wizard.profile.token_placeholder"),
+        size=InputSize.LG,
+        password=True,
     )
     wizard.lichess_token_input.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     card_layout.addWidget(wizard.lichess_token_input)
 
     hint = Label(
-        "Optional. Unlocks private archive downloads and enables the online "
-        "opening explorer.",
+        tr("settings.integrations.lichess.token_hint"),
         role=TextRole.MICRO,
         tone=TextTone.MUTED,
         wrap=True,
@@ -199,11 +219,11 @@ def build_appearance_page(wizard) -> QWidget:
     layout.setContentsMargins(50, 30, 50, 30)
     layout.setSpacing(10)
 
-    heading = Label("Appearance & Themes", role=TextRole.SECTION_TITLE)
+    heading = Label(tr("wizard.appearance.title"), role=TextRole.SECTION_TITLE)
     layout.addWidget(heading)
 
     helper = Label(
-        "Customize the board aesthetic and application accent colors to match your taste.",
+        tr("wizard.appearance.subtitle"),
         role=TextRole.BODY,
         tone=TextTone.SECONDARY,
         wrap=True,
@@ -214,18 +234,18 @@ def build_appearance_page(wizard) -> QWidget:
     card_layout = card.body_layout
 
     # App theme mode (Dark / Light / System)
-    mode_lbl = Label("App Theme", role=TextRole.BODY, weight=600)
+    mode_lbl = Label(tr("wizard.appearance.app_theme"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(mode_lbl)
 
     wizard.wizard_theme_mode_combo = Select()
-    wizard.wizard_theme_mode_combo.addItem("System (Follow OS)", "system")
-    wizard.wizard_theme_mode_combo.addItem("Dark Theme", "dark")
-    wizard.wizard_theme_mode_combo.addItem("Light Theme", "light")
+    wizard.wizard_theme_mode_combo.addItem(tr("wizard.appearance.theme_system"), "system")
+    wizard.wizard_theme_mode_combo.addItem(tr("wizard.appearance.theme_dark"), "dark")
+    wizard.wizard_theme_mode_combo.addItem(tr("wizard.appearance.theme_light"), "light")
     wizard.wizard_theme_mode_combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     wizard.wizard_theme_mode_combo.currentIndexChanged.connect(lambda: _on_theme_mode_changed(wizard))
     card_layout.addWidget(wizard.wizard_theme_mode_combo)
 
-    theme_lbl = Label("Board Theme", role=TextRole.BODY, weight=600)
+    theme_lbl = Label(tr("settings.board_theme.label"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(theme_lbl)
     wizard.wizard_theme_combo = Select()
     wizard.wizard_theme_combo.addItems(list(Styles.BOARD_THEMES.keys()))
@@ -233,7 +253,7 @@ def build_appearance_page(wizard) -> QWidget:
     wizard.wizard_theme_combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     card_layout.addWidget(wizard.wizard_theme_combo)
 
-    accent_lbl = Label("Accent Color", role=TextRole.BODY, weight=600)
+    accent_lbl = Label(tr("wizard.appearance.accent_color"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(accent_lbl)
 
     accent_row = QHBoxLayout()
@@ -247,7 +267,7 @@ def build_appearance_page(wizard) -> QWidget:
 
     # Reset button
     wizard.wizard_reset_accent_btn = Button(
-        "Reset to Default",
+        tr("wizard.appearance.reset_accent_btn"),
         ButtonVariant.FILLED,
         on_click=lambda: _reset_accent_color(wizard),
     )
@@ -276,7 +296,11 @@ def _on_theme_mode_changed(wizard):
 def _pick_accent_color(wizard):
     from PyQt6.QtGui import QColor
     from PyQt6.QtWidgets import QColorDialog
-    color = QColorDialog.getColor(initial=QColor(wizard.wizard_accent_color), parent=wizard, title="Select Accent Color")
+    color = QColorDialog.getColor(
+        initial=QColor(wizard.wizard_accent_color),
+        parent=wizard,
+        title=tr("settings.theme_accent.color_dialog_title"),
+    )
     if color.isValid():
         _apply_accent(wizard, color.name(), mode="custom")
 
@@ -299,7 +323,7 @@ def _apply_accent_button_style(wizard, hex_code: str, mode: str):
     else:
         btn.set_variant(ButtonVariant.FILLED)
         btn.set_accent(None)
-        btn.setText("System Default Accent")
+        btn.setText(tr("wizard.appearance.system_accent_btn"))
 
 
 def _apply_accent(wizard, hex_code: str, mode: str = "custom"):
@@ -323,12 +347,11 @@ def build_stockfish_page(wizard) -> QWidget:
     layout.setContentsMargins(50, 30, 50, 30)
     layout.setSpacing(10)
 
-    heading = Label("Stockfish Chess Engine", role=TextRole.SECTION_TITLE)
+    heading = Label(tr("wizard.stockfish.title"), role=TextRole.SECTION_TITLE)
     layout.addWidget(heading)
 
     helper = Label(
-        "Stockfish runs 100% locally on your machine for grandmaster-level evaluation, "
-        "tactical discovery, and move classification without any internet connection.",
+        tr("wizard.stockfish.subtitle"),
         role=TextRole.BODY,
         tone=TextTone.SECONDARY,
         wrap=True,
@@ -346,7 +369,7 @@ def build_stockfish_page(wizard) -> QWidget:
     status_text_col = QVBoxLayout()
     status_text_col.setSpacing(3)
     wizard.sf_status = Label(
-        "Checking engine configuration...",
+        tr("wizard.stockfish.checking"),
         role=TextRole.BODY_LARGE,
         weight=700,
     )
@@ -373,7 +396,7 @@ def build_stockfish_page(wizard) -> QWidget:
     btn_row.setSpacing(10)
 
     wizard.sf_download_btn = Button(
-        "Download Stockfish",
+        tr("wizard.stockfish.download_btn"),
         ButtonVariant.PRIMARY,
         on_click=wizard._download_stockfish,
     )
@@ -382,7 +405,7 @@ def build_stockfish_page(wizard) -> QWidget:
     btn_row.addWidget(wizard.sf_download_btn)
 
     wizard.sf_cancel_btn = Button(
-        "Cancel",
+        tr("action.cancel"),
         ButtonVariant.FILLED,
         on_click=wizard._cancel_stockfish_download,
     )
@@ -391,7 +414,7 @@ def build_stockfish_page(wizard) -> QWidget:
     btn_row.addWidget(wizard.sf_cancel_btn)
 
     wizard.sf_browse_btn = Button(
-        "Browse...",
+        tr("action.browse"),
         ButtonVariant.FILLED,
         on_click=lambda: _browse_stockfish_binary(wizard),
     )
@@ -410,9 +433,9 @@ def build_stockfish_page(wizard) -> QWidget:
 def _browse_stockfish_binary(wizard):
     file_path, _ = QFileDialog.getOpenFileName(
         wizard,
-        "Select Stockfish Engine Binary",
+        tr("wizard.stockfish.browse_title"),
         "",
-        "Executable Files (*);;All Files (*)",
+        tr("wizard.stockfish.browse_filter"),
     )
     if file_path:
         wizard._set_custom_stockfish_path(file_path)
@@ -425,12 +448,11 @@ def build_llm_page(wizard) -> QWidget:
     layout.setContentsMargins(50, 24, 50, 24)
     layout.setSpacing(8)
 
-    heading = Label("AI Game Coach (Optional)", role=TextRole.SECTION_TITLE)
+    heading = Label(tr("wizard.llm.title"), role=TextRole.SECTION_TITLE)
     layout.addWidget(heading)
 
     helper = Label(
-        "Connect an AI provider for grandmaster-style narrative summaries, tactical feedback, "
-        "and customized improvement tips. Skip anytime and configure later in Settings.",
+        tr("wizard.llm.subtitle"),
         role=TextRole.BODY,
         tone=TextTone.SECONDARY,
         wrap=True,
@@ -442,12 +464,16 @@ def build_llm_page(wizard) -> QWidget:
 
     # Provider dropdown row
     prov_row = QHBoxLayout()
-    lbl = Label("Provider:", role=TextRole.BODY, weight=600)
+    lbl = Label(tr("wizard.llm.provider_label"), role=TextRole.BODY, weight=600)
     prov_row.addWidget(lbl)
 
     wizard.llm_provider_combo = Select()
     for prov_key, prov_info in PROVIDERS.items():
-        wizard.llm_provider_combo.addItem(prov_info.get("label", prov_key.title()), prov_key)
+        label_fn = _PROVIDER_LABEL_FNS.get(prov_key)
+        wizard.llm_provider_combo.addItem(
+            label_fn() if label_fn else prov_info.get("label", prov_key.title()),
+            prov_key,
+        )
     wizard.llm_provider_combo.currentIndexChanged.connect(lambda: _on_provider_changed(wizard))
     prov_row.addWidget(wizard.llm_provider_combo, 1)
 
@@ -456,7 +482,7 @@ def build_llm_page(wizard) -> QWidget:
     card_layout.addLayout(prov_row)
 
     # API Key row
-    wizard.llm_key_label = Label("API Key", role=TextRole.BODY, weight=600)
+    wizard.llm_key_label = Label(tr("settings.api.api_key_label"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(wizard.llm_key_label)
 
     wizard.llm_key_input = Input(
@@ -465,7 +491,7 @@ def build_llm_page(wizard) -> QWidget:
     card_layout.addWidget(wizard.llm_key_input)
 
     # Model input row
-    wizard.llm_model_label = Label("Model", role=TextRole.BODY, weight=600)
+    wizard.llm_model_label = Label(tr("settings.api.model_label"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(wizard.llm_model_label)
 
     wizard.llm_model_input = Input(
@@ -474,7 +500,7 @@ def build_llm_page(wizard) -> QWidget:
     card_layout.addWidget(wizard.llm_model_input)
 
     # Base URL row (shown for custom / local)
-    wizard.llm_base_url_label = Label("Base URL", role=TextRole.BODY, weight=600)
+    wizard.llm_base_url_label = Label(tr("settings.api.base_url_label"), role=TextRole.BODY, weight=600)
     card_layout.addWidget(wizard.llm_base_url_label)
 
     wizard.llm_base_url_input = Input(
@@ -485,7 +511,7 @@ def build_llm_page(wizard) -> QWidget:
     # Test button & result row
     test_row = QHBoxLayout()
     wizard.llm_test_btn = Button(
-        "Test Connection",
+        tr("wizard.llm.test_btn"),
         ButtonVariant.FILLED,
         on_click=wizard._test_llm,
     )
@@ -510,8 +536,12 @@ def _update_llm_ui_hints(wizard):
     prov_key = wizard.llm_provider_combo.itemData(idx) or "groq"
     prov_info = PROVIDERS.get(prov_key, PROVIDERS["custom"])
 
-    key_ph = prov_info.get("key_placeholder", "")
-    model_ph = prov_info.get("model_placeholder", "")
+    key_ph_fn = _PROVIDER_KEY_PH_FNS.get(prov_key)
+    key_ph = key_ph_fn() if key_ph_fn else prov_info.get("key_placeholder", "")
+    model_ph_fn = _PROVIDER_MODEL_PH_FNS.get(prov_key)
+    model_ph = (
+        model_ph_fn() if model_ph_fn else prov_info.get("model_placeholder", "")
+    )
     help_url = prov_info.get("help_url", "")
 
     wizard.llm_key_input.setPlaceholderText(key_ph)
@@ -523,7 +553,7 @@ def _update_llm_ui_hints(wizard):
     wizard.llm_base_url_input.setVisible(is_custom)
 
     if help_url:
-        wizard.llm_portal_link.set_link(help_url, "Get Key ↗")
+        wizard.llm_portal_link.set_link(help_url, tr("wizard.llm.get_key_link"))
         wizard.llm_portal_link.setVisible(True)
     else:
         wizard.llm_portal_link.setVisible(False)
@@ -573,14 +603,14 @@ def build_done_page(wizard) -> QWidget:
 
     layout.addSpacing(14)
 
-    heading = Label("You're all set!", role=TextRole.PAGE_TITLE)
+    heading = Label(tr("wizard.done.title"), role=TextRole.PAGE_TITLE)
     heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
     layout.addWidget(heading)
 
     layout.addSpacing(4)
 
     wizard.ready_label = Label(
-        "Ready to analyze your games!",
+        tr("wizard.done.subtitle"),
         role=TextRole.BODY,
         weight=600,
         tone=TextTone.ACCENT,
@@ -601,7 +631,7 @@ def build_done_page(wizard) -> QWidget:
     layout.addSpacing(18)
 
     wizard.done_btn = Button(
-        "Launch Chess Analyzer Pro",
+        tr("wizard.done.launch_btn"),
         ButtonVariant.PRIMARY,
         size=ButtonSize.LG,
         on_click=wizard._on_finish,

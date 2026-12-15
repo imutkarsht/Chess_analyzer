@@ -37,6 +37,7 @@ from src.gui.components import (
     TextTone,
     confirm_dialog,
 )
+from src.i18n import tr, trn
 from src.utils.logger import logger
 from src.workers.polyglot_worker import PolyglotBookBuildWorker
 
@@ -82,26 +83,26 @@ class BuildBookPanel(QWidget):
             parent=self,
         )
         source_card.body_layout.addWidget(
-            Label("Source", role=TextRole.CARD_TITLE)
+            Label(tr("dialog.build_book.source_title"), role=TextRole.CARD_TITLE)
         )
         self.pgn_field = PathField(
-            "Select a PGN file...",
+            tr("dialog.build_book.pgn_placeholder"),
             browse_callback=self._browse_pgn,
             parent=self,
         )
         source_card.body_layout.addWidget(
-            _field("PGN file", self.pgn_field)
+            _field(tr("dialog.build_book.pgn_label"), self.pgn_field)
         )
         self.output_field = PathField(
-            "Choose the output .bin path...",
+            tr("dialog.build_book.output_placeholder"),
             browse_callback=self._browse_output,
             parent=self,
         )
         source_card.body_layout.addWidget(
             _field(
-                "Output book",
+                tr("dialog.build_book.output_label"),
                 self.output_field,
-                "The source PGN is never modified.",
+                tr("dialog.build_book.output_hint"),
             )
         )
         root.addWidget(source_card)
@@ -116,7 +117,7 @@ class BuildBookPanel(QWidget):
             parent=self,
         )
         rules_card.body_layout.addWidget(
-            Label("Rules", role=TextRole.CARD_TITLE)
+            Label(tr("dialog.build_book.rules_title"), role=TextRole.CARD_TITLE)
         )
         rules = QGridLayout()
         rules.setContentsMargins(0, 0, 0, 0)
@@ -125,43 +126,56 @@ class BuildBookPanel(QWidget):
         rules.setColumnStretch(0, 1)
         rules.setColumnStretch(1, 1)
         self.side_select = Select(
-            [("Both sides", "both"), ("White only", "white"), ("Black only", "black")],
+            [
+                (tr("dialog.build_book.side.both"), "both"),
+                (tr("dialog.build_book.side.white"), "white"),
+                (tr("dialog.build_book.side.black"), "black"),
+            ],
             value="both",
             size=SelectSize.SM,
             parent=self,
         )
-        self.max_ply = NumberInput(4, 200, 2, "plies", width=130, parent=self)
+        self.max_ply = NumberInput(
+            4, 200, 2, tr("dialog.build_book.unit.plies"), width=130, parent=self
+        )
         self.max_ply.setValue(40)
         self.min_games = NumberInput(
-            1, 100000, 1, "games", width=130, parent=self
+            1, 100000, 1, tr("dialog.build_book.unit.games"), width=130, parent=self
         )
         self.min_games.setValue(1)
         self.weight_select = Select(
-            [("Frequency", "frequency"), ("Result points", "score")],
+            [
+                (tr("dialog.build_book.weight.frequency"), "frequency"),
+                (tr("dialog.build_book.weight.score"), "score"),
+            ],
             value="frequency",
             size=SelectSize.SM,
             parent=self,
         )
-        rules.addWidget(_field("Moves", self.side_select), 0, 0)
+        rules.addWidget(_field(tr("dialog.build_book.moves_label"), self.side_select), 0, 0)
         rules.addWidget(
-            _field("Maximum depth", self.max_ply, "Stop after this many plies."),
+            _field(
+                tr("dialog.build_book.max_depth_label"),
+                self.max_ply,
+                tr("dialog.build_book.max_depth_hint"),
+            ),
             0,
             1,
         )
         rules.addWidget(
             _field(
-                "Minimum games",
+                tr("dialog.build_book.min_games_label"),
                 self.min_games,
-                "Discard moves seen in fewer games.",
+                tr("dialog.build_book.min_games_hint"),
             ),
             1,
             0,
         )
         rules.addWidget(
             _field(
-                "Weighting",
+                tr("dialog.build_book.weighting_label"),
                 self.weight_select,
-                "Frequency counts games; result points favor success.",
+                tr("dialog.build_book.weighting_hint"),
             ),
             1,
             1,
@@ -194,7 +208,7 @@ class BuildBookPanel(QWidget):
         )
         self.success_card.body_layout.addWidget(self.success_label)
         self.add_btn = Button(
-            "Add to Library",
+            tr("dialog.build_book.add_library_btn"),
             ButtonVariant.PRIMARY,
             icon="plus",
             on_click=self._emit_add,
@@ -208,9 +222,9 @@ class BuildBookPanel(QWidget):
     def _browse_pgn(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Select PGN File",
+            tr("dialog.build_book.select_pgn_title"),
             "",
-            "PGN files (*.pgn);;All Files (*)",
+            tr("dialog.build_book.select_pgn_filter"),
         )
         if path:
             self.pgn_field.line_edit.setText(path)
@@ -218,9 +232,9 @@ class BuildBookPanel(QWidget):
     def _browse_output(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Polyglot Book",
+            tr("dialog.build_book.save_title"),
             "",
-            "Polyglot Books (*.bin)",
+            tr("dialog.build_book.save_filter"),
         )
         if path:
             if not path.lower().endswith(".bin"):
@@ -233,7 +247,7 @@ class BuildBookPanel(QWidget):
     def cancel_build(self) -> None:
         if not self.is_building():
             return
-        self.status.setText("Cancelling…")
+        self.status.setText(tr("dialog.build_book.cancelling"))
         self._worker.cancel()
 
     def start_build(self) -> None:
@@ -242,19 +256,19 @@ class BuildBookPanel(QWidget):
         source = self.pgn_field.line_edit.text().strip()
         output = self.output_field.line_edit.text().strip()
         if not source or not Path(source).is_file():
-            self.status.setText("Choose an existing PGN file.")
+            self.status.setText(tr("dialog.build_book.error.missing_pgn"))
             return
         if not output:
-            self.status.setText("Choose an output .bin path.")
+            self.status.setText(tr("dialog.build_book.error.missing_output"))
             return
         if not output.lower().endswith(".bin"):
             output += ".bin"
             self.output_field.line_edit.setText(output)
         if Path(output).exists() and not confirm_dialog(
             self,
-            "Overwrite Book",
-            f"Replace the existing book at {output}?",
-            confirm_label="Replace",
+            tr("dialog.build_book.overwrite_title"),
+            tr("dialog.build_book.overwrite_body", path=output),
+            confirm_label=tr("dialog.build_book.overwrite_confirm"),
         ):
             return
         options = BookBuildOptions(
@@ -267,7 +281,7 @@ class BuildBookPanel(QWidget):
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setVisible(True)
-        self.status.setText("Building…")
+        self.status.setText(tr("dialog.build_book.building"))
         self.busy_changed.emit(True)
         self._worker = PolyglotBookBuildWorker(source, output, options, self)
         self._worker.progress.connect(self._on_progress)
@@ -279,17 +293,23 @@ class BuildBookPanel(QWidget):
     def _on_progress(self, current: int, total: int, games: int) -> None:
         self.progress.setRange(0, max(1, total))
         self.progress.setValue(current)
-        self.status.setText(f"Read {games:,} games…")
+        self.status.setText(
+            trn("dialog.build_book.progress", games, count=f"{games:,}")
+        )
 
     def _on_finished(self, result: BookBuildResult) -> None:
         self._last_result = result
         self.busy_changed.emit(False)
         self.progress.setVisible(False)
         self.status.setText(
-            f"Built {result.records:,} records from {result.games:,} games."
+            tr(
+                "dialog.build_book.built_status",
+                records=f"{result.records:,}",
+                games=f"{result.games:,}",
+            )
         )
         self.success_label.setText(
-            f"{Path(result.output_path).name} is ready."
+            tr("dialog.build_book.ready", name=Path(result.output_path).name)
         )
         self.success_card.setVisible(True)
         self.built.emit(result)
@@ -298,13 +318,13 @@ class BuildBookPanel(QWidget):
     def _on_failed(self, message: str) -> None:
         self.busy_changed.emit(False)
         self.progress.setVisible(False)
-        self.status.setText(f"Build failed: {message}")
+        self.status.setText(tr("dialog.build_book.failed", error=message))
         self._worker = None
 
     def _on_cancelled(self) -> None:
         self.busy_changed.emit(False)
         self.progress.setVisible(False)
-        self.status.setText("Build cancelled.")
+        self.status.setText(tr("dialog.build_book.cancelled"))
         self._worker = None
         self.cancelled.emit()
 
@@ -325,13 +345,13 @@ class BuildBookDialog(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Build Polyglot Book")
+        self.setWindowTitle(tr("dialog.build_book.title"))
         self.resize(700, 560)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
         layout.addWidget(
-            Label("Build Polyglot Book", role=TextRole.DIALOG_TITLE, weight=700)
+            Label(tr("dialog.build_book.title"), role=TextRole.DIALOG_TITLE, weight=700)
         )
         self.panel = BuildBookPanel(self)
         self.panel.busy_changed.connect(self._set_busy)
@@ -339,11 +359,11 @@ class BuildBookDialog(QDialog):
         actions = QHBoxLayout()
         actions.addStretch(1)
         self.close_btn = Button(
-            "Close", ButtonVariant.HOLLOW, on_click=self._on_close
+            tr("action.close"), ButtonVariant.HOLLOW, on_click=self._on_close
         )
         actions.addWidget(self.close_btn)
         self.build_btn = Button(
-            "Build Book",
+            tr("dialog.build_book.build_btn"),
             ButtonVariant.PRIMARY,
             icon="file-import",
             on_click=self.panel.start_build,
@@ -353,7 +373,9 @@ class BuildBookDialog(QDialog):
 
     def _set_busy(self, busy: bool) -> None:
         self.build_btn.setEnabled(not busy)
-        self.close_btn.setText("Cancel build" if busy else "Close")
+        self.close_btn.setText(
+            tr("dialog.build_book.cancel_build_btn") if busy else tr("action.close")
+        )
 
     def _on_close(self) -> None:
         if self.panel.is_building():
@@ -376,11 +398,8 @@ def open_build_book_overlay(parent, *, on_add=None) -> None:
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Build Polyglot book",
-                description=(
-                    "Compile a PGN into a standard .bin opening book. "
-                    "The source file is never modified."
-                ),
+                title=tr("dialog.build_book.overlay_title"),
+                description=tr("dialog.build_book.overlay_description"),
                 max_width=700,
                 minimum_width=520,
                 dismiss_on_escape=True,
@@ -396,14 +415,14 @@ def open_build_book_overlay(parent, *, on_add=None) -> None:
                     card.reject()
 
             cancel_btn = Button(
-                "Cancel",
+                tr("action.cancel"),
                 ButtonVariant.HOLLOW,
                 on_click=on_cancel,
                 parent=card,
             )
             card.add_action(cancel_btn)
             build_btn = Button(
-                "Build Book",
+                tr("dialog.build_book.build_btn"),
                 ButtonVariant.PRIMARY,
                 icon="file-import",
                 on_click=panel.start_build,
@@ -414,7 +433,11 @@ def open_build_book_overlay(parent, *, on_add=None) -> None:
 
             def set_busy(busy: bool) -> None:
                 build_btn.setEnabled(not busy)
-                cancel_btn.setText("Cancel build" if busy else "Cancel")
+                cancel_btn.setText(
+                    tr("dialog.build_book.cancel_build_btn")
+                    if busy
+                    else tr("action.cancel")
+                )
                 card.dismiss_on_escape = not busy
                 card.dismiss_on_backdrop = not busy
                 card.close_button.setVisible(not busy)

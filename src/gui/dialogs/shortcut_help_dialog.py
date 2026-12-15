@@ -28,6 +28,7 @@ from src.gui.components import (
     open_feedback_dialog,
 )
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -47,6 +48,17 @@ class ShortcutHelpPanel(QWidget):
         "Pages": "columns",
         "Help": "question-circle",
         "General": "cog",
+    }
+
+    _CAT_TITLE_FNS = {
+        "File": lambda: tr("dialog.shortcuts.cat.file"),
+        "Analysis": lambda: tr("dialog.shortcuts.cat.analysis"),
+        "Navigation": lambda: tr("dialog.shortcuts.cat.navigation"),
+        "Board": lambda: tr("dialog.shortcuts.cat.board"),
+        "Variations": lambda: tr("dialog.shortcuts.cat.variations"),
+        "Pages": lambda: tr("dialog.shortcuts.cat.pages"),
+        "Help": lambda: tr("dialog.shortcuts.cat.help"),
+        "General": lambda: tr("dialog.shortcuts.cat.general"),
     }
 
     def __init__(self, bindings: list[dict] | None = None, parent: QWidget | None = None):
@@ -90,9 +102,10 @@ class ShortcutHelpPanel(QWidget):
                     tone=TextTone.ACCENT,
                 )
             )
+            cat_title = self._CAT_TITLE_FNS.get(category, lambda c=category: c)()
             hdr_layout.addWidget(
                 Label(
-                    category.upper(),
+                    cat_title.upper(),
                     role=TextRole.CARD_TITLE,
                     tone=TextTone.ACCENT,
                 )
@@ -127,8 +140,8 @@ class ShortcutHelpPanel(QWidget):
         # F1/? and dialog Esc are handled outside ShortcutManager (keyPressEvent / OverlayManager).
         grouped.setdefault("General", []).extend(
             [
-                ("F1  /  ?", "Show this help"),
-                ("Esc", "Close dialogs"),
+                ("F1  /  ?", tr("dialog.shortcuts.help_desc")),
+                ("Esc", tr("dialog.shortcuts.esc_desc")),
             ]
         )
         return grouped
@@ -176,7 +189,7 @@ class ShortcutHelpDialog(QDialog):
         self._bindings = (
             bindings if bindings is not None else ShortcutHelpPanel.lookup_bindings(parent)
         )
-        self.setWindowTitle("Keyboard Shortcuts")
+        self.setWindowTitle(tr("dialog.shortcuts.title"))
         self.resize(760, 580)
         self.setMinimumSize(680, 480)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -193,14 +206,14 @@ class ShortcutHelpDialog(QDialog):
             IconLabel("keyboard", size=26, tone=TextTone.ACCENT, fallback="⌨")
         )
         header_layout.addWidget(
-            Label("Keyboard Shortcuts", role=TextRole.DIALOG_TITLE, weight=600)
+            Label(tr("dialog.shortcuts.title"), role=TextRole.DIALOG_TITLE, weight=600)
         )
         header_layout.addStretch()
         layout.addLayout(header_layout)
 
         layout.addWidget(
             Label(
-                "Master these shortcuts to navigate and analyze games faster",
+                tr("dialog.shortcuts.subtitle"),
                 role=TextRole.CAPTION,
                 tone=TextTone.SECONDARY,
             )
@@ -215,12 +228,12 @@ class ShortcutHelpDialog(QDialog):
         layout.addWidget(scroll, 1)
 
         btn_feedback = Button(
-            "Report Bug / Feedback",
+            tr("dialog.shortcuts.feedback_btn"),
             ButtonVariant.FILLED,
             icon="comment-dots",
             on_click=lambda: open_feedback_dialog(self, initial_tab="bug"),
         )
-        btn_close = Button("Got it", ButtonVariant.PRIMARY, on_click=self.accept)
+        btn_close = Button(tr("action.got_it"), ButtonVariant.PRIMARY, on_click=self.accept)
 
         btn_layout = QHBoxLayout()
         btn_layout.addWidget(btn_feedback)
@@ -246,8 +259,8 @@ def open_shortcut_help_overlay(parent, bindings: list[dict] | None = None) -> No
             )
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Keyboard Shortcuts",
-                description="Master these shortcuts to navigate and analyze games faster.",
+                title=tr("dialog.shortcuts.title"),
+                description=tr("dialog.shortcuts.overlay_subtitle"),
                 max_width=760,
                 minimum_width=460,
                 dismiss_on_escape=True,
@@ -257,12 +270,12 @@ def open_shortcut_help_overlay(parent, bindings: list[dict] | None = None) -> No
             card.set_content(panel)
 
             feedback_btn = Button(
-                "Report Bug / Feedback",
+                tr("dialog.shortcuts.feedback_btn"),
                 ButtonVariant.LINK,
                 icon="comment-dots",
                 on_click=lambda: open_feedback_dialog(parent, initial_tab="bug"),
             )
-            done_btn = Button("Got it", ButtonVariant.PRIMARY, on_click=card.accept)
+            done_btn = Button(tr("action.got_it"), ButtonVariant.PRIMARY, on_click=card.accept)
             card.add_action(feedback_btn)
             card.add_action(done_btn, primary=True)
             card.set_initial_focus(done_btn)

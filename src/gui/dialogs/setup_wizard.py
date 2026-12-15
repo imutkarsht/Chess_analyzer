@@ -25,6 +25,7 @@ from src.gui.dialogs.wizard.wizard_pages import (
 )
 from src.gui.icons import HAS_QTAWESOME
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.path_utils import get_engine_data_dir
 from src.workers import LLMTestWorker, StockfishDownloadWorker
@@ -42,7 +43,7 @@ class SetupWizard(QDialog):
         self._llm_worker = None
         self._download_worker = None
 
-        self.setWindowTitle("Chess Analyzer Pro - Quick Setup")
+        self.setWindowTitle(tr("wizard.window_title"))
         self.setMinimumSize(self.WIZARD_WIDTH, self.WIZARD_HEIGHT)
         self.resize(self.WIZARD_WIDTH, self.WIZARD_HEIGHT)
 
@@ -103,7 +104,7 @@ class SetupWizard(QDialog):
         if hasattr(self, "lichess_tok_link"):
             self.lichess_tok_link.set_link(
                 "https://lichess.org/account/oauth/token",
-                "Create Token ↗",
+                tr("wizard.profile.create_token_link"),
             )
 
     def _update_done_icon(self):
@@ -124,28 +125,32 @@ class SetupWizard(QDialog):
             parts = []
             engine = self.settings.get("engine_path") or self.config_manager.engine_path
             if engine and engine != "stockfish":
-                parts.append(f"✓ Chess Engine: {os.path.basename(engine)}")
+                parts.append(
+                    tr("wizard.done.engine_ready", name=os.path.basename(engine))
+                )
             else:
-                parts.append("⚠ Chess Engine: Not configured")
+                parts.append(tr("wizard.done.engine_missing"))
 
             llm_info = self.settings.get("llm_profile")
             if llm_info and (llm_info.get("api_key") or not llm_info.get("requires_key", True)):
                 prov = llm_info.get("provider", "Groq").title()
-                parts.append(f"✓ AI Coach ({prov}): Configured")
+                parts.append(tr("wizard.done.coach_configured", provider=prov))
             else:
-                parts.append("✓ AI Coach: Skipped (configure anytime in Settings)")
+                parts.append(tr("wizard.done.coach_skipped"))
 
             cc = self.settings.get("chesscom_username") or self.config_manager.chesscom_username
             li = self.settings.get("lichess_username") or self.config_manager.lichess_username
             accounts = []
             if cc:
-                accounts.append("Chess.com")
+                accounts.append(tr("wizard.done.platform.chesscom"))
             if li:
-                accounts.append("Lichess")
+                accounts.append(tr("wizard.done.platform.lichess"))
             if accounts:
-                parts.append(f"✓ Accounts Linked: {', '.join(accounts)}")
+                parts.append(
+                    tr("wizard.done.accounts_linked", accounts=", ".join(accounts))
+                )
             else:
-                parts.append("✓ Accounts: Skipped")
+                parts.append(tr("wizard.done.accounts_skipped"))
 
             self.summary_label.setText("\n".join(parts))
 
@@ -259,8 +264,8 @@ class SetupWizard(QDialog):
 
     def _run_gatekeeper(self):
         if getattr(sys, "frozen", False) and sys.platform == "darwin":
-            self.gatekeeper_label.setText("Checking macOS Security...")
-            self.gatekeeper_detail.setText("Ensuring the app runs smoothly with Gatekeeper.")
+            self.gatekeeper_label.setText(tr("wizard.gatekeeper.checking"))
+            self.gatekeeper_detail.setText(tr("wizard.gatekeeper.checking_detail"))
 
             app_bundle = os.path.dirname(sys.executable)
             while not app_bundle.endswith(".app") and app_bundle != "/":
@@ -276,18 +281,18 @@ class SetupWizard(QDialog):
                         ["xattr", "-dr", "com.apple.quarantine", app_bundle],
                         stderr=subprocess.DEVNULL, timeout=5,
                     )
-                    self.gatekeeper_label.setText("Permissions Ready")
-                    self.gatekeeper_detail.setText("macOS Gatekeeper configured successfully.")
+                    self.gatekeeper_label.setText(tr("wizard.gatekeeper.permissions_ready"))
+                    self.gatekeeper_detail.setText(tr("wizard.gatekeeper.configured_detail"))
                     logger.info("Gatekeeper: removed quarantine from .app bundle")
                 else:
-                    self.gatekeeper_label.setText("Security Check Passed")
-                    self.gatekeeper_detail.setText("Your environment is completely ready.")
+                    self.gatekeeper_label.setText(tr("wizard.gatekeeper.passed"))
+                    self.gatekeeper_detail.setText(tr("wizard.gatekeeper.ready_detail"))
             else:
-                self.gatekeeper_label.setText("Security Check Passed")
-                self.gatekeeper_detail.setText("Running outside an app container.")
+                self.gatekeeper_label.setText(tr("wizard.gatekeeper.passed"))
+                self.gatekeeper_detail.setText(tr("wizard.gatekeeper.outside_container"))
         else:
-            self.gatekeeper_label.setText("Ready")
-            self.gatekeeper_detail.setText("Starting setup...")
+            self.gatekeeper_label.setText(tr("wizard.gatekeeper.ready"))
+            self.gatekeeper_detail.setText(tr("wizard.gatekeeper.starting_setup"))
 
         QTimer.singleShot(600, lambda: self._show_page(1))
 
@@ -297,9 +302,9 @@ class SetupWizard(QDialog):
 
         path = resolve_engine_path(self.config_manager)
         if path:
-            self.sf_status.setText("Stockfish Engine Ready")
+            self.sf_status.setText(tr("wizard.stockfish.ready"))
             self.sf_status.set_tone(TextTone.BEST)
-            self.sf_detail.setText(f"Found binary: {path}")
+            self.sf_detail.setText(tr("wizard.stockfish.found_binary", path=path))
             self.sf_detail.setVisible(True)
             self.sf_download_btn.setVisible(False)
             self.sf_cancel_btn.setVisible(False)
@@ -310,11 +315,11 @@ class SetupWizard(QDialog):
                 self.sf_icon_label.set_tone(TextTone.BEST)
                 self.sf_icon_label.set_icon("check-circle")
         else:
-            self.sf_status.setText("Stockfish Not Detected")
+            self.sf_status.setText(tr("wizard.stockfish.not_detected"))
             self.sf_status.set_tone(TextTone.MISTAKE)
-            self.sf_detail.setText("Download Stockfish automatically or select an existing binary on your drive.")
+            self.sf_detail.setText(tr("wizard.stockfish.not_detected_detail"))
             self.sf_detail.setVisible(True)
-            self.sf_download_btn.setText("Download Stockfish")
+            self.sf_download_btn.setText(tr("wizard.stockfish.download_btn"))
             self.sf_download_btn.setVisible(True)
             self.sf_cancel_btn.setVisible(False)
             self.sf_progress.setVisible(False)
@@ -328,16 +333,16 @@ class SetupWizard(QDialog):
             return
 
         if not probe_engine_binary(path):
-            self.sf_status.setText("Invalid Engine Selected")
+            self.sf_status.setText(tr("wizard.stockfish.invalid"))
             self.sf_status.set_tone(TextTone.BLUNDER)
-            self.sf_detail.setText("The selected file failed the UCI handshake test. Please choose a valid Stockfish binary.")
+            self.sf_detail.setText(tr("wizard.stockfish.invalid_detail"))
             return
 
         invalidate_engine_cache()
         self.settings["engine_path"] = path
-        self.sf_status.setText("Stockfish Ready (Custom Binary)")
+        self.sf_status.setText(tr("wizard.stockfish.ready_custom"))
         self.sf_status.set_tone(TextTone.BEST)
-        self.sf_detail.setText(f"Found binary: {path}")
+        self.sf_detail.setText(tr("wizard.stockfish.found_binary", path=path))
         self.sf_detail.setVisible(True)
         self.sf_download_btn.setVisible(False)
         self.sf_cancel_btn.setVisible(False)
@@ -353,8 +358,8 @@ class SetupWizard(QDialog):
         self.sf_progress.setVisible(True)
         self.sf_progress.setValue(0)
         self.sf_progress_desc.setVisible(True)
-        self.sf_progress_desc.setText("Initializing Stockfish download...")
-        self.sf_status.setText("Downloading Stockfish...")
+        self.sf_progress_desc.setText(tr("wizard.stockfish.download_init"))
+        self.sf_status.setText(tr("wizard.stockfish.downloading"))
         self.sf_status.set_tone(TextTone.PRIMARY)
 
         dest_dir = get_engine_data_dir()
@@ -371,11 +376,11 @@ class SetupWizard(QDialog):
             self._download_worker.wait(1500)
             self._download_worker = None
 
-        self.sf_status.setText("Download Cancelled")
+        self.sf_status.setText(tr("wizard.stockfish.download_cancelled"))
         self.sf_status.set_tone(TextTone.MISTAKE)
         self.sf_progress.setVisible(False)
         self.sf_progress_desc.setVisible(False)
-        self.sf_download_btn.setText("Download Stockfish")
+        self.sf_download_btn.setText(tr("wizard.stockfish.download_btn"))
         self.sf_download_btn.setVisible(True)
         self.sf_cancel_btn.setVisible(False)
 
@@ -388,10 +393,10 @@ class SetupWizard(QDialog):
     def _on_download_finished(self, binary_path):
         self.sf_progress.setValue(100)
         invalidate_engine_cache()
-        self.sf_status.setText("Stockfish Ready")
+        self.sf_status.setText(tr("wizard.stockfish.installed_status"))
         self.sf_status.set_tone(TextTone.BEST)
         self.settings["engine_path"] = binary_path
-        self.sf_detail.setText(f"Engine installed at: {binary_path}")
+        self.sf_detail.setText(tr("wizard.stockfish.installed_detail", path=binary_path))
         self.sf_detail.setVisible(True)
         self.sf_download_btn.setVisible(False)
         self.sf_cancel_btn.setVisible(False)
@@ -404,12 +409,12 @@ class SetupWizard(QDialog):
 
     def _on_download_error(self, err_msg):
         logger.error("SetupWizard: Stockfish download failed: %s", err_msg)
-        self.sf_status.setText("Download Failed")
+        self.sf_status.setText(tr("wizard.stockfish.download_failed"))
         self.sf_status.set_tone(TextTone.BLUNDER)
-        self.sf_detail.setText(f"Error: {err_msg}")
+        self.sf_detail.setText(tr("wizard.stockfish.error_detail", error=err_msg))
         self.sf_progress.setVisible(False)
         self.sf_progress_desc.setVisible(False)
-        self.sf_download_btn.setText("Retry Download")
+        self.sf_download_btn.setText(tr("wizard.stockfish.retry_download_btn"))
         self.sf_download_btn.setVisible(True)
         self.sf_cancel_btn.setVisible(False)
 
@@ -423,23 +428,23 @@ class SetupWizard(QDialog):
         base_url = self.llm_base_url_input.text().strip() or prov_preset.get("base_url", "")
 
         if prov_preset.get("requires_key", True) and not key:
-            self.llm_test_result.setText("Please enter an API key first")
+            self.llm_test_result.setText(tr("wizard.llm.key_missing"))
             self.llm_test_result.set_tone(TextTone.MISTAKE)
             return
 
         if not base_url:
-            self.llm_test_result.setText("Base URL is required")
+            self.llm_test_result.setText(tr("wizard.llm.base_url_missing"))
             self.llm_test_result.set_tone(TextTone.MISTAKE)
             return
 
         if not model:
-            self.llm_test_result.setText("Model identifier is required")
+            self.llm_test_result.setText(tr("wizard.llm.model_missing"))
             self.llm_test_result.set_tone(TextTone.MISTAKE)
             return
 
         self.llm_test_btn.setEnabled(False)
-        self.llm_test_btn.setText("Testing Connection...")
-        self.llm_test_result.setText("Connecting to API endpoint...")
+        self.llm_test_btn.setText(tr("wizard.llm.testing_btn"))
+        self.llm_test_result.setText(tr("wizard.llm.connecting"))
         self.llm_test_result.set_tone(TextTone.MUTED)
 
         self._llm_worker = LLMTestWorker(key, base_url, model, self)
@@ -448,13 +453,13 @@ class SetupWizard(QDialog):
 
     def _on_llm_test_finished(self, success: bool, message: str):
         self.llm_test_btn.setEnabled(True)
-        self.llm_test_btn.setText("Test Connection")
+        self.llm_test_btn.setText(tr("wizard.llm.test_btn"))
 
         if success:
-            self.llm_test_result.setText(f"✓ {message}")
+            self.llm_test_result.setText(tr("wizard.llm.test_ok", message=message))
             self.llm_test_result.set_tone(TextTone.BEST)
         else:
-            self.llm_test_result.setText(f"✗ Failed: {message}")
+            self.llm_test_result.setText(tr("wizard.llm.test_failed", message=message))
             self.llm_test_result.set_tone(TextTone.BLUNDER)
 
     def _persist_settings(self):

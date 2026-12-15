@@ -20,6 +20,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.utils.debounce import Debouncer
+from src.i18n import tr
 
 
 class ImportToolbar(QWidget):
@@ -35,7 +36,7 @@ class ImportToolbar(QWidget):
         layout.setSpacing(8)
 
         self.search_input = Input(
-            placeholder="Filter games…",
+            placeholder=tr("import.toolbar.search_placeholder"),
             variant=InputVariant.SEARCH,
             size=InputSize.SM,
             clearable=True,
@@ -58,9 +59,9 @@ class ImportToolbar(QWidget):
         )
         self.color_filter = Select(
             [
-                ("All colors", "all"),
-                ("White", "white"),
-                ("Black", "black"),
+                (tr("import.toolbar.color.all"), "all"),
+                (tr("import.toolbar.color.white"), "white"),
+                (tr("import.toolbar.color.black"), "black"),
             ],
             size=SelectSize.SM,
             min_width=100,
@@ -69,20 +70,24 @@ class ImportToolbar(QWidget):
         self.color_filter.setVisible(False)
         self.time_filter = Select(
             [
-                ("All speeds", "all"),
-                ("Bullet", "Bullet"),
-                ("Blitz", "Blitz"),
-                ("Rapid", "Rapid"),
-                ("Classical", "Classical"),
-                ("Daily", "Daily"),
-                ("Unknown", "Unknown"),
+                (tr("import.toolbar.speed.all"), "all"),
+                (tr("settings.profile.rating.bullet"), "Bullet"),
+                (tr("settings.profile.rating.blitz"), "Blitz"),
+                (tr("settings.profile.rating.rapid"), "Rapid"),
+                (tr("settings.profile.rating.classical"), "Classical"),
+                (tr("settings.profile.rating.daily"), "Daily"),
+                (tr("import.toolbar.speed.unknown"), "Unknown"),
             ],
             size=SelectSize.SM,
             min_width=110,
             on_change=lambda _value: self.filters_changed.emit(),
         )
         self.history_filter = SegmentedControl(
-            [("All", "all"), ("New", "new"), ("Saved", "saved")],
+            [
+                (tr("import.toolbar.history.all"), "all"),
+                (tr("import.status.new"), "new"),
+                (tr("import.status.saved"), "saved"),
+            ],
             value="all",
         )
         self.history_filter.valueChanged.connect(
@@ -101,19 +106,19 @@ class ImportToolbar(QWidget):
         layout.addWidget(self.lbl_filtered)
 
         self.btn_clear_filters = Button(
-            "Clear filters",
+            tr("import.toolbar.clear_filters"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
             on_click=self.reset_filters,
         )
         self.btn_clear_filters.setVisible(False)
         self.btn_boards = Button(
-            "Boards",
+            tr("import.toolbar.boards_btn"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
             icon="chess-board",
             checkable=True,
-            tooltip="Show board thumbnails",
+            tooltip=tr("import.toolbar.boards_tooltip"),
             on_click=lambda: self.boards_toggled.emit(
                 self.btn_boards.isChecked()
             ),
@@ -124,21 +129,21 @@ class ImportToolbar(QWidget):
     @staticmethod
     def _color_result_options() -> list[tuple[str, str]]:
         return [
-            ("All results", "all"),
-            ("White win", "1-0"),
-            ("Black win", "0-1"),
-            ("Draw", "1/2-1/2"),
+            (tr("import.toolbar.result.all"), "all"),
+            (tr("import.toolbar.result.white_win"), "1-0"),
+            (tr("import.toolbar.result.black_win"), "0-1"),
+            (tr("import.toolbar.result.draw"), "1/2-1/2"),
         ]
 
     @staticmethod
     def _perspective_result_options() -> list[tuple[str, str]]:
         return [
-            ("All results", "all"),
-            ("My wins", "my_win"),
-            ("My losses", "my_loss"),
-            ("My draws", "my_draw"),
-            ("My games", "my_game"),
-            ("Not my games", "other"),
+            (tr("import.toolbar.result.all"), "all"),
+            (tr("import.toolbar.result.my_wins"), "my_win"),
+            (tr("import.toolbar.result.my_losses"), "my_loss"),
+            (tr("import.toolbar.result.my_draws"), "my_draw"),
+            (tr("import.toolbar.result.my_games"), "my_game"),
+            (tr("import.toolbar.result.not_my_games"), "other"),
         ]
 
     def set_perspective(self, perspective: bool) -> None:
@@ -180,7 +185,7 @@ class ImportToolbar(QWidget):
 
     def update_counts(self, shown: int, total: int) -> None:
         self.lbl_filtered.setText(
-            f"{shown} shown" if shown != total else ""
+            tr("import.toolbar.shown_count", count=shown) if shown != total else ""
         )
         self.btn_clear_filters.setVisible(self.filters_active())
 

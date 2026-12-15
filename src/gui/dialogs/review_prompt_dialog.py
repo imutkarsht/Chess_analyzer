@@ -27,6 +27,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr, trn
 from src.utils.config import ConfigManager
 from src.utils.logger import logger
 from src.workers import FeedbackWorker
@@ -81,20 +82,20 @@ class ReviewPromptPanel(QWidget):
         name_group = QVBoxLayout()
         name_group.setContentsMargins(0, 0, 0, 0)
         name_group.setSpacing(6)
-        name_group.addWidget(Label("Your Name", role=TextRole.BODY, weight=600))
+        name_group.addWidget(Label(tr("dialog.review.name_label"), role=TextRole.BODY, weight=600))
         default_user = (
             self.config_manager.chesscom_username or self.config_manager.lichess_username
         )
-        self.name_input = Input(default_user, "e.g. Grandmaster99")
+        self.name_input = Input(default_user, tr("dialog.review.name_placeholder"))
         name_group.addWidget(self.name_input)
         layout.addLayout(name_group)
 
         comment_group = QVBoxLayout()
         comment_group.setContentsMargins(0, 0, 0, 0)
         comment_group.setSpacing(6)
-        comment_group.addWidget(Label("Your Review", role=TextRole.BODY, weight=600))
+        comment_group.addWidget(Label(tr("dialog.review.comment_label"), role=TextRole.BODY, weight=600))
         self.comment_input = TextArea(
-            placeholder="What do you like best? Any suggestions?",
+            placeholder=tr("dialog.review.comment_placeholder"),
             min_height=84,
         )
         comment_group.addWidget(self.comment_input)
@@ -116,7 +117,7 @@ class ReviewPromptPanel(QWidget):
         layout.addWidget(icon_lbl)
 
         thanks_title = Label(
-            "Thank You for Your Review!",
+            tr("dialog.review.thanks_title"),
             role=TextRole.DIALOG_TITLE,
             weight=600,
         )
@@ -124,7 +125,7 @@ class ReviewPromptPanel(QWidget):
         layout.addWidget(thanks_title)
 
         thanks_desc = Label(
-            "Your feedback helps make Chess Analyzer Pro better for the entire chess community.",
+            tr("dialog.review.thanks_body"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -135,9 +136,9 @@ class ReviewPromptPanel(QWidget):
         layout.addSpacing(8)
 
         btn_close = Button(
-            "Keep Analyzing",
+            tr("dialog.review.keep_analyzing_btn"),
             ButtonVariant.PRIMARY,
-            tooltip="Close this dialog and return to analysis",
+            tooltip=tr("dialog.review.keep_analyzing_tooltip"),
             on_click=self.done_requested.emit,
         )
         layout.addWidget(btn_close, alignment=Qt.AlignmentFlag.AlignCenter)
@@ -145,7 +146,7 @@ class ReviewPromptPanel(QWidget):
     def submit_review(self) -> None:
         rating = self.star_widget.get_rating()
         if rating < 1:
-            self.status_lbl.setText("Please select a star rating (1 to 5).")
+            self.status_lbl.setText(tr("dialog.review.rating_required"))
             self.status_lbl.set_tone(TextTone.BLUNDER)
             self.status_lbl.show()
             self.content_resized.emit()
@@ -213,7 +214,7 @@ class ReviewPromptDialog(QDialog):
 
     def __init__(self, parent=None, games_count: int = 3):
         super().__init__(parent)
-        self.setWindowTitle("Rate Chess Analyzer Pro")
+        self.setWindowTitle(tr("dialog.review.window_title"))
         self.setModal(True)
         self.resize(490, 470)
         self.setMinimumSize(450, 440)
@@ -236,7 +237,7 @@ class ReviewPromptDialog(QDialog):
         header_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         title = Label(
-            "Enjoying Chess Analyzer Pro?",
+            tr("dialog.review.title"),
             role=TextRole.DIALOG_TITLE,
             weight=600,
         )
@@ -261,27 +262,27 @@ class ReviewPromptDialog(QDialog):
         btn_layout.setSpacing(10)
 
         self.btn_skip = Button(
-            "No, Thanks",
+            tr("dialog.review.no_thanks_btn"),
             ButtonVariant.LINK,
-            tooltip="Close without leaving a review",
+            tooltip=tr("dialog.review.no_thanks_tooltip"),
             on_click=self.panel.no_thanks,
         )
         btn_layout.addWidget(self.btn_skip)
         btn_layout.addStretch()
 
         self.btn_remind = Button(
-            "Remind Later",
+            tr("dialog.review.remind_btn"),
             ButtonVariant.HOLLOW,
-            tooltip="Ask again the next time the review prompt is due",
+            tooltip=tr("dialog.review.remind_tooltip"),
             on_click=self.panel.remind_later,
         )
         btn_layout.addWidget(self.btn_remind)
 
         self.btn_submit = Button(
-            "Submit Review",
+            tr("dialog.review.submit_btn"),
             ButtonVariant.PRIMARY,
             icon="paper-plane",
-            tooltip="Send this rating and review",
+            tooltip=tr("dialog.review.submit_tooltip"),
             on_click=self.panel.submit_review,
         )
         btn_layout.addWidget(self.btn_submit)
@@ -294,7 +295,9 @@ class ReviewPromptDialog(QDialog):
 
     def _on_submitting(self, submitting: bool) -> None:
         self.btn_submit.setEnabled(not submitting)
-        self.btn_submit.setText("Submitting..." if submitting else "Submit Review")
+        self.btn_submit.setText(
+            tr("dialog.review.submitting") if submitting else tr("dialog.review.submit_btn")
+        )
 
     def reject(self) -> None:
         self.panel.shutdown()
@@ -306,12 +309,13 @@ class ReviewPromptDialog(QDialog):
 
 
 def _subtitle_for(games_count: int) -> str:
-    games_text = (
-        f"You've analyzed {games_count} games!"
-        if games_count > 0
-        else "We'd love to hear your thoughts!"
-    )
-    return f"{games_text} Help us improve your chess training."
+    if games_count > 0:
+        return trn(
+            "dialog.review.subtitle_games",
+            games_count,
+            count=games_count,
+        )
+    return tr("dialog.review.subtitle_default")
 
 
 def open_review_prompt(parent, *, games_count: int = 3) -> None:
@@ -320,7 +324,7 @@ def open_review_prompt(parent, *, games_count: int = 3) -> None:
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Enjoying Chess Analyzer Pro?",
+                title=tr("dialog.review.title"),
                 description=_subtitle_for(games_count),
                 max_width=500,
                 minimum_width=380,
@@ -331,22 +335,22 @@ def open_review_prompt(parent, *, games_count: int = 3) -> None:
             card.set_content(panel)
 
             skip_btn = Button(
-                "No, Thanks",
+                tr("dialog.review.no_thanks_btn"),
                 ButtonVariant.LINK,
-                tooltip="Close without leaving a review",
+                tooltip=tr("dialog.review.no_thanks_tooltip"),
                 on_click=panel.no_thanks,
             )
             remind_btn = Button(
-                "Remind Later",
+                tr("dialog.review.remind_btn"),
                 ButtonVariant.HOLLOW,
-                tooltip="Ask again the next time the review prompt is due",
+                tooltip=tr("dialog.review.remind_tooltip"),
                 on_click=panel.remind_later,
             )
             submit_btn = Button(
-                "Submit Review",
+                tr("dialog.review.submit_btn"),
                 ButtonVariant.PRIMARY,
                 icon="paper-plane",
-                tooltip="Send this rating and review",
+                tooltip=tr("dialog.review.submit_tooltip"),
                 on_click=panel.submit_review,
             )
             card.add_action(skip_btn)

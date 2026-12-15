@@ -27,6 +27,7 @@ from src.gui.components import (
     ToastManager,
 )
 from src.gui.share.report_card import ShareReportRenderer
+from src.i18n import tr
 
 
 class ShareReportDialog(QDialog):
@@ -34,8 +35,8 @@ class ShareReportDialog(QDialog):
 
     def __init__(self, game: GameAnalysis, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Share Game Report")
-        self.setAccessibleName("Share Game Report")
+        self.setWindowTitle(tr("dialog.share.title"))
+        self.setAccessibleName(tr("dialog.share.title"))
         self._image = ShareReportRenderer.render(game)
         self._markdown = ShareReportRenderer.markdown_summary(game)
         self.setFixedSize(760, 500)
@@ -45,7 +46,7 @@ class ShareReportDialog(QDialog):
         layout.setSpacing(12)
         layout.addWidget(
             Label(
-                "Share your game report",
+                tr("dialog.share.heading"),
                 role=TextRole.DIALOG_TITLE,
                 tone=TextTone.PRIMARY,
                 weight=700,
@@ -53,7 +54,7 @@ class ShareReportDialog(QDialog):
         )
 
         self.preview_label = QLabel(self)
-        self.preview_label.setAccessibleName("Game report preview")
+        self.preview_label.setAccessibleName(tr("dialog.share.preview_a11y"))
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_label.setPixmap(
             QPixmap.fromImage(self._image).scaled(
@@ -68,25 +69,25 @@ class ShareReportDialog(QDialog):
         actions = QHBoxLayout()
         actions.setSpacing(8)
         self.copy_image_button = Button(
-            "Copy image",
+            tr("dialog.share.copy_image_btn"),
             variant=ButtonVariant.PRIMARY,
             on_click=self.copy_image,
         )
         self.copy_image_button.setAutoDefault(False)
         self.save_png_button = Button(
-            "Save PNG",
+            tr("dialog.share.save_png_btn"),
             variant=ButtonVariant.OUTLINED,
             on_click=self.save_png,
         )
         self.save_png_button.setAutoDefault(False)
         self.copy_markdown_button = Button(
-            "Copy Markdown",
+            tr("dialog.share.copy_markdown_btn"),
             variant=ButtonVariant.OUTLINED,
             on_click=self.copy_markdown,
         )
         self.copy_markdown_button.setAutoDefault(False)
         self.close_button = Button(
-            "Close",
+            tr("action.close"),
             variant=ButtonVariant.GHOST,
             on_click=self.accept,
         )
@@ -113,14 +114,14 @@ class ShareReportDialog(QDialog):
         mime_data.setImageData(self._image)
         mime_data.setData("image/png", self._png_bytes())
         clipboard.setMimeData(mime_data)
-        ToastManager.success(self, "Report image copied to clipboard.")
+        ToastManager.success(self, tr("dialog.share.toast.image_copied"))
 
     def save_png(self) -> None:
         file_name, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Game Report",
+            tr("dialog.share.save_dialog_title"),
             "game-report.png",
-            "PNG image (*.png)",
+            tr("dialog.share.save_dialog_filter"),
         )
         if not file_name:
             return
@@ -131,13 +132,13 @@ class ShareReportDialog(QDialog):
                 f"{path.name}.png"
             )
         if not self._image.save(str(path), "PNG"):
-            ToastManager.error(self, f"Could not save report image to {path}.")
+            ToastManager.error(self, tr("dialog.share.toast.save_failed", path=path))
             return
-        ToastManager.success(self, f"Report saved to {path}.")
+        ToastManager.success(self, tr("dialog.share.toast.saved", path=path))
 
     def copy_markdown(self) -> None:
         QApplication.clipboard().setText(self._markdown)
-        ToastManager.success(self, "Report summary copied to clipboard.")
+        ToastManager.success(self, tr("dialog.share.toast.markdown_copied"))
 
     def _png_bytes(self) -> bytes:
         buffer = QBuffer()

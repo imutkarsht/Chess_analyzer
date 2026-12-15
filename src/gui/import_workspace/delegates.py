@@ -16,6 +16,7 @@ from src.gui.board import MiniBoardConfig, render_mini_board_pixmap
 from src.gui.import_workspace.model import ROLE_ROW_CHECKED
 from src.gui.styles import Styles
 from src.gui.theme.typography import TextTone
+from src.i18n import tr
 
 
 def _visible_row_edges(option: QStyleOptionViewItem, column: int) -> tuple[bool, bool]:
@@ -253,7 +254,11 @@ class StatusPillDelegate(ImportRowDelegate):
         )
         if candidate is None:
             return
-        text = "Saved" if candidate.in_history else "New"
+        text = (
+            tr("import.status.saved")
+            if candidate.in_history
+            else tr("import.status.new")
+        )
         tone = TextTone.GOOD if candidate.in_history else TextTone.MUTED
         color = QColor(Styles.get_tone_color(tone))
         background = QColor(color)

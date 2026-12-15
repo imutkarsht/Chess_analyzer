@@ -2,20 +2,21 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
 from src.gui.components import Button, ButtonVariant, Label, StatusBadge, TextRole
+from src.i18n import tr
 
 
 class WizardNavBar(QWidget):
     """
     Bottom navigation bar for SetupWizard with step badges and next/back/skip buttons.
     """
-    STEP_TITLES = [
-        "Welcome",
-        "Accounts",
-        "Theme",
-        "Engine",
-        "AI Coach",
-        "Finish"
-    ]
+    _STEP_TITLE_FNS = (
+        lambda: tr("wizard.step.welcome"),
+        lambda: tr("wizard.step.accounts"),
+        lambda: tr("wizard.step.theme"),
+        lambda: tr("wizard.step.engine"),
+        lambda: tr("wizard.step.ai_coach"),
+        lambda: tr("wizard.step.finish"),
+    )
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -33,7 +34,7 @@ class WizardNavBar(QWidget):
         self.steps_layout.setSpacing(6)
 
         self.step_pills: list[StatusBadge] = []
-        for i in range(len(self.STEP_TITLES)):
+        for i in range(len(self._STEP_TITLE_FNS)):
             pill = StatusBadge(
                 f"{i + 1}",
                 "neutral",
@@ -55,14 +56,14 @@ class WizardNavBar(QWidget):
         layout.addWidget(self.steps_widget)
         layout.addStretch()
 
-        self.skip_btn = Button("Skip AI Setup", ButtonVariant.GHOST)
+        self.skip_btn = Button(tr("wizard.nav.skip_ai"), ButtonVariant.GHOST)
         layout.addWidget(self.skip_btn)
 
-        self.back_btn = Button("Back", ButtonVariant.FILLED)
+        self.back_btn = Button(tr("action.back"), ButtonVariant.FILLED)
         self.back_btn.setFixedHeight(36)
         layout.addWidget(self.back_btn)
 
-        self.next_btn = Button("Next", ButtonVariant.PRIMARY)
+        self.next_btn = Button(tr("action.next"), ButtonVariant.PRIMARY)
         self.next_btn.setFixedHeight(36)
         layout.addWidget(self.next_btn)
 
@@ -81,7 +82,7 @@ class WizardNavBar(QWidget):
     def update(self, index: int, total: int = 7):
         # Map wizard page index to step indicator (0: Gatekeeper, 1: Welcome, 2: Profile, 3: Appearance, 4: Engine, 5: LLM, 6: Done)
         # We display steps starting from index 1 (Welcome) up to 6 (Done)
-        step_idx = max(0, min(len(self.STEP_TITLES) - 1, index - 1)) if index > 0 else 0
+        step_idx = max(0, min(len(self._STEP_TITLE_FNS) - 1, index - 1)) if index > 0 else 0
 
         for i, pill in enumerate(self.step_pills):
             if i == step_idx and index > 0:
@@ -94,8 +95,8 @@ class WizardNavBar(QWidget):
                 pill.set_tone("neutral")
                 pill.set_variant("soft")
 
-        if index > 0 and step_idx < len(self.STEP_TITLES):
-            self.step_name_label.setText(self.STEP_TITLES[step_idx])
+        if index > 0 and step_idx < len(self._STEP_TITLE_FNS):
+            self.step_name_label.setText(self._STEP_TITLE_FNS[step_idx]())
             self.steps_widget.setVisible(True)
         else:
             self.steps_widget.setVisible(False)
@@ -106,20 +107,5 @@ class WizardNavBar(QWidget):
 
         self.back_btn.setVisible(not is_first and not is_gatekeeper)
         self.skip_btn.setVisible(index == 5)
-        self.next_btn.setText("Finish" if is_last else "Next")
-        self.next_btn.setVisible(not is_gatekeeper and index != 1 and not is_last)
-
-        if index > 0 and step_idx < len(self.STEP_TITLES):
-            self.step_name_label.setText(self.STEP_TITLES[step_idx])
-            self.steps_widget.setVisible(True)
-        else:
-            self.steps_widget.setVisible(False)
-
-        is_last = index == total - 1
-        is_first = index <= 1
-        is_gatekeeper = index == 0
-
-        self.back_btn.setVisible(not is_first and not is_gatekeeper)
-        self.skip_btn.setVisible(index == 5)
-        self.next_btn.setText("Finish" if is_last else "Next")
+        self.next_btn.setText(tr("action.finish") if is_last else tr("action.next"))
         self.next_btn.setVisible(not is_gatekeeper and index != 1 and not is_last)
