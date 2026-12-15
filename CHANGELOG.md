@@ -35,7 +35,7 @@
 
 ### Under the Hood
 
-- **Language-ready interface foundation**: one key-based JSON catalog runtime under `src/i18n` with English fallback, named placeholders, plural rules, deterministic locale resolution, and a Language selector under Settings → Keyboard. Adding a language is data-only: a mirrored `catalog/<code>/` folder plus one `languages.json` entry; no code changes.
+- **Language-ready interface and i18n guardrails**: extracted all user-facing GUI copy (Stats, Settings schema/cards, dialogs/wizards/empty states, window chrome, tours, Explorer, History, Analysis, and share reports) into the key-based English JSON catalog under `src/i18n/catalog/en/` with a Language selector under Settings → Keyboard. Adding a language is data-only (`catalog/<code>/` + `languages.json`). Added stdlib parity/placeholder/duplicate validation (`scripts/i18n_catalog.py check --strict`), blocking AST literal/dynamic-key architecture guardrails (`tests/architecture/test_i18n_guardrails.py`), release-gate catalog checks, external-data passthrough tests, and [docs/i18n-guide.md](docs/i18n-guide.md).
 - Removed duplicated per-card button/frame QSS chrome rules and added architecture and changed-line hygiene guardrails (`tests/architecture/test_widget_ownership.py` and `scripts/check_changed_hygiene.py`) enforcing central `Card` ownership, card object names, `selected`/`card*` properties, and `#*Card` QSS selectors.
 
 ## v2.7.0 - 2026-11-29

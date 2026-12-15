@@ -28,6 +28,7 @@ Patterns and rules for changing the codebase. For layer edges, see
 | Symmetric sides | Iterate over `("white", "black")` instead of copying White and Black blocks. |
 | Paged data | Page plus idle prefetch; do not load the whole history at once. |
 | Offline fallback | Provide deterministic text or cached data when the network is unavailable. |
+| Localization | User-facing strings use `tr()` / `trn()` with static keys in `src/i18n/catalog/en/`; see [i18n-guide.md](i18n-guide.md). |
 | Debounce and throttle | Coalesce high-frequency UI work. |
 | Shared sessions | One live-engine session per surface. |
 | Claim-first coaching | Deterministic facts select the story; the LLM only rewrites it. |

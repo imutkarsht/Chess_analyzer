@@ -71,6 +71,7 @@ Boundary guards live in `tests/architecture/test_boundaries.py`,
 | `src/backend/storage` | SQLite schema, repositories, migrations, PGN parsing, backup |
 | `src/backend/updater` | Release checks and platform installer dispatch |
 | `src/config` | Single-source settings metadata and defaults (Qt-free) |
+| `src/i18n` | Key-based localization runtime, plural rules, and JSON message catalogs (Qt-free) |
 | `src/workers` | Qt workers for analysis, imports, metrics, settings, and updates |
 | `src/gui/app` | Workflow controllers for analysis, batch analysis, and game loading |
 | `src/gui/main_window` | Window composition and navigation, theme, status, tour, update, and variation mixins |
@@ -99,6 +100,7 @@ Boundary guards live in `tests/architecture/test_boundaries.py`,
 | Change UI, components, or theming | [docs/architecture/gui.md](docs/architecture/gui.md) |
 | Add, version, or retire a guided tour | [docs/architecture/tour.md](docs/architecture/tour.md) |
 | Follow a code pattern or find a shared helper | [docs/conventions.md](docs/conventions.md) |
+| Localize strings or add a language pack | [docs/i18n-guide.md](docs/i18n-guide.md) |
 | Add a page, setting, motif, or card | [docs/recipes.md](docs/recipes.md) |
 | Set up the app and make a first change | [docs/onboarding_doc.md](docs/onboarding_doc.md) |
 | Follow the contribution process | [CONTRIBUTING.md](CONTRIBUTING.md) |
