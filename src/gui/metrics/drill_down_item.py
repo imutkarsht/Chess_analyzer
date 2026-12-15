@@ -6,6 +6,7 @@ and an action button to navigate directly to the exact move in the Analysis view
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import chess
@@ -28,7 +29,28 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.gui.tactics_meta import (
+    classification_label,
+    color_label,
+    motif_meta,
+    piece_label,
+)
+from src.i18n import tr
 from src.utils.format_utils import format_eval
+
+_BADGE_LABELS: dict[str, Callable[[], str]] = {
+    "Clean Game": lambda: tr("stats.drilldown.clean_game"),
+    "Clean": lambda: tr("stats.drilldown.clean"),
+    "Lost Lead": lambda: tr("stats.advantage.drill.lost_lead"),
+    "Drawn Lead": lambda: tr("stats.advantage.drill.drawn_lead"),
+    "Comeback Win": lambda: tr("stats.advantage.drill.comeback_win"),
+    "Comeback Draw": lambda: tr("stats.advantage.drill.comeback_draw"),
+}
+
+
+def _badge_label(value: str) -> str:
+    builder = _BADGE_LABELS.get(value)
+    return builder() if builder is not None else classification_label(value)
 
 
 def _safe_cp(cp: Any) -> int | None:
@@ -97,18 +119,20 @@ class DrillDownItemWidget(Card):
         row1 = QHBoxLayout()
         row1.setSpacing(8)
 
-        opp_name = self.item.get("opponent", "Opponent")
+        opp_name = self.item.get("opponent", tr("stats.drilldown.opponent_fallback"))
         opp_elo = self.item.get("opponent_elo", "")
         elo_str = (
             f" <span style='color: {Styles.COLOR_TEXT_SECONDARY}'>({opp_elo})</span>"
             if opp_elo
             else ""
         )
-        user_color = self.item.get("user_color", "white").capitalize()
+        user_color = color_label(str(self.item.get("user_color", "white")))
+        vs_text = tr("stats.drilldown.vs_opponent", opponent=opp_name)
+        as_text = tr("stats.drilldown.as_color", color=user_color)
 
         match_lbl = RichTextLabel(
-            f"<b>vs {opp_name}</b>{elo_str} &nbsp;•&nbsp; "
-            f"<span style='color: {Styles.COLOR_TEXT_SECONDARY}'>as {user_color}</span>",
+            f"<b>{vs_text}</b>{elo_str} &nbsp;•&nbsp; "
+            f"<span style='color: {Styles.COLOR_TEXT_SECONDARY}'>{as_text}</span>",
             role=TextRole.BODY,
         )
         row1.addWidget(match_lbl)
@@ -146,7 +170,9 @@ class DrillDownItemWidget(Card):
             is_user_white = self.item.get("user_color", "white") == "white"
             move_prefix = f"{move_num}." if is_user_white else f"{move_num}..."
             move_display = (
-                f"{move_prefix} {san}".strip() if san else f"Ply {self.item.get('ply', 1)}"
+                f"{move_prefix} {san}".strip()
+                if san
+                else tr("stats.drilldown.ply", ply=self.item.get("ply", 1))
             )
 
         move_badge = Label(
@@ -169,7 +195,7 @@ class DrillDownItemWidget(Card):
                 except ValueError:
                     class_tone = TextTone.PRIMARY
             class_badge = StatusBadge(
-                classification,
+                _badge_label(classification),
                 class_tone,
             )
             row2.addWidget(class_badge)
@@ -224,11 +250,17 @@ class DrillDownItemWidget(Card):
             ButtonSize.SM,
             icon="arrow-right",
             icon_position="only",
-            tooltip="Open this game" if is_game else "Open this position",
+            tooltip=(
+                tr("stats.drilldown.open_game_tooltip")
+                if is_game
+                else tr("stats.drilldown.open_position_tooltip")
+            ),
             on_click=self._trigger_selection,
         )
         btn_action.setAccessibleName(
-            "Open game" if is_game else "Open position"
+            tr("stats.drilldown.open_game_a11y")
+            if is_game
+            else tr("stats.drilldown.open_position_a11y")
         )
         right_layout.addWidget(btn_action, 0, Qt.AlignmentFlag.AlignRight)
 
@@ -246,7 +278,13 @@ class DrillDownItemWidget(Card):
         wp_drop = self.item.get("wp_drop")
 
         if piece_name and square:
-            parts.append(f"Dropped {piece_name.capitalize()} on {square}")
+            parts.append(
+                tr(
+                    "stats.drilldown.dropped_piece",
+                    piece=piece_label(str(piece_name)),
+                    square=square,
+                )
+            )
 
         if eval_before_mate is not None or eval_after_mate is not None:
             before_text = format_eval(
@@ -263,7 +301,13 @@ class DrillDownItemWidget(Card):
                 decimals=1,
                 none_text="?",
             )
-            parts.append(f"Eval: {before_text} → {after_text}")
+            parts.append(
+                tr(
+                    "stats.drilldown.eval_pair",
+                    before=before_text,
+                    after=after_text,
+                )
+            )
         elif eval_before is not None and eval_after is not None:
             eval_before = _safe_cp(eval_before)
             eval_after = _safe_cp(eval_after)
@@ -276,15 +320,23 @@ class DrillDownItemWidget(Card):
                     else "0.0"
                 )
                 parts.append(
-                    f"Eval: {eval_before / 100:+.1f} → "
-                    f"{eval_after / 100:+.1f} ({drop_str})"
+                    tr(
+                        "stats.drilldown.eval_pair_drop",
+                        before=f"{eval_before / 100:+.1f}",
+                        after=f"{eval_after / 100:+.1f}",
+                        drop=drop_str,
+                    )
                 )
         elif wp_drop is not None and wp_drop > 0.05:
-            parts.append(f"Win % drop: -{wp_drop * 100:.0f}%")
+            parts.append(
+                tr("stats.drilldown.wp_drop", pct=f"{wp_drop * 100:.0f}")
+            )
 
         motif = self.item.get("motif")
         if motif and not piece_name:
-            parts.append(f"Motif: {motif.replace('_', ' ').title()}")
+            parts.append(
+                tr("stats.drilldown.motif_tag", motif=motif_meta(str(motif)).label)
+            )
 
         desc = self.item.get("description")
         if desc:

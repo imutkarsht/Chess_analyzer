@@ -12,6 +12,7 @@ from PyQt6.QtGui import QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from src.gui.styles import Styles
+from src.i18n import tr
 
 
 def create_donut_figure(
@@ -77,7 +78,7 @@ def create_donut_figure(
         ax.text(
             0,
             0,
-            "No Data",
+            tr("stats.chart.no_data"),
             ha="center",
             va="center",
             fontsize=12,
@@ -112,7 +113,7 @@ def create_accuracy_trend_figure(
         ax.text(
             0.5,
             0.5,
-            "No Accuracy Data",
+            tr("stats.chart.no_accuracy_data"),
             ha="center",
             va="center",
             fontsize=11,
@@ -173,7 +174,7 @@ def create_accuracy_trend_figure(
             linewidth=1.4,
             alpha=0.55,
             zorder=2,
-            label="Trend",
+            label=tr("stats.chart.trend_label"),
         )
 
     # 4. Main Accuracy curve
@@ -239,18 +240,34 @@ def create_accuracy_trend_figure(
     # X-Ticks
     if n <= 1:
         ax.set_xticks([0])
-        ax.set_xticklabels(["G1"], fontsize=8, color=text_c)
+        ax.set_xticklabels([tr("stats.chart.game_tick", number=1)], fontsize=8, color=text_c)
     elif n <= 6:
         ax.set_xticks(x)
-        ax.set_xticklabels([f"G{i + 1}" for i in x], fontsize=8, color=text_c)
+        ax.set_xticklabels(
+            [tr("stats.chart.game_tick", number=i + 1) for i in x],
+            fontsize=8,
+            color=text_c,
+        )
     elif n <= 12:
         step = 2
         ax.set_xticks(x[::step])
-        ax.set_xticklabels([f"G{i + 1}" for i in x[::step]], fontsize=8, color=text_c)
+        ax.set_xticklabels(
+            [tr("stats.chart.game_tick", number=i + 1) for i in x[::step]],
+            fontsize=8,
+            color=text_c,
+        )
     else:
         ticks = [0, n // 2, n - 1]
         ax.set_xticks(ticks)
-        ax.set_xticklabels(["G1", f"G{n // 2 + 1}", f"G{n}"], fontsize=8, color=text_c)
+        ax.set_xticklabels(
+            [
+                tr("stats.chart.game_tick", number=1),
+                tr("stats.chart.game_tick", number=n // 2 + 1),
+                tr("stats.chart.game_tick", number=n),
+            ],
+            fontsize=8,
+            color=text_c,
+        )
 
     ax.tick_params(colors=text_c, which="both", length=0, labelsize=8)
 

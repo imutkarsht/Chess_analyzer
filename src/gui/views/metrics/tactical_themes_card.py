@@ -29,6 +29,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.tactics_meta import TACTICAL_MOTIF_KEYS, motif_meta
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 
 
 class TacticalThemesCard(MetricCard):
@@ -44,10 +45,10 @@ class TacticalThemesCard(MetricCard):
     def __init__(self, parent=None):
         self.stats: dict = {}
 
-        self.action_badge = StatusBadge("Pattern Execution", tone="neutral")
+        self.action_badge = StatusBadge(tr("stats.tactics.badge"), tone="neutral")
 
         super().__init__(
-            "Tactical Motifs & Patterns",
+            tr("stats.tactics.title"),
             parent=parent,
             min_height=340,
             action_widget=self.action_badge,
@@ -67,10 +68,9 @@ class TacticalThemesCard(MetricCard):
 
         if total_games == 0 or total_tactics == 0:
             self.show_empty(
-                "No tactical motifs recorded yet.\n"
-                "Analyze your games to reveal tactical patterns!"
+                tr("stats.tactics.empty_no_motifs")
                 if total_games > 0
-                else "No games available for tactical motif analysis."
+                else tr("stats.tactics.empty_no_games")
             )
             return
 
@@ -113,18 +113,23 @@ class TacticalThemesCard(MetricCard):
             weight=800,
         )
         lbl_tot_val.setCursor(Qt.CursorShape.PointingHandCursor)
-        lbl_tot_val.setToolTip("Show executed tactics positions")
+        lbl_tot_val.setToolTip(tr("stats.tactics.total_tooltip"))
         lbl_tot_val.mousePressEvent = lambda e: self.drill_down_requested.emit(
             "tactical_themes", "all"
         )
         l_stat_row.addWidget(lbl_tot_val)
 
-        lbl_tot_title = Label("Tactics Executed", role=TextRole.BODY, weight=600)
+        lbl_tot_title = Label(tr("stats.tactics.executed_label"), role=TextRole.BODY, weight=600)
         l_stat_row.addWidget(lbl_tot_title)
         left_box.addLayout(l_stat_row)
 
         lbl_tot_sub = Label(
-            f"{tpg:.1f} per game across {total_games} analyzed games",
+            trn(
+                "stats.tactics.pace_subtitle",
+                total_games,
+                per_game=f"{tpg:.1f}",
+                games=total_games,
+            ),
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
         )
@@ -153,7 +158,11 @@ class TacticalThemesCard(MetricCard):
         tp_layout.addWidget(IconLabel(top_icon, size=13, tone=TextTone.BEST))
 
         lbl_weapon = Label(
-            f"Top Weapon: {top_name} ({top_share:.0f}%)",
+            tr(
+                "stats.tactics.top_weapon",
+                name=top_name,
+                pct=f"{top_share:.0f}",
+            ),
             role=TextRole.CAPTION,
             weight=600,
         )
@@ -161,7 +170,11 @@ class TacticalThemesCard(MetricCard):
         right_box.addWidget(top_pill, alignment=Qt.AlignmentFlag.AlignRight)
 
         lbl_weapon_sub = Label(
-            f"{top_count} of {total_tactics} total tactical strikes",
+            tr(
+                "stats.tactics.top_weapon_sub",
+                count=top_count,
+                total=total_tactics,
+            ),
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
         )
@@ -183,7 +196,13 @@ class TacticalThemesCard(MetricCard):
                 (
                     max(1, int(pct * 10)),
                     seg_color,
-                    f"{meta.label}: {cnt} strikes ({pct:.1f}%)",
+                    trn(
+                        "stats.tactics.segment_tooltip",
+                        cnt,
+                        name=meta.label,
+                        count=cnt,
+                        pct=f"{pct:.1f}",
+                    ),
                 )
             )
 
@@ -229,8 +248,13 @@ class TacticalThemesCard(MetricCard):
                 radius=6,
                 clickable=True,
                 object_name="TacticsRow",
-                tooltip=(
-                    f"{name}: {desc}\nExecuted {cnt} times ({pct:.1f}% of arsenal)\nShow positions"
+                tooltip=trn(
+                    "stats.tactics.row_tooltip",
+                    cnt,
+                    name=name,
+                    description=desc,
+                    count=cnt,
+                    pct=f"{pct:.1f}",
                 ),
                 on_click=lambda k=key: self.drill_down_requested.emit("tactical_themes", k),
             )
@@ -268,7 +292,7 @@ class TacticalThemesCard(MetricCard):
 
             # Strikes count
             lbl_cnt = Label(
-                f"{cnt} strikes" if cnt != 1 else "1 strike",
+                trn("stats.tactics.strike_count", cnt, count=cnt),
                 role=TextRole.CAPTION,
                 weight=700,
             )

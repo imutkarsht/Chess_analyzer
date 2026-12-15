@@ -10,13 +10,15 @@ from src.gui.components import LegendList
 from src.gui.metrics.charts import fig_to_widget
 from src.gui.resources import CLASSIFICATION_ICONS
 from src.gui.styles import Styles
+from src.gui.tactics_meta import classification_label
 from src.gui.utils.assets import resolve_asset
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr
 
 
 class MoveQualityCard(MetricCard):
     def __init__(self, parent=None):
-        super().__init__("Move Quality Distribution", parent=parent, max_height=310)
+        super().__init__(tr("stats.card.move_quality.title"), parent=parent, max_height=310)
 
     def set_stats(self, stats):
         counts = stats.get("detailed_quality_counts") or stats.get("quality_counts", {})
@@ -73,7 +75,7 @@ class MoveQualityCard(MetricCard):
             ax.text(
                 0,
                 0,
-                "No moves",
+                tr("stats.move_quality.empty"),
                 ha="center",
                 va="center",
                 fontsize=12,
@@ -114,7 +116,7 @@ class MoveQualityCard(MetricCard):
 
             pct = (v / total_moves * 100) if total_moves > 0 else 0
             legend.add_row(
-                k,
+                classification_label(k),
                 f"{v} ({pct:.0f}%)",
                 color_map[k],
                 pixmap,

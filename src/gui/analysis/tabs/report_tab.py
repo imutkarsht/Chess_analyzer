@@ -33,7 +33,7 @@ from src.gui.components import (
 from src.gui.resources import ResourceManager
 from src.gui.share import ShareReportDialog, ShareReportRenderer
 from src.gui.styles import Styles
-from src.gui.tactics_meta import classification_tone
+from src.gui.tactics_meta import classification_label, classification_tone
 from src.gui.utils.layout import clear_layout
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.utils.logger import logger
@@ -260,7 +260,7 @@ class ReportTab(QWidget):
             row_layout.setContentsMargins(6, 2, 6, 2)
 
             lbl_type = Label(
-                type_name,
+                classification_label(type_name),
                 role=TextRole.CAPTION,
                 weight=700,
                 tone=classification_tone(type_name),

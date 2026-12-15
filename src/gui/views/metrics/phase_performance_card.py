@@ -14,6 +14,7 @@ from src.gui.components import (
 )
 from src.gui.styles import Styles
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 
 
 class PhasePerformanceCard(MetricCard):
@@ -27,10 +28,10 @@ class PhasePerformanceCard(MetricCard):
     def __init__(self, parent=None):
         self.stats: dict = {}
 
-        self.action_badge = StatusBadge("3 Game Phases", tone="neutral")
+        self.action_badge = StatusBadge(tr("stats.phase.badge"), tone="neutral")
 
         super().__init__(
-            "Phase Performance",
+            tr("stats.card.phase_performance.title"),
             parent=parent,
             max_height=310,
             action_widget=self.action_badge,
@@ -44,15 +45,30 @@ class PhasePerformanceCard(MetricCard):
         # Check for valid data
         has_data = any(accuracies.get(p, 0.0) > 0 for p in ("opening", "middlegame", "endgame"))
         if not has_data:
-            self.show_empty("No phase accuracy data available for selected games.")
+            self.show_empty(tr("stats.phase.empty"))
             return
 
         main_vbox = self.new_content(spacing=12).layout()
 
         phases = [
-            ("Opening", "opening", "chess-pawn", "Moves 1–15"),
-            ("Middlegame", "middlegame", "chess-knight", "Moves 16–35"),
-            ("Endgame", "endgame", "chess-king", "Moves 36+"),
+            (
+                tr("stats.phase.opening.title"),
+                "opening",
+                "chess-pawn",
+                tr("stats.phase.opening.moves"),
+            ),
+            (
+                tr("stats.phase.middlegame.title"),
+                "middlegame",
+                "chess-knight",
+                tr("stats.phase.middlegame.moves"),
+            ),
+            (
+                tr("stats.phase.endgame.title"),
+                "endgame",
+                "chess-king",
+                tr("stats.phase.endgame.moves"),
+            ),
         ]
 
         total_games = self.stats.get("total", 0)
@@ -128,7 +144,7 @@ class PhasePerformanceCard(MetricCard):
 
             # Big Hero Accuracy Number (Consistent white text)
             acc_lbl = Label(
-                f"{acc:.1f}%" if acc > 0 else "N/A",
+                f"{acc:.1f}%" if acc > 0 else tr("stats.common.na"),
                 role=TextRole.STAT,
                 size=22,
                 weight=800,
@@ -144,9 +160,14 @@ class PhasePerformanceCard(MetricCard):
 
             # Blunders Text
             b_text = (
-                f"{b_cnt} blunders ({bpg:.1f}/g)"
+                trn(
+                    "stats.phase.blunder_count_per_game",
+                    b_cnt,
+                    count=b_cnt,
+                    per_game=f"{bpg:.1f}",
+                )
                 if total_games > 1 and b_cnt > 0
-                else (f"{b_cnt} blunders" if b_cnt != 1 else "1 blunder")
+                else trn("stats.phase.blunder_count", b_cnt, count=b_cnt)
             )
             b_lbl = Label(
                 b_text,

@@ -19,18 +19,28 @@ from src.gui.styles import Styles
 from src.gui.utils.layout import clear_layout
 from src.gui.views.metrics.lazy_view import LazyRenderView
 from src.gui.views.metrics.time.panels import IconTile
+from src.i18n import tr, trn
+
+_FORMAT_NAME_LABELS = {
+    "Bullet": lambda: tr("stats.time.format.bullet"),
+    "Blitz": lambda: tr("stats.time.format.blitz"),
+    "Rapid": lambda: tr("stats.time.format.rapid"),
+    "Classical": lambda: tr("stats.time.format.classical"),
+    "Chess960": lambda: tr("stats.time.format.chess960"),
+    "UltraBullet": lambda: tr("stats.time.format.ultrabullet"),
+}
 
 
 class FormatsView(LazyRenderView):
     """Performance breakdown per speed category."""
 
-    FORMAT_META: dict[str, tuple[str, str]] = {
-        "Bullet": ("bolt", "Fast-paced scrambles (<3m)"),
-        "Blitz": ("stopwatch", "Standard fast play (3–5m)"),
-        "Rapid": ("hourglass-half", "Tactical calculation (10–30m)"),
-        "Classical": ("chess-rook", "Traditional classical (>30m)"),
-        "Chess960": ("random", "Fischer Random (Freestyle)"),
-        "UltraBullet": ("tachometer-alt", "Hyper-speed play (<30s)"),
+    FORMAT_ICONS: dict[str, str] = {
+        "Bullet": "bolt",
+        "Blitz": "stopwatch",
+        "Rapid": "hourglass-half",
+        "Classical": "chess-rook",
+        "Chess960": "random",
+        "UltraBullet": "tachometer-alt",
     }
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -48,7 +58,7 @@ class FormatsView(LazyRenderView):
 
         if not self._formats and not self._has_clock:
             self._layout.addWidget(
-                EmptyState("No time control or clock data available for selected games.")
+                EmptyState(tr("stats.time.formats.empty"))
             )
             return
 
@@ -79,7 +89,9 @@ class FormatsView(LazyRenderView):
         acc = f_data["avg_accuracy"]
         avg_t = f_data.get("avg_move_time", 0.0)
         tl = f_data.get("time_losses", 0)
-        icon_name, _ = self.FORMAT_META.get(sp, ("chess-clock", f"{tot} analyzed games"))
+        icon_name = self.FORMAT_ICONS.get(sp, "chess-clock")
+        name_builder = _FORMAT_NAME_LABELS.get(sp)
+        display_name = name_builder() if name_builder is not None else sp
 
         row = Card(
             variant=CardVariant.SUBTLE,
@@ -98,11 +110,18 @@ class FormatsView(LazyRenderView):
 
         info_box = QVBoxLayout()
         info_box.setSpacing(1)
-        name_lbl = Label(sp, role=TextRole.BODY, weight=700)
+        name_lbl = Label(display_name, role=TextRole.BODY, weight=700)
         info_box.addWidget(name_lbl)
 
         record_lbl = Label(
-            f"{tot} Games • {w}W {d}D {losses}L",
+            trn(
+                "stats.time.formats.record",
+                tot,
+                count=tot,
+                wins=w,
+                draws=d,
+                losses=losses,
+            ),
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
         )
@@ -113,15 +132,31 @@ class FormatsView(LazyRenderView):
         badges = QHBoxLayout()
         badges.setSpacing(6)
         wr_tone = TextTone.RESULT_WIN if wr >= 50.0 else TextTone.PRIMARY
-        badges.addWidget(self._badge(f"{wr:.1f}% Win", wr_tone, weight=700))
+        badges.addWidget(
+            self._badge(
+                tr("stats.time.formats.win_badge", pct=f"{wr:.1f}"),
+                wr_tone,
+                weight=700,
+            )
+        )
         if acc > 0:
-            badges.addWidget(self._badge(f"{acc:.1f}% Acc", TextTone.PRIMARY))
+            badges.addWidget(
+                self._badge(
+                    tr("stats.time.formats.acc_badge", pct=f"{acc:.1f}"),
+                    TextTone.PRIMARY,
+                )
+            )
         if avg_t > 0:
-            badges.addWidget(self._badge(f"{avg_t:.1f}s / mv", TextTone.PRIMARY))
+            badges.addWidget(
+                self._badge(
+                    tr("stats.time.formats.pace_badge", sec=f"{avg_t:.1f}"),
+                    TextTone.PRIMARY,
+                )
+            )
         if tl > 0:
             badges.addWidget(
                 self._badge(
-                    f"{tl} Timeouts",
+                    trn("stats.time.formats.timeouts_badge", tl, count=tl),
                     TextTone.BLUNDER,
                     weight=700,
                 )

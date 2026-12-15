@@ -41,6 +41,7 @@ from src.gui.styles import Styles
 from src.gui.utils.layout import clear_layout
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 from src.workers.metrics import InsightWorker
 
 
@@ -69,7 +70,7 @@ class AICoachCard(MetricCard):
         header_act_layout.setSpacing(8)
 
         # Provider / Model status badge
-        self.provider_badge = StatusBadge("AI Coach", "neutral")
+        self.provider_badge = StatusBadge(tr("stats.coach.badge"), "neutral")
         header_act_layout.addWidget(self.provider_badge)
 
         # Refresh / Generate button
@@ -78,15 +79,15 @@ class AICoachCard(MetricCard):
             size=ButtonSize.SM,
             icon="sync-alt",
             icon_position="only",
-            tooltip="Generate or refresh AI coaching",
+            tooltip=tr("stats.coach.refresh_tooltip"),
             on_click=self._generate_insights,
         )
         self.btn_refresh_insights.setFixedSize(28, 28)
-        self.btn_refresh_insights.setAccessibleName("Generate or refresh AI coaching")
+        self.btn_refresh_insights.setAccessibleName(tr("stats.coach.refresh_tooltip"))
         header_act_layout.addWidget(self.btn_refresh_insights)
 
         super().__init__(
-            "AI Coach Insights",
+            tr("stats.coach.title"),
             parent=parent,
             action_widget=self.header_action_widget,
             min_height=380,
@@ -137,7 +138,7 @@ class AICoachCard(MetricCard):
                 short_model = model.split("/")[-1].replace(":latest", "")
                 self.provider_badge.setText(short_model)
                 return
-        self.provider_badge.setText("AI Coach")
+        self.provider_badge.setText(tr("stats.coach.badge"))
 
     def _stop_skeleton_anim(self):
         """Safely stops and removes the pulsing placeholder."""
@@ -160,7 +161,7 @@ class AICoachCard(MetricCard):
         vbox.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         title = Label(
-            "Performance Diagnosis",
+            tr("stats.coach.intro_title"),
             role=TextRole.SUBHEADING,
             weight=700,
         )
@@ -168,9 +169,9 @@ class AICoachCard(MetricCard):
         vbox.addWidget(title)
 
         desc = Label(
-            f"Synthesizes {total} analyzed games across tactical blindspots, conversion, and clock discipline."
+            trn("stats.coach.intro_desc", total, count=total)
             if total > 0
-            else "Analyze your games to receive tailored coaching insights and practice recommendations.",
+            else tr("stats.coach.intro_empty"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -182,13 +183,13 @@ class AICoachCard(MetricCard):
         vbox.addSpacing(10)
 
         btn_analyze = Button(
-            "Generate Coach Insights",
+            tr("stats.coach.generate_btn"),
             ButtonVariant.PRIMARY,
             icon="robot",
             tooltip=(
-                "Create coaching insights for the filtered games"
+                tr("stats.coach.generate_tooltip")
                 if total > 0
-                else "Analyze games to enable coaching insights"
+                else tr("stats.coach.generate_disabled_tooltip")
             ),
             on_click=self._generate_insights,
         )
@@ -226,8 +227,8 @@ class AICoachCard(MetricCard):
         clear_layout(self.insights_layout)
 
         self._skeleton = PulsingSkeleton(
-            title="AI Coach is analyzing performance patterns...",
-            subtitle="Synthesizing tactical motifs, advantage conversion, and clock discipline...",
+            title=tr("stats.coach.loading_title"),
+            subtitle=tr("stats.coach.loading_subtitle"),
             parent=self.insights_container,
         )
         self.insights_layout.addWidget(self._skeleton)
@@ -303,7 +304,7 @@ class AICoachCard(MetricCard):
         vbox.setSpacing(10)
 
         lbl_title = Label(
-            "AI Coaching Unavailable",
+            tr("stats.coach.error_title"),
             role=TextRole.BODY_LARGE,
             weight=700,
             tone=TextTone.BLUNDER,
@@ -324,24 +325,24 @@ class AICoachCard(MetricCard):
 
         if "not configured" in err_msg.lower():
             btn_cfg = Button(
-                "Configure LLM in Settings",
+                tr("stats.coach.configure_btn"),
                 ButtonVariant.PRIMARY,
-                tooltip="Open the AI provider settings",
+                tooltip=tr("stats.coach.configure_tooltip"),
                 on_click=lambda: open_llm_settings(self),
             )
             btn_row.addWidget(btn_cfg)
         else:
             show_error_dialog(
                 self,
-                "AI Coach Insights Failed",
-                "Could not generate AI insights. See details below.",
+                tr("stats.coach.dialog_title"),
+                tr("stats.coach.dialog_msg"),
                 err_msg,
             )
 
         btn_retry = Button(
-            "Retry Analysis",
+            tr("stats.coach.retry_btn"),
             ButtonVariant.FILLED,
-            tooltip="Try generating the insights again",
+            tooltip=tr("stats.coach.retry_tooltip"),
             on_click=self._generate_insights,
         )
         btn_row.addWidget(btn_retry)
@@ -373,18 +374,20 @@ class AICoachCard(MetricCard):
             return
 
         section_meta = {
-            "strengths": ("STRENGTHS & SUPERPOWERS", TextTone.RESULT_WIN),
-            "leaks": ("CRITICAL LEAKS & BLINDSPOTS", TextTone.BLUNDER),
-            "prescription": ("TRAINING PRESCRIPTION", TextTone.ACCENT),
+            "strengths": (lambda: tr("stats.coach.section.strengths"), TextTone.RESULT_WIN),
+            "leaks": (lambda: tr("stats.coach.section.leaks"), TextTone.BLUNDER),
+            "prescription": (lambda: tr("stats.coach.section.prescription"), TextTone.ACCENT),
         }
 
         first_section = True
         for sec_key, items in sections.items():
             if not items:
                 continue
-            title_text, section_tone = section_meta.get(
-                sec_key, ("COACHING OBSERVATIONS", TextTone.PRIMARY)
+            title_fn, section_tone = section_meta.get(
+                sec_key,
+                (lambda: tr("stats.coach.section.default"), TextTone.PRIMARY),
             )
+            title_text = title_fn()
 
             # Divider between sections
             if not first_section:
@@ -449,8 +452,9 @@ class AICoachCard(MetricCard):
 
         # Footer attribution (clean, modest)
         total = self.stats.get("total", 0)
+        footer_text = trn("stats.coach.footer", total, count=total)
         footer_lbl = RichTextLabel(
-            f"<i>Generated by AI Coach • Based on {total} analyzed games</i>",
+            f"<i>{footer_text}</i>",
             role=TextRole.MICRO,
             size=10,
             tone=TextTone.SECONDARY,

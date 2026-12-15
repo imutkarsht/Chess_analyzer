@@ -20,6 +20,7 @@ from src.gui.components import (
     MasonryLayout,
     PulsingSkeleton,
     Select,
+    SelectOption,
     StatCard,
     StatsLayout,
     StatusBadge,
@@ -28,6 +29,7 @@ from src.gui.components import (
 )
 from src.gui.metrics.drill_down_view import DrillDownView
 from src.gui.styles import Styles
+from src.gui.tactics_meta import motif_meta, piece_label
 from src.gui.utils.layout import clear_layout
 from src.gui.utils.worker_registry import register_worker, remove_worker
 
@@ -45,7 +47,39 @@ from src.gui.views.metrics.openings_list_card import OpeningsListCard
 from src.gui.views.metrics.phase_performance_card import PhasePerformanceCard
 from src.gui.views.metrics.tactical_themes_card import TacticalThemesCard
 from src.gui.views.metrics.time_management_card import TimeManagementCard
+from src.i18n import tr, trn
 from src.workers.metrics import StatsWorker
+
+_COLOR_FILTERS = (
+    ("All Colors", lambda: tr("stats.filter.color.all")),
+    ("White", lambda: tr("stats.filter.color.white")),
+    ("Black", lambda: tr("stats.filter.color.black")),
+)
+_FORMAT_FILTERS = (
+    ("All Formats", lambda: tr("stats.filter.format.all")),
+    ("Rapid", lambda: tr("stats.filter.format.rapid")),
+    ("Blitz", lambda: tr("stats.filter.format.blitz")),
+    ("Bullet", lambda: tr("stats.filter.format.bullet")),
+    ("Classical", lambda: tr("stats.filter.format.classical")),
+    ("Freestyle (Chess960)", lambda: tr("stats.filter.format.freestyle")),
+)
+_SOURCE_FILTERS = (
+    ("All Sources", lambda: tr("stats.filter.source.all")),
+    ("Chess.com", lambda: tr("stats.filter.source.chesscom")),
+    ("Lichess", lambda: tr("stats.filter.source.lichess")),
+    ("File", lambda: tr("stats.filter.source.file")),
+)
+_PERIOD_FILTERS = (
+    ("All Time", lambda: tr("stats.filter.period.all")),
+    ("Last 24 Hours", lambda: tr("stats.filter.period.24h")),
+    ("Last 7 Days", lambda: tr("stats.filter.period.7d")),
+    ("Last 30 Days", lambda: tr("stats.filter.period.30d")),
+    ("Last 90 Days", lambda: tr("stats.filter.period.90d")),
+    ("This Year", lambda: tr("stats.filter.period.year")),
+)
+_COLOR_FILTER_MAP = dict(_COLOR_FILTERS)
+_FORMAT_FILTER_MAP = dict(_FORMAT_FILTERS)
+_PERIOD_FILTER_MAP = dict(_PERIOD_FILTERS)
 
 
 class MetricsWidget(QWidget):
@@ -159,16 +193,16 @@ class MetricsWidget(QWidget):
         header_layout.setContentsMargins(24, 12, 24, 12)
 
         # Title
-        self.title_lbl = Label("Performance Dashboard", role=TextRole.PAGE_TITLE)
+        self.title_lbl = Label(tr("stats.dashboard.title"), role=TextRole.PAGE_TITLE)
         header_layout.addWidget(self.title_lbl)
 
         header_layout.addStretch()
 
         self.btn_refresh = Button(
-            "Refresh",
+            tr("stats.dashboard.refresh"),
             ButtonVariant.FILLED,
             icon="sync-alt",
-            tooltip="Recalculate the dashboard from saved games",
+            tooltip=tr("stats.dashboard.refresh_tooltip"),
             on_click=lambda: self.refresh(force=True),
         )
         header_layout.addWidget(self.btn_refresh)
@@ -184,33 +218,36 @@ class MetricsWidget(QWidget):
 
         # 1-4. Color / Format / Source / Period filters
         filter_specs = (
-            ("Color:", "color", ["All Colors", "White", "Black"], 110),
             (
-                "Format:",
+                tr("stats.filter.color.label"),
+                "color",
+                [SelectOption(label_fn(), val) for val, label_fn in _COLOR_FILTERS],
+                110,
+            ),
+            (
+                tr("stats.filter.format.label"),
                 "format",
-                ["All Formats", "Rapid", "Blitz", "Bullet", "Classical", "Freestyle (Chess960)"],
+                [SelectOption(label_fn(), val) for val, label_fn in _FORMAT_FILTERS],
                 155,
             ),
-            ("Source:", "source", ["All Sources", "Chess.com", "Lichess", "File"], 110),
             (
-                "Period:",
+                tr("stats.filter.source.label"),
+                "source",
+                [SelectOption(label_fn(), val) for val, label_fn in _SOURCE_FILTERS],
+                110,
+            ),
+            (
+                tr("stats.filter.period.label"),
                 "period",
-                [
-                    "All Time",
-                    "Last 24 Hours",
-                    "Last 7 Days",
-                    "Last 30 Days",
-                    "Last 90 Days",
-                    "This Year",
-                ],
+                [SelectOption(label_fn(), val) for val, label_fn in _PERIOD_FILTERS],
                 135,
             ),
         )
         filter_tooltips = {
-            "color": "Filter games by the color you played",
-            "format": "Filter games by time control",
-            "source": "Filter games by import source",
-            "period": "Filter games by when they were played",
+            "color": tr("stats.filter.color.tooltip"),
+            "format": tr("stats.filter.format.tooltip"),
+            "source": tr("stats.filter.source.tooltip"),
+            "period": tr("stats.filter.period.tooltip"),
         }
         for label_text, key, items, width in filter_specs:
             lbl = Label(label_text, role=TextRole.CAPTION, weight=600)
@@ -226,10 +263,10 @@ class MetricsWidget(QWidget):
 
         # Reset button
         self.btn_reset_filters = Button(
-            "Reset",
+            tr("stats.filter.reset"),
             ButtonVariant.FILLED,
             icon="undo",
-            tooltip="Clear every dashboard filter",
+            tooltip=tr("stats.filter.reset_tooltip"),
             on_click=self.reset_filters,
         )
         filter_layout.addWidget(self.btn_reset_filters)
@@ -238,7 +275,7 @@ class MetricsWidget(QWidget):
 
         # Games count badge
         self.lbl_games_badge = StatusBadge(
-            "0 Games",
+            trn("stats.header.game_count", 0, count=0),
             TextTone.ACCENT,
             font_size=12,
             weight=600,
@@ -246,7 +283,7 @@ class MetricsWidget(QWidget):
             radius=12,
         )
         self.lbl_games_badge.setToolTip(
-            "Analyzed games matching the active filters"
+            tr("stats.header.game_count_tooltip")
         )
         filter_layout.addWidget(self.lbl_games_badge)
 
@@ -319,10 +356,10 @@ class MetricsWidget(QWidget):
         if not self.usernames:
             return
 
-        color = self.combo_color.currentText()
-        fmt = self.combo_format.currentText()
-        source = self.combo_source.currentText()
-        period = self.combo_period.currentText()
+        color = self.combo_color.current_value()
+        fmt = self.combo_format.current_value()
+        source = self.combo_source.current_value()
+        period = self.combo_period.current_value()
         filter_key = (color, fmt, source, period)
 
         # Serve from in-memory cache if data has not changed
@@ -335,8 +372,8 @@ class MetricsWidget(QWidget):
         # and the breathing animation actually paints.
         self._clear_content()
         self._skeleton = PulsingSkeleton(
-            title="Crunching your stats…",
-            subtitle="Filtering your game history...",
+            title=tr("stats.loading.title"),
+            subtitle=tr("stats.loading.subtitle"),
         )
         self._skeleton.start()
         self.content_layout.addWidget(self._skeleton)
@@ -412,10 +449,10 @@ class MetricsWidget(QWidget):
         self.combo_source.blockSignals(True)
         self.combo_period.blockSignals(True)
 
-        self.combo_color.setCurrentText("All Colors")
-        self.combo_format.setCurrentText("All Formats")
-        self.combo_source.setCurrentText("All Sources")
-        self.combo_period.setCurrentText("All Time")
+        self.combo_color.set_current_value("All Colors")
+        self.combo_format.set_current_value("All Formats")
+        self.combo_source.set_current_value("All Sources")
+        self.combo_period.set_current_value("All Time")
 
         self.combo_color.blockSignals(False)
         self.combo_format.blockSignals(False)
@@ -429,7 +466,7 @@ class MetricsWidget(QWidget):
         self.current_stats = stats
         total = stats.get("total", 0)
         if hasattr(self, "lbl_games_badge") and self.lbl_games_badge:
-            self.lbl_games_badge.setText(f"{total} Games")
+            self.lbl_games_badge.setText(trn("stats.header.game_count", total, count=total))
 
         if hasattr(self, "stacked_widget") and self.stacked_widget:
             self.stacked_widget.setCurrentIndex(0)
@@ -439,9 +476,9 @@ class MetricsWidget(QWidget):
         self._clear_content()
         if total == 0:
             self._show_message_view(
-                "No Matching Games",
-                "No analyzed games match your selected filters.\nTry resetting or widening your filter criteria.",
-                "Reset Filters",
+                tr("stats.empty.no_matches_title"),
+                tr("stats.empty.no_matches_body"),
+                tr("stats.empty.reset_filters"),
                 self.reset_filters,
             )
         else:
@@ -449,16 +486,16 @@ class MetricsWidget(QWidget):
 
     def show_setup_required(self):
         self._show_message_view(
-            "Setup Required",
-            "Please configure your Chess.com or Lichess.org username in Settings to view your stats.",
-            "Go to Settings",
+            tr("stats.setup.title"),
+            tr("stats.setup.body"),
+            tr("stats.setup.action"),
             self.go_to_settings,
         )
 
     def show_no_data(self):
         self._show_message_view(
-            "No Games Found",
-            f"No analyzed games found for users: {', '.join(self.usernames)}.\nAnalyze some games to see your stats!",
+            tr("stats.empty.no_games_title"),
+            tr("stats.empty.no_games_body", users=", ".join(self.usernames)),
             None,
             None,
         )
@@ -526,40 +563,59 @@ class MetricsWidget(QWidget):
 
         context_parts = []
         if fmt_val != "All Formats":
-            context_parts.append(fmt_val)
+            fmt_fn = _FORMAT_FILTER_MAP.get(fmt_val)
+            context_parts.append(fmt_fn() if fmt_fn is not None else fmt_val)
         if color_val != "All Colors":
-            context_parts.append(f"as {color_val}")
+            color_fn = _COLOR_FILTER_MAP.get(color_val)
+            context_parts.append(
+                tr(
+                    "stats.dashboard.filter_as_color",
+                    color=color_fn() if color_fn is not None else color_val,
+                )
+            )
         if period_val != "All Time":
-            context_parts.append(period_val)
+            period_fn = _PERIOD_FILTER_MAP.get(period_val)
+            context_parts.append(period_fn() if period_fn is not None else period_val)
 
-        total_sub = " • ".join(context_parts) if context_parts else "All analyzed games"
+        total_sub = (
+            " • ".join(context_parts)
+            if context_parts
+            else tr("stats.kpi.total_games.all_subtitle")
+        )
 
         # Win rate subtitle with exact record counts
         wins = stats.get("wins", 0)
         draws = stats.get("draws", 0)
         losses = stats.get("losses", 0)
-        win_sub = f"{wins}W • {draws}D • {losses}L"
+        win_sub = tr(
+            "stats.kpi.win_rate.record",
+            wins=wins,
+            draws=draws,
+            losses=losses,
+        )
 
-        total_card = StatCard("Total Games", str(stats["total"]), total_sub)
-        total_card.setToolTip("Analyzed games matching the active filters")
+        total_card = StatCard(
+            tr("stats.kpi.total_games.title"),
+            str(stats["total"]),
+            total_sub,
+        )
+        total_card.setToolTip(tr("stats.kpi.total_games.tooltip"))
         self.stats_layout.addWidget(total_card)
 
         win_card = StatCard(
-            "Win Rate",
+            tr("stats.kpi.win_rate.title"),
             f"{stats['win_rate']:.1f}%",
             win_sub,
         )
-        win_card.setToolTip("Wins as a share of the filtered games")
+        win_card.setToolTip(tr("stats.kpi.win_rate.tooltip"))
         self.stats_layout.addWidget(win_card)
 
         accuracy_card = StatCard(
-            "Avg Accuracy",
+            tr("stats.kpi.avg_accuracy.title"),
             f"{stats['avg_accuracy']:.1f}%",
-            "Weighted harmonic mean",
+            tr("stats.kpi.avg_accuracy.subtitle"),
         )
-        accuracy_card.setToolTip(
-            "Weighted harmonic mean of per-game accuracy"
-        )
+        accuracy_card.setToolTip(tr("stats.kpi.avg_accuracy.tooltip"))
         self.stats_layout.addWidget(accuracy_card)
 
         total_games = stats.get("total", 0)
@@ -568,21 +624,24 @@ class MetricsWidget(QWidget):
         )
         bpg = (total_blunders / total_games) if total_games > 0 else 0.0
         blunders_card = StatCard(
-            "Blunders / Game", f"{bpg:.1f}", "Average tactical errors", clickable=True
+            tr("stats.kpi.blunders_per_game.title"),
+            f"{bpg:.1f}",
+            tr("stats.kpi.blunders_per_game.subtitle"),
+            clickable=True,
         )
-        blunders_card.setToolTip("Show blunder positions")
+        blunders_card.setToolTip(tr("stats.kpi.blunders_per_game.tooltip"))
         blunders_card.clicked.connect(lambda: self._trigger_drill_down("blunders"))
         self.stats_layout.addWidget(blunders_card)
 
         clean_cnt = stats.get("clean_games", 0)
         clean_pct = stats.get("clean_games_pct", 0.0)
         clean_card = StatCard(
-            "Clean Games",
+            tr("stats.kpi.clean_games.title"),
             f"{clean_pct:.0f}%",
-            f"{clean_cnt} zero-blunder matches",
+            trn("stats.kpi.clean_games.subtitle", clean_cnt, count=clean_cnt),
             clickable=True,
         )
-        clean_card.setToolTip("Show clean games without blunders")
+        clean_card.setToolTip(tr("stats.kpi.clean_games.tooltip"))
         clean_card.clicked.connect(lambda: self._trigger_drill_down("clean_games"))
         self.stats_layout.addWidget(clean_card)
 
@@ -732,9 +791,17 @@ class MetricsWidget(QWidget):
 
         title = custom_title or self._get_drill_down_title(category, subcategory)
         if category in ("clean_games", "openings"):
-            subtitle = custom_subtitle or f"Showing {len(items)} matching games"
+            subtitle = custom_subtitle or trn(
+                "stats.drilldown.subtitle.games",
+                len(items),
+                count=len(items),
+            )
         else:
-            subtitle = custom_subtitle or f"Showing {len(items)} matching game positions"
+            subtitle = custom_subtitle or trn(
+                "stats.drilldown.subtitle.positions",
+                len(items),
+                count=len(items),
+            )
 
         self.header_bar.setVisible(False)
         self.filter_bar.setVisible(False)
@@ -755,36 +822,57 @@ class MetricsWidget(QWidget):
 
     def _get_drill_down_title(self, category: str, subcategory: str | None) -> str:
         if category == "clean_games":
-            return "Clean Games (Zero Blunders)"
+            return tr("stats.drilldown.title.clean_games")
         if category == "openings":
-            return f"{subcategory} Games" if subcategory else "Opening Repertoire Games"
+            return (
+                tr("stats.drilldown.title.openings_named", opening=subcategory)
+                if subcategory
+                else tr("stats.drilldown.title.openings")
+            )
         if category == "blunders":
-            return "Blunders & Tactical Oversights"
+            return tr("stats.drilldown.title.blunders")
         if category == "hung_pieces":
-            sub_name = (
-                f" • {subcategory.capitalize()}s" if subcategory and subcategory != "all" else ""
-            )
-            return f"Dropped Pieces{sub_name}"
+            if subcategory and subcategory != "all":
+                return tr(
+                    "stats.drilldown.title.hung_pieces_piece",
+                    piece=piece_label(subcategory, plural=True),
+                )
+            return tr("stats.drilldown.title.hung_pieces")
         if category == "opp_captured":
-            sub_name = (
-                f" • {subcategory.capitalize()}s" if subcategory and subcategory != "all" else ""
-            )
-            return f"Opponent Mistakes Punished{sub_name}"
+            if subcategory and subcategory != "all":
+                return tr(
+                    "stats.drilldown.title.opp_captured_piece",
+                    piece=piece_label(subcategory, plural=True),
+                )
+            return tr("stats.drilldown.title.opp_captured")
         if category == "tactical_themes":
-            sub_name = (
-                f" • {subcategory.replace('_', ' ').title()}"
-                if subcategory and subcategory != "all"
-                else ""
-            )
-            return f"Tactical Patterns{sub_name}"
+            if subcategory and subcategory != "all":
+                return tr(
+                    "stats.drilldown.title.tactical_themes_motif",
+                    motif=motif_meta(subcategory).label,
+                )
+            return tr("stats.drilldown.title.tactical_themes")
         if category == "advantage":
             adv_map = {
-                "thrown_losses": "Thrown Losses (Lost Leads)",
-                "squandered_draws": "Squandered Draws (Drawn Leads)",
-                "comeback_wins": "Miracle Comeback Wins",
-                "comeback_draws": "Resilient Comeback Draws",
+                "thrown_losses": lambda: tr(
+                    "stats.drilldown.title.advantage.thrown_losses"
+                ),
+                "squandered_draws": lambda: tr(
+                    "stats.drilldown.title.advantage.squandered_draws"
+                ),
+                "comeback_wins": lambda: tr(
+                    "stats.drilldown.title.advantage.comeback_wins"
+                ),
+                "comeback_draws": lambda: tr(
+                    "stats.drilldown.title.advantage.comeback_draws"
+                ),
             }
-            return adv_map.get(subcategory or "", "Advantage Turning Points")
+            builder = adv_map.get(subcategory or "")
+            return (
+                builder()
+                if builder is not None
+                else tr("stats.drilldown.title.advantage.default")
+            )
         return f"{category.replace('_', ' ').title()}"
 
     def _sync_insights_cache(self):

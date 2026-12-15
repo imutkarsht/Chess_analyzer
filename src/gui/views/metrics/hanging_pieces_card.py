@@ -7,6 +7,8 @@ Structured dual-pillar layout with zero duplication and zero cryptic fractions.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
@@ -26,7 +28,9 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.gui.tactics_meta import piece_label
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 
 
 class HangingPiecesCard(MetricCard):
@@ -38,21 +42,21 @@ class HangingPiecesCard(MetricCard):
 
     drill_down_requested = pyqtSignal(str, str)  # (category, subcategory)
 
-    PIECE_CONFIG: dict[str, tuple[str, str]] = {
-        "pawn": ("chess-pawn", "Pawn"),
-        "knight": ("chess-knight", "Knight"),
-        "bishop": ("chess-bishop", "Bishop"),
-        "rook": ("chess-rook", "Rook"),
-        "queen": ("chess-queen", "Queen"),
+    PIECE_ICONS: dict[str, str] = {
+        "pawn": "chess-pawn",
+        "knight": "chess-knight",
+        "bishop": "chess-bishop",
+        "rook": "chess-rook",
+        "queen": "chess-queen",
     }
 
     def __init__(self, parent=None):
         self.stats: dict = {}
 
-        self.action_badge = StatusBadge("Board Awareness", tone="neutral")
+        self.action_badge = StatusBadge(tr("stats.hanging.badge"), tone="neutral")
 
         super().__init__(
-            "Piece Safety & Awareness",
+            tr("stats.hanging.title"),
             parent=parent,
             min_height=320,
             action_widget=self.action_badge,
@@ -71,7 +75,7 @@ class HangingPiecesCard(MetricCard):
         captured_by_piece = h_stats.get("captured_by_piece", {})
 
         if total_games == 0:
-            self.show_empty("No games available for piece safety analysis.")
+            self.show_empty(tr("stats.hanging.empty"))
             return
 
         main_vbox = self.new_content(spacing=12).layout()
@@ -80,28 +84,39 @@ class HangingPiecesCard(MetricCard):
 
         hung_per_game = (total_hung / total_games) if total_games > 0 else 0.0
         hung_sub = (
-            f"{hung_per_game:.1f} per game • Caused {hanging_blunders} blunders"
+            trn(
+                "stats.hanging.leaks.subtitle_per_game",
+                hanging_blunders,
+                per_game=f"{hung_per_game:.1f}",
+                blunders=hanging_blunders,
+            )
             if total_games > 1
-            else f"Caused {hanging_blunders} blunders"
+            else trn(
+                "stats.hanging.leaks.subtitle",
+                hanging_blunders,
+                blunders=hanging_blunders,
+            )
         )
 
         pillars_row.addWidget(
             self._build_piece_pillar(
                 object_name="leak_pillar",
-                title="DEFENSIVE LEAKS",
+                title=tr("stats.hanging.leaks.title"),
                 icon_name="shield-alt",
                 icon_color=Styles.COLOR_BLUNDER if total_hung > 0 else Styles.COLOR_BEST,
-                hero_text=f"{total_hung} Dropped",
-                hero_tooltip="Show dropped piece positions",
+                hero_text=tr("stats.hanging.leaks.hero", count=total_hung),
+                hero_tooltip=tr("stats.hanging.leaks.hero_tooltip"),
                 hero_color=Styles.COLOR_TEXT_PRIMARY,
                 hero_category="hung_pieces",
                 hero_subtitle=hung_sub,
-                section_title="DROPPED BY PIECE",
+                section_title=tr("stats.hanging.leaks.section"),
                 piece_counts=by_piece,
                 share_total=total_hung,
                 bar_color=Styles.COLOR_BLUNDER,
                 row_category="hung_pieces",
-                row_tooltip_template="Show {count} dropped {name} positions",
+                row_tooltip_builder=lambda count, name: tr(
+                    "stats.hanging.leaks.row_tooltip", count=count, name=name
+                ),
             )
         )
 
@@ -113,33 +128,40 @@ class HangingPiecesCard(MetricCard):
             else (Styles.COLOR_GOOD if cap_rate >= 50 else Styles.COLOR_INACCURACY)
         )
         vig_sub = (
-            f"{opp_captured} of {total_opp_hanging} seized • {opp_missed} missed"
+            tr(
+                "stats.hanging.vigilance.subtitle",
+                captured=opp_captured,
+                total=total_opp_hanging,
+                missed=opp_missed,
+            )
             if total_opp_hanging > 0
-            else "No opponent hanging pieces recorded"
+            else tr("stats.hanging.vigilance.empty_subtitle")
         )
 
         pillars_row.addWidget(
             self._build_piece_pillar(
                 object_name="vigilance_pillar",
-                title="TACTICAL VIGILANCE",
+                title=tr("stats.hanging.vigilance.title"),
                 icon_name="crosshairs",
                 icon_color=Styles.COLOR_BEST,
                 hero_text=(
-                    f"{cap_rate:.0f}% Capitalized" if total_opp_hanging > 0 else "N/A"
+                    tr("stats.hanging.vigilance.hero", pct=f"{cap_rate:.0f}")
+                    if total_opp_hanging > 0
+                    else tr("stats.common.na")
                 ),
-                hero_tooltip="Show punished opponent pieces",
+                hero_tooltip=tr("stats.hanging.vigilance.hero_tooltip"),
                 hero_color=(
                     bar_pct_color if total_opp_hanging > 0 else Styles.COLOR_TEXT_PRIMARY
                 ),
                 hero_category="opp_captured",
                 hero_subtitle=vig_sub,
-                section_title="FREE PIECES PUNISHED",
+                section_title=tr("stats.hanging.vigilance.section"),
                 piece_counts=captured_by_piece,
                 share_total=opp_captured,
                 bar_color=Styles.COLOR_BEST,
                 row_category="opp_captured",
-                row_tooltip_template=(
-                    "Show {count} punished opponent {name} positions"
+                row_tooltip_builder=lambda count, name: tr(
+                    "stats.hanging.vigilance.row_tooltip", count=count, name=name
                 ),
                 hero_bar=(
                     int(cap_rate),
@@ -168,7 +190,7 @@ class HangingPiecesCard(MetricCard):
         share_total: int,
         bar_color: str,
         row_category: str,
-        row_tooltip_template: str,
+        row_tooltip_builder: Callable[[int, str], str],
         hero_bar: tuple[int, str] | None = None,
     ) -> Card:
         pillar = Card(
@@ -240,12 +262,13 @@ class HangingPiecesCard(MetricCard):
         piece_list = QVBoxLayout()
         piece_list.setSpacing(5)
         sorted_pieces = sorted(
-            self.PIECE_CONFIG.keys(),
+            self.PIECE_ICONS.keys(),
             key=lambda piece: piece_counts.get(piece, 0),
             reverse=True,
         )
         for piece_key in sorted_pieces:
-            piece_icon, piece_name = self.PIECE_CONFIG[piece_key]
+            piece_icon = self.PIECE_ICONS[piece_key]
+            piece_name = piece_label(piece_key)
             count = piece_counts.get(piece_key, 0)
             share = (count / share_total * 100) if share_total > 0 else 0.0
             piece_list.addWidget(
@@ -257,7 +280,7 @@ class HangingPiecesCard(MetricCard):
                     bar_color=bar_color,
                     category=row_category,
                     piece_key=piece_key,
-                    tooltip=row_tooltip_template.format(count=count, name=piece_name),
+                    tooltip=row_tooltip_builder(count, piece_name),
                 )
             )
         layout.addLayout(piece_list)

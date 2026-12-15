@@ -24,6 +24,7 @@ from src.gui.components import (
 )
 from src.gui.styles import Styles
 from src.gui.views.metrics.base_card import MetricCard
+from src.i18n import tr, trn
 
 
 class AdvantageConversionCard(MetricCard):
@@ -39,10 +40,10 @@ class AdvantageConversionCard(MetricCard):
     def __init__(self, parent=None):
         self.stats: dict = {}
 
-        self.action_badge = StatusBadge("Conversion Analytics", tone="neutral")
+        self.action_badge = StatusBadge(tr("stats.advantage.badge"), tone="neutral")
 
         super().__init__(
-            "Advantage Capitalization & Comeback",
+            tr("stats.advantage.title"),
             parent=parent,
             min_height=280,
             action_widget=self.action_badge,
@@ -67,13 +68,23 @@ class AdvantageConversionCard(MetricCard):
 
         # Update action badge
         if hwa > 0:
-            throw_text = f" • {thrown} Thrown" if thrown > 0 else ""
-            self.action_badge.set_text(f"{conv_rate:.0f}% Conversion{throw_text}")
+            throw_text = (
+                tr("stats.advantage.badge_thrown", count=thrown)
+                if thrown > 0
+                else ""
+            )
+            self.action_badge.set_text(
+                tr(
+                    "stats.advantage.badge_conversion",
+                    pct=f"{conv_rate:.0f}",
+                    thrown_suffix=throw_text,
+                )
+            )
         else:
-            self.action_badge.set_text("Conversion Analytics")
+            self.action_badge.set_text(tr("stats.advantage.badge"))
 
         if total_games == 0:
-            self.show_empty("No games available for advantage conversion analysis.")
+            self.show_empty(tr("stats.advantage.empty"))
             return
 
         main_vbox = self.new_content(spacing=14).layout()
@@ -98,7 +109,7 @@ class AdvantageConversionCard(MetricCard):
         adv_vbox.setSpacing(8)
 
         adv_title = Label(
-            "DECISIVE ADVANTAGE (>= +3.0 PAWNS)",
+            tr("stats.advantage.decisive_title"),
             role=TextRole.CARD_TITLE,
             size=10,
             weight=700,
@@ -111,14 +122,16 @@ class AdvantageConversionCard(MetricCard):
         num_sub_layout.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
 
         adv_num = Label(
-            f"{conv_rate:.1f}%" if hwa > 0 else "N/A",
+            f"{conv_rate:.1f}%" if hwa > 0 else tr("stats.common.na"),
             role=TextRole.STAT,
             tone=TextTone.RESULT_WIN,
         )
         num_sub_layout.addWidget(adv_num)
 
         adv_sub = Label(
-            f"{converted} of {hwa} won" if hwa > 0 else "No leads >= +3.0",
+            tr("stats.advantage.won_of_total", won=converted, total=hwa)
+            if hwa > 0
+            else tr("stats.advantage.no_leads"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
@@ -170,6 +183,7 @@ class AdvantageConversionCard(MetricCard):
             label: str,
             tone: TextTone,
             subcategory: str | None = None,
+            tooltip_text: str | None = None,
         ):
             w = QWidget()
             w.setObjectName("AdvantageStat")
@@ -185,7 +199,8 @@ class AdvantageConversionCard(MetricCard):
             """)
             if subcategory and value > 0:
                 w.setCursor(Qt.CursorShape.PointingHandCursor)
-                w.setToolTip(f"Show {value} {label.lower()} positions")
+                if tooltip_text:
+                    w.setToolTip(tooltip_text)
                 w.mousePressEvent = lambda e, sc=subcategory: self.drill_down_requested.emit(
                     "advantage", sc
                 )
@@ -216,20 +231,27 @@ class AdvantageConversionCard(MetricCard):
 
             layout.addWidget(w)
 
-        add_stat_col(stats_line, converted, "Wins", TextTone.RESULT_WIN)
+        add_stat_col(
+            stats_line,
+            converted,
+            tr("stats.advantage.stat.wins"),
+            TextTone.RESULT_WIN,
+        )
         add_stat_col(
             stats_line,
             squandered,
-            "Draws",
+            tr("stats.advantage.stat.draws"),
             TextTone.PRIMARY,
             subcategory="squandered_draws",
+            tooltip_text=tr("stats.advantage.tooltip.draws", count=squandered),
         )
         add_stat_col(
             stats_line,
             thrown,
-            "Thrown",
+            tr("stats.advantage.stat.thrown"),
             TextTone.BLUNDER if thrown > 0 else TextTone.SECONDARY,
             subcategory="thrown_losses",
+            tooltip_text=tr("stats.advantage.tooltip.thrown", count=thrown),
         )
         adv_vbox.addLayout(stats_line)
 
@@ -248,7 +270,7 @@ class AdvantageConversionCard(MetricCard):
         cb_vbox.setSpacing(8)
 
         cb_title = Label(
-            "DECISIVE DEFICIT (<= -3.0 PAWNS)",
+            tr("stats.advantage.deficit_title"),
             role=TextRole.CARD_TITLE,
             size=10,
             weight=700,
@@ -261,14 +283,16 @@ class AdvantageConversionCard(MetricCard):
         cb_num_sub.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
 
         cb_num = Label(
-            f"{comeback_rate:.1f}%" if hlp > 0 else "N/A",
+            f"{comeback_rate:.1f}%" if hlp > 0 else tr("stats.common.na"),
             role=TextRole.STAT,
             tone=TextTone.ACCENT,
         )
         cb_num_sub.addWidget(cb_num)
 
         cb_sub = Label(
-            f"{comeback_total} of {hlp} saved" if hlp > 0 else "No deficits <= -3.0",
+            tr("stats.advantage.saved_of_total", saved=comeback_total, total=hlp)
+            if hlp > 0
+            else tr("stats.advantage.no_deficits"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
@@ -316,18 +340,29 @@ class AdvantageConversionCard(MetricCard):
         add_stat_col(
             cb_stats_line,
             comeback_wins,
-            "Miracle Wins",
+            tr("stats.advantage.stat.miracle_wins"),
             TextTone.ACCENT,
             subcategory="comeback_wins",
+            tooltip_text=tr(
+                "stats.advantage.tooltip.miracle_wins", count=comeback_wins
+            ),
         )
         add_stat_col(
             cb_stats_line,
             comeback_draws,
-            "Saved Draws",
+            tr("stats.advantage.stat.saved_draws"),
             TextTone.PRIMARY,
             subcategory="comeback_draws",
+            tooltip_text=tr(
+                "stats.advantage.tooltip.saved_draws", count=comeback_draws
+            ),
         )
-        add_stat_col(cb_stats_line, lost_deficit, "Defeats", TextTone.SECONDARY)
+        add_stat_col(
+            cb_stats_line,
+            lost_deficit,
+            tr("stats.advantage.stat.defeats"),
+            TextTone.SECONDARY,
+        )
         cb_vbox.addLayout(cb_stats_line)
 
         hero_row.addWidget(comeback_pillar)
@@ -350,19 +385,31 @@ class AdvantageConversionCard(MetricCard):
 
         # Formulate insight
         if hwa == 0 and hlp == 0:
-            verdict_text = "Balanced Match Dynamics: Neither player reached extreme evaluation leads (+3.0 / -3.0 pawns) in this filter range."
+            verdict_text = tr("stats.advantage.insight.balanced")
             indicator_tone = TextTone.SECONDARY
         elif thrown == 0 and hwa > 0:
-            verdict_text = "Clinical Finisher: Flawless advantage security. 100% of winning leads were guided to victory or safe draws with 0 thrown games."
+            verdict_text = tr("stats.advantage.insight.clinical")
             indicator_tone = TextTone.RESULT_WIN
         elif thrown >= 2 or (hwa > 0 and (thrown / hwa) >= 0.20):
-            verdict_text = f"High Volatility: {thrown} games were lost from winning positions (>= +3.0 pawns). Prioritize simplification and king safety when ahead."
+            verdict_text = trn(
+                "stats.advantage.insight.volatile",
+                thrown,
+                count=thrown,
+            )
             indicator_tone = TextTone.BLUNDER
         elif comeback_rate >= 25.0 and hlp >= 3:
-            verdict_text = f"Tenacious Defender: Rescued {comeback_rate:.0f}% of lost games ({comeback_total} saves). Excellent resilience and resourcefulness under pressure."
+            verdict_text = trn(
+                "stats.advantage.insight.tenacious",
+                comeback_total,
+                pct=f"{comeback_rate:.0f}",
+                count=comeback_total,
+            )
             indicator_tone = TextTone.ACCENT
         else:
-            verdict_text = f"Solid Conversion: {conv_rate:.0f}% conversion efficiency on winning advantages with reliable endgame technique."
+            verdict_text = tr(
+                "stats.advantage.insight.solid",
+                pct=f"{conv_rate:.0f}",
+            )
             indicator_tone = TextTone.PRIMARY
 
         ins_lbl = Label(

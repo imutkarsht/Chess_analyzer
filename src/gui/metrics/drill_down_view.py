@@ -31,6 +31,7 @@ from src.gui.components import (
 )
 from src.gui.metrics.drill_down_item import DrillDownItemWidget
 from src.gui.styles import Styles
+from src.i18n import tr, trn
 
 
 class DrillDownView(QWidget):
@@ -45,7 +46,7 @@ class DrillDownView(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.title_text: str = "Drill-Down"
+        self.title_text: str = tr("stats.drilldown.default_title")
         self.subtitle_text: str = ""
         self.items: list[dict[str, Any]] = []
         self.pagination_state = PaginationState(page_size=self.PAGE_SIZE)
@@ -77,10 +78,10 @@ class DrillDownView(QWidget):
 
         # Back Button
         self.btn_back = Button(
-            "Back to Dashboard",
+            tr("stats.drilldown.back"),
             ButtonVariant.FILLED,
             icon="arrow-left",
-            tooltip="Return to the performance dashboard",
+            tooltip=tr("stats.drilldown.back_tooltip"),
             on_click=self.back_requested.emit,
         )
         header_layout.addWidget(self.btn_back)
@@ -117,7 +118,7 @@ class DrillDownView(QWidget):
 
         # Occurrences Count Badge
         self.badge_count = StatusBadge(
-            "0 Occurrences",
+            trn("stats.drilldown.occurrence_count", 0, count=0),
             TextTone.ACCENT,
             font_size=12,
             weight=700,
@@ -171,8 +172,9 @@ class DrillDownView(QWidget):
         self.lbl_subtitle.setText(self.subtitle_text)
 
         count = len(self.items)
-        occ_text = f"{count} Occurrence" if count == 1 else f"{count} Occurrences"
-        self.badge_count.setText(occ_text)
+        self.badge_count.setText(
+            trn("stats.drilldown.occurrence_count", count, count=count)
+        )
 
         self._render_page()
 
@@ -218,7 +220,7 @@ class DrillDownView(QWidget):
         )
 
         title_lbl = Label(
-            "No Occurrences Found",
+            tr("stats.drilldown.empty_title"),
             role=TextRole.SUBHEADING,
             weight=700,
         )
@@ -226,7 +228,7 @@ class DrillDownView(QWidget):
         empty_layout.addWidget(title_lbl)
 
         sub_lbl = Label(
-            "No matching game positions recorded under the current filters.",
+            tr("stats.drilldown.empty_body"),
             role=TextRole.CAPTION,
             tone=TextTone.MUTED,
             wrap=True,
