@@ -1,1 +1,27 @@
-{}
+{
+  "error.analysis.dialog_message": "An error occurred during engine analysis.\n\n{error}",
+  "error.analysis.dialog_title": "Analysis Error",
+  "error.analysis.feedback_message": "Analysis failed with error:\n{error}",
+  "error.analysis.feedback_title": "Analysis Engine Error",
+  "error.coach.summary_failed_message": "Could not generate the AI summary.",
+  "error.coach.summary_failed_title": "AI Summary Failed",
+  "error.engine.auto_detect_btn": "Auto-detect Stockfish",
+  "error.engine.browse_btn": "Browse for Stockfish...",
+  "error.engine.browse_filter": "All Files (*);;Executables (*)",
+  "error.engine.browse_title": "Select Stockfish Executable",
+  "error.engine.checking_releases": "Checking for Stockfish releases...",
+  "error.engine.description": "No working Stockfish engine was found. Analysis requires a Stockfish chess engine binary on your system.",
+  "error.engine.download_btn": "Download Stockfish",
+  "error.engine.download_failed": "Download failed: {error}",
+  "error.engine.downloaded": "Downloaded: {name}",
+  "error.engine.found_status": "Found: {path}",
+  "error.engine.none_found": "No Stockfish found on your system.",
+  "error.engine.scanning": "Scanning for Stockfish...",
+  "error.engine.title": "Stockfish Engine Not Found",
+  "error.engine.window_title": "Engine Not Found",
+  "error.llm.configure_btn": "Configure Now",
+  "error.llm.dialog_window_title": "LLM Not Configured",
+  "error.llm.not_configured_body": "AI-powered analysis — summaries, coach insights, and move explanations — needs an LLM provider API key. You can configure one in Settings.",
+  "error.llm.not_configured_body_legacy": "AI-powered analysis (summaries, coach insights, and move explanations) need an LLM provider API key. You can configure one in Settings.",
+  "error.llm.not_configured_title": "AI Features Require Configuration"
+}

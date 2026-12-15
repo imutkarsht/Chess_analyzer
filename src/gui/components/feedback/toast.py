@@ -50,6 +50,7 @@ from src.gui.theme import (
 )
 from src.gui.theme.motion import fade_slide
 from src.gui.theme.typography import ALLOWED_SIZES, TextRole
+from src.i18n import tr
 
 
 class ToastVariant(StrEnum):
@@ -77,6 +78,21 @@ _VARIANT_ALIASES = {
     "error": ToastVariant.ERROR,
     "loading": ToastVariant.LOADING,
 }
+
+_VARIANT_LABEL_FNS = {
+    ToastVariant.SUCCESS: lambda: tr("toast.variant.success"),
+    ToastVariant.WARNING: lambda: tr("toast.variant.warning"),
+    ToastVariant.INFO: lambda: tr("toast.variant.info"),
+    ToastVariant.ERROR: lambda: tr("toast.variant.error"),
+    ToastVariant.LOADING: lambda: tr("toast.variant.loading"),
+}
+
+
+def _toast_accessible_name(variant: ToastVariant, message: str = "") -> str:
+    variant_label = _VARIANT_LABEL_FNS[variant]()
+    if message:
+        return tr("toast.accessible.with_message", variant=variant_label, message=message)
+    return tr("toast.accessible.prefix", variant=variant_label)
 
 _POSITION_ALIASES = {
     "top_right": ToastPosition.TOP_RIGHT,
@@ -223,7 +239,7 @@ class Toast(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAutoFillBackground(False)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setAccessibleName(f"{self._variant.value.capitalize()} notification")
+        self.setAccessibleName(_toast_accessible_name(self._variant))
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -312,11 +328,11 @@ class Toast(QWidget):
             icon="times",
             icon_position="only",
             icon_size=13,
-            tooltip="Dismiss notification",
+            tooltip=tr("toast.dismiss"),
             on_click=self.dismiss,
             parent=self._body,
         )
-        self._close_button.setAccessibleName("Dismiss notification")
+        self._close_button.setAccessibleName(tr("toast.dismiss"))
         body.addWidget(self._close_button, 0, Qt.AlignmentFlag.AlignVCenter)
 
         surface_layout.addWidget(self._body)
@@ -384,7 +400,7 @@ class Toast(QWidget):
         self._icon_size = options.icon_size or 20
         self._radius = options.radius or 16
         self.setAccessibleName(
-            f"{self._variant.value.capitalize()} notification: {self._message_text}"
+            _toast_accessible_name(self._variant, self._message_text)
         )
 
         self._surface.setStyleSheet(
@@ -514,7 +530,7 @@ class Toast(QWidget):
         if message is not None:
             self._message_text = message
             self.setAccessibleName(
-                f"{self._variant.value.capitalize()} notification: {message}"
+                _toast_accessible_name(self._variant, message)
             )
 
         self.duration = self._resolve_duration(self._options.duration)

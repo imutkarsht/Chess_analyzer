@@ -14,6 +14,7 @@ from src.gui.components import (
     open_llm_settings,
     show_error_dialog,
 )
+from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.text_utils import is_error_message
 from src.workers.analysis import GenerateSummaryThread
@@ -143,8 +144,8 @@ class SummaryPanel(QFrame):
             else:
                 show_error_dialog(
                     self,
-                    "AI Summary Failed",
-                    "Could not generate the AI summary.",
+                    tr("error.coach.summary_failed_title"),
+                    tr("error.coach.summary_failed_message"),
                     summary,
                 )
             return

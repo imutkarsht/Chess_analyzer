@@ -35,6 +35,7 @@ from src.gui.components import (
     TextRole,
     TextTone,
 )
+from src.i18n import tr, trn
 from src.utils.format_utils import format_bytes
 from src.utils.logger import logger
 from src.workers.polyglot_worker import PolyglotBookStatsWorker
@@ -77,10 +78,16 @@ class BookInspectorPanel(QWidget):
         try:
             size = format_bytes(Path(book_path).stat().st_size)
         except OSError:
-            size = "File missing"
+            size = tr("dialog.book_inspector.file_missing")
         meta_row.addWidget(
             StatusBadge(
-                f"{records:,} records" if records is not None else "Unreadable",
+                trn(
+                    "dialog.book_inspector.records_badge",
+                    records,
+                    count=f"{records:,}",
+                )
+                if records is not None
+                else tr("dialog.book_inspector.unreadable"),
                 "neutral",
                 variant="outline",
             )
@@ -89,7 +96,7 @@ class BookInspectorPanel(QWidget):
             StatusBadge(size, "neutral", variant="outline")
         )
         meta_row.addWidget(
-            StatusBadge("Polyglot .bin", "accent", variant="tonal")
+            StatusBadge(tr("dialog.book_inspector.format_badge"), "accent", variant="tonal")
         )
         meta_row.addStretch(1)
         root.addLayout(meta_row)
@@ -98,10 +105,10 @@ class BookInspectorPanel(QWidget):
         scan_row.setContentsMargins(0, 0, 0, 0)
         scan_row.setSpacing(10)
         self.scan_btn = Button(
-            "Scan full book",
+            tr("dialog.book_inspector.scan_btn"),
             ButtonVariant.HOLLOW,
             icon="search",
-            tooltip="Count positions, moves, and zero-weight entries",
+            tooltip=tr("dialog.book_inspector.scan_tooltip"),
             on_click=self._start_scan,
             parent=self,
         )
@@ -137,7 +144,7 @@ class BookInspectorPanel(QWidget):
         root.addWidget(self.stats_card)
 
         root.addWidget(
-            Label("Moves from this position", role=TextRole.CARD_TITLE)
+            Label(tr("dialog.book_inspector.moves_heading"), role=TextRole.CARD_TITLE)
         )
         self.moves_container = QWidget()
         from src.gui.styles import Styles
@@ -160,7 +167,7 @@ class BookInspectorPanel(QWidget):
         if not probe.entries:
             self.moves_layout.addWidget(
                 Label(
-                    "No book moves at this position.",
+                    tr("dialog.book_inspector.no_moves"),
                     role=TextRole.CAPTION,
                     tone=TextTone.MUTED,
                 )
@@ -181,9 +188,15 @@ class BookInspectorPanel(QWidget):
                 Label(entry.san, role=TextRole.BODY, weight=600), 0
             )
             row.body_layout.addWidget(BookWeightBar(entry.share), 0)
-            detail = f"weight {entry.weight}"
-            if entry.learn:
-                detail += f" · learn {entry.learn}"
+            detail = (
+                tr(
+                    "dialog.book_inspector.move_weight_learn",
+                    weight=entry.weight,
+                    learn=entry.learn,
+                )
+                if entry.learn
+                else tr("dialog.book_inspector.move_weight", weight=entry.weight)
+            )
             row.body_layout.addWidget(
                 Label(detail, role=TextRole.MICRO, tone=TextTone.MUTED), 1
             )
@@ -196,10 +209,10 @@ class BookInspectorPanel(QWidget):
             with chess.polyglot.open_reader(self._path) as reader:
                 total = len(reader)
         except (OSError, ValueError) as exc:
-            self.scan_status.setText(f"Cannot scan: {exc}")
+            self.scan_status.setText(tr("dialog.book_inspector.cannot_scan", error=exc))
             return
         self.scan_btn.setEnabled(False)
-        self.scan_status.setText("Scanning…")
+        self.scan_status.setText(tr("dialog.book_inspector.scanning"))
         self.progress.setRange(0, max(1, total))
         self.progress.setValue(0)
         self.progress.setVisible(True)
@@ -216,7 +229,9 @@ class BookInspectorPanel(QWidget):
     def _on_scan_finished(self, stats: BookScanStats) -> None:
         self.scan_btn.setEnabled(True)
         self.progress.setVisible(False)
-        self.scan_status.setText(f"Scanned in {stats.duration:.1f} s")
+        self.scan_status.setText(
+            tr("dialog.book_inspector.scanned_in", duration=f"{stats.duration:.1f}")
+        )
         self._fill_stats(stats)
         self._worker = None
 
@@ -227,11 +242,11 @@ class BookInspectorPanel(QWidget):
             if widget is not None:
                 widget.deleteLater()
         values = (
-            ("Unique positions", f"{stats.unique_positions:,}"),
-            ("Unique move codes", f"{stats.unique_moves:,}"),
-            ("Max branching", f"{stats.max_branching:,}"),
-            ("Zero-weight entries", f"{stats.zero_weight_entries:,}"),
-            ("Learn entries", f"{stats.learn_entries:,}"),
+            (tr("dialog.book_inspector.stat.unique_positions"), f"{stats.unique_positions:,}"),
+            (tr("dialog.book_inspector.stat.unique_moves"), f"{stats.unique_moves:,}"),
+            (tr("dialog.book_inspector.stat.max_branching"), f"{stats.max_branching:,}"),
+            (tr("dialog.book_inspector.stat.zero_weight"), f"{stats.zero_weight_entries:,}"),
+            (tr("dialog.book_inspector.stat.learn_entries"), f"{stats.learn_entries:,}"),
         )
         for index, (caption, value) in enumerate(values):
             cell = QWidget()
@@ -248,7 +263,7 @@ class BookInspectorPanel(QWidget):
     def _on_scan_failed(self, message: str) -> None:
         self.scan_btn.setEnabled(True)
         self.progress.setVisible(False)
-        self.scan_status.setText(f"Scan failed: {message}")
+        self.scan_status.setText(tr("dialog.book_inspector.scan_failed", error=message))
         self._worker = None
 
     def shutdown(self) -> None:
@@ -272,7 +287,7 @@ class BookInspectorDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Inspect {book_name}")
+        self.setWindowTitle(tr("dialog.book_inspector.window_title", name=book_name))
         self.resize(660, 520)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
@@ -287,7 +302,7 @@ class BookInspectorDialog(QDialog):
         actions = QHBoxLayout()
         actions.addStretch(1)
         actions.addWidget(
-            Button("Close", ButtonVariant.HOLLOW, on_click=self.accept)
+            Button(tr("action.close"), ButtonVariant.HOLLOW, on_click=self.accept)
         )
         layout.addLayout(actions)
 
@@ -308,7 +323,7 @@ def open_book_inspector_overlay(
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Inspect opening book",
+                title=tr("dialog.book_inspector.title"),
                 description=book_name,
                 max_width=600,
                 minimum_width=480,
@@ -320,7 +335,7 @@ def open_book_inspector_overlay(
             )
             card.set_content(panel)
             close_btn = Button(
-                "Close",
+                tr("action.close"),
                 ButtonVariant.HOLLOW,
                 on_click=card.reject,
                 parent=card,

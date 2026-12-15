@@ -20,6 +20,7 @@ from src.gui.components import (
     TextRole,
     TextTone,
 )
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -33,20 +34,16 @@ def open_llm_not_configured(parent) -> bool:
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="AI Features Require Configuration",
-                description=(
-                    "AI-powered analysis — summaries, coach insights, and move "
-                    "explanations — needs an LLM provider API key. "
-                    "You can configure one in Settings."
-                ),
+                title=tr("error.llm.not_configured_title"),
+                description=tr("error.llm.not_configured_body"),
                 max_width=480,
                 dismiss_on_escape=True,
                 dismiss_on_backdrop=True,
             )
 
-            skip_btn = Button("Skip", ButtonVariant.HOLLOW, on_click=card.reject)
+            skip_btn = Button(tr("action.skip"), ButtonVariant.HOLLOW, on_click=card.reject)
             configure_btn = Button(
-                "Configure Now",
+                tr("error.llm.configure_btn"),
                 ButtonVariant.PRIMARY,
                 icon="cog",
                 on_click=card.accept,
@@ -72,7 +69,7 @@ class LlmNotConfiguredDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("LLM Not Configured")
+        self.setWindowTitle(tr("error.llm.dialog_window_title"))
         self.setFixedSize(440, 220)
 
         self._configured = False
@@ -81,13 +78,12 @@ class LlmNotConfiguredDialog(QDialog):
         layout.setContentsMargins(28, 28, 28, 20)
         layout.setSpacing(14)
 
-        title = Label("AI Features Require Configuration", role=TextRole.SECTION_TITLE)
+        title = Label(tr("error.llm.not_configured_title"), role=TextRole.SECTION_TITLE)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
         desc = Label(
-            "AI-powered analysis (summaries, coach insights, and move explanations) "
-            "need an LLM provider API key. You can configure one in Settings.",
+            tr("error.llm.not_configured_body_legacy"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -100,13 +96,13 @@ class LlmNotConfiguredDialog(QDialog):
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
 
-        self._skip_btn = Button("Skip", ButtonVariant.FILLED, on_click=self.reject)
+        self._skip_btn = Button(tr("action.skip"), ButtonVariant.FILLED, on_click=self.reject)
         btn_layout.addWidget(self._skip_btn)
 
         btn_layout.addSpacing(12)
 
         self._configure_btn = Button(
-            "Configure Now",
+            tr("error.llm.configure_btn"),
             ButtonVariant.PRIMARY,
             on_click=self._on_configure,
         )

@@ -49,6 +49,7 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.utils.links import open_path, open_url
+from src.i18n import tr
 from src.utils.logger import logger
 from src.workers import DownloadWorker
 
@@ -130,12 +131,12 @@ class UpdateNotificationPanel(QWidget):
         layout.setSpacing(8)
 
         top_row = QHBoxLayout()
-        top_row.addWidget(Label("What's New", role=TextRole.BODY, weight=600))
+        top_row.addWidget(Label(tr("dialog.update.whats_new"), role=TextRole.BODY, weight=600))
         top_row.addStretch()
         if self.update_info.html_url:
             top_row.addWidget(
                 Button(
-                    "View on GitHub ↗",
+                    tr("dialog.update.view_github"),
                     ButtonVariant.LINK,
                     on_click=self._open_github_release,
                 )
@@ -186,7 +187,7 @@ class UpdateNotificationPanel(QWidget):
         layout.addStretch()
 
         btn_later = Button(
-            "Remind Later",
+            tr("dialog.review.remind_btn"),
             ButtonVariant.HOLLOW,
             icon="clock",
             on_click=self.rejected.emit,
@@ -197,7 +198,7 @@ class UpdateNotificationPanel(QWidget):
         dl_col.setSpacing(4)
 
         self._btn_download = Button(
-            "Download Update",
+            tr("dialog.update.download_btn"),
             ButtonVariant.PRIMARY,
             icon="download",
             on_click=self._start_download,
@@ -224,7 +225,7 @@ class UpdateNotificationPanel(QWidget):
         layout.setSpacing(8)
 
         top_row = QHBoxLayout()
-        self._lbl_status = Label("Downloading…", role=TextRole.BODY, weight=600)
+        self._lbl_status = Label(tr("dialog.update.downloading"), role=TextRole.BODY, weight=600)
         top_row.addWidget(self._lbl_status)
         top_row.addStretch()
         self._lbl_pct = Label("0 %", role=TextRole.CAPTION, tone=TextTone.MUTED)
@@ -235,7 +236,7 @@ class UpdateNotificationPanel(QWidget):
         self._progress_bar.setValue(0)
         layout.addWidget(self._progress_bar)
 
-        btn_cancel = Button("Cancel", ButtonVariant.HOLLOW, on_click=self.cancel_download)
+        btn_cancel = Button(tr("action.cancel"), ButtonVariant.HOLLOW, on_click=self.cancel_download)
         cancel_row = QHBoxLayout()
         cancel_row.addStretch()
         cancel_row.addWidget(btn_cancel)
@@ -257,7 +258,7 @@ class UpdateNotificationPanel(QWidget):
         row.addStretch()
 
         self._btn_open_finder = Button(
-            "Open in Finder",
+            tr("dialog.update.open_finder"),
             ButtonVariant.PRIMARY,
             icon="folder-open",
             on_click=self._open_in_finder,
@@ -278,7 +279,7 @@ class UpdateNotificationPanel(QWidget):
 
         err_col = QVBoxLayout()
         err_col.setSpacing(4)
-        self._lbl_error = Label("Download failed.", role=TextRole.BODY, weight=600)
+        self._lbl_error = Label(tr("dialog.update.download_failed"), role=TextRole.BODY, weight=600)
         err_col.addWidget(self._lbl_error)
         self._lbl_error_detail = Label(
             "", role=TextRole.MICRO, tone=TextTone.MUTED, wrap=True
@@ -288,7 +289,7 @@ class UpdateNotificationPanel(QWidget):
         layout.addLayout(err_col, 1)
         layout.addWidget(
             Button(
-                "Open in Browser",
+                tr("dialog.update.open_browser"),
                 ButtonVariant.PRIMARY,
                 icon="external-link-alt",
                 on_click=self._open_in_browser,
@@ -309,7 +310,7 @@ class UpdateNotificationPanel(QWidget):
 
         self._footer_stack.setCurrentIndex(_PAGE_PROGRESS)
         self._progress_bar.setValue(0)
-        self._lbl_status.setText("Downloading…")
+        self._lbl_status.setText(tr("dialog.update.downloading"))
         self._lbl_pct.setText("0 %")
         self.download_active_changed.emit(True)
 
@@ -355,8 +356,8 @@ class UpdateNotificationPanel(QWidget):
         except Exception as exc:
             logger.error(f"install_and_quit raised: {exc}")
             self._show_error_page(
-                "Install step failed.",
-                f"{exc}\n\nYou can install manually from the browser.",
+                tr("dialog.update.install_failed"),
+                tr("dialog.update.install_failed_detail", error=exc),
             )
 
     def _on_download_error(self, msg: str) -> None:
@@ -365,7 +366,7 @@ class UpdateNotificationPanel(QWidget):
         if "cancelled" in msg.lower():
             self._footer_stack.setCurrentIndex(_PAGE_BUTTONS)
             return
-        self._show_error_page("Download failed.", msg)
+        self._show_error_page(tr("dialog.update.download_failed"), msg)
 
     def _show_error_page(self, title: str, detail: str) -> None:
         self._lbl_error.setText(title)
@@ -374,25 +375,21 @@ class UpdateNotificationPanel(QWidget):
 
     def _configure_done_page(self, local_path: str) -> None:
         if PLATFORM == "win32":
-            self._lbl_done_title.setText("Installing update…")
-            self._lbl_done_sub.setText(
-                "The installer is running. Chess Analyzer Pro will restart automatically."
-            )
+            self._lbl_done_title.setText(tr("dialog.update.done_win_title"))
+            self._lbl_done_sub.setText(tr("dialog.update.done_win_sub"))
             self._btn_open_finder.hide()
         elif PLATFORM == "darwin":
             filename = os.path.basename(local_path)
-            self._lbl_done_title.setText("Saved to ~/Downloads")
+            self._lbl_done_title.setText(tr("dialog.update.done_mac_title"))
             self._lbl_done_sub.setText(
-                f"{filename} — open it, then drag Chess Analyzer Pro to Applications."
+                tr("dialog.update.done_mac_sub", filename=filename)
             )
             self._btn_open_finder.show()
-            self._btn_open_finder.setText("Open DMG")
+            self._btn_open_finder.setText(tr("dialog.update.open_dmg"))
             self._dest_path = local_path
         else:
-            self._lbl_done_title.setText("Applying update…")
-            self._lbl_done_sub.setText(
-                "The new AppImage will launch automatically after this window closes."
-            )
+            self._lbl_done_title.setText(tr("dialog.update.done_linux_title"))
+            self._lbl_done_sub.setText(tr("dialog.update.done_linux_sub"))
             self._btn_open_finder.hide()
 
     def _open_in_finder(self) -> None:
@@ -422,7 +419,8 @@ class UpdateNotificationPanel(QWidget):
     def format_changelog_html(cls, raw_md: str) -> str:
         """Format GitHub release notes markdown into clean, well-styled HTML."""
         if not raw_md or not raw_md.strip():
-            return f"<p style='color: {Styles.COLOR_TEXT_MUTED}; font-style: italic;'>No release notes provided.</p>"
+            no_notes = tr("dialog.update.no_release_notes")
+            return f"<p style='color: {Styles.COLOR_TEXT_MUTED}; font-style: italic;'>{no_notes}</p>"
 
         lines = raw_md.strip().splitlines()
         html_parts: list[str] = []
@@ -537,7 +535,7 @@ class UpdateNotificationDialog(QDialog):
     def __init__(self, update_info, parent=None):
         super().__init__(parent)
         self.update_info = update_info
-        self.setWindowTitle("Update Available")
+        self.setWindowTitle(tr("dialog.update.title"))
         self.setMinimumSize(540, 480)
         self.resize(560, 520)
 
@@ -551,7 +549,7 @@ class UpdateNotificationDialog(QDialog):
             IconLabel("arrow-circle-up", size=24, tone=TextTone.ACCENT)
         )
         title_row.addWidget(
-            Label("Update Available", role=TextRole.DIALOG_TITLE, weight=600)
+            Label(tr("dialog.update.title"), role=TextRole.DIALOG_TITLE, weight=600)
         )
         title_row.addStretch()
         root.addLayout(title_row)
@@ -584,8 +582,8 @@ def open_update_overlay(update_info, parent) -> None:
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Update Available",
-                description=f"Version v{update_info.latest} is ready to download.",
+                title=tr("dialog.update.title"),
+                description=tr("dialog.update.description", version=update_info.latest),
                 max_width=600,
                 minimum_width=420,
                 dismiss_on_escape=True,

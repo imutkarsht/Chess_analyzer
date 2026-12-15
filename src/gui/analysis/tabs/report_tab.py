@@ -36,6 +36,7 @@ from src.gui.styles import Styles
 from src.gui.tactics_meta import classification_label, classification_tone
 from src.gui.utils.layout import clear_layout
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr
 from src.utils.logger import logger
 from src.workers.history import SingleGamePgnExportWorker
 
@@ -303,9 +304,9 @@ class ReportTab(QWidget):
 
             file_name, _ = QFileDialog.getSaveFileName(
                 self,
-                "Export Annotated PGN",
+                tr("dialog.report.export_pgn_title"),
                 "game.pgn",
-                "PGN Files (*.pgn)",
+                tr("dialog.report.export_pgn_filter"),
             )
             if not file_name:
                 return
@@ -313,7 +314,7 @@ class ReportTab(QWidget):
                 file_name = f"{file_name}.pgn"
 
             self.btn_export_pgn.setEnabled(False)
-            self._export_toast = ToastManager.loading(self, "Exporting annotated PGN…")
+            self._export_toast = ToastManager.loading(self, tr("toast.export.pgn_loading"))
             worker = SingleGamePgnExportWorker(self.current_game, file_name)
             self._export_worker = worker
             worker.exported.connect(self._on_pgn_exported)
@@ -327,19 +328,19 @@ class ReportTab(QWidget):
             self._export_worker = None
             self.btn_export_pgn.setEnabled(self._has_move_analysis())
             if self._export_toast is not None:
-                self._export_toast.update(f"Export failed: {e}", variant="error")
+                self._export_toast.update(tr("toast.export.failed", error=e), variant="error")
                 self._export_toast = None
             else:
-                ToastManager.error(self, f"Export failed: {e}")
+                ToastManager.error(self, tr("toast.export.failed", error=e))
 
     def _on_pgn_exported(self) -> None:
         if self._export_toast is not None:
-            self._export_toast.update("Annotated PGN exported.", variant="success")
+            self._export_toast.update(tr("toast.export.pgn_done"), variant="success")
             self._export_toast = None
 
     def _on_pgn_export_error(self, message: str) -> None:
         if self._export_toast is not None:
-            self._export_toast.update(f"Export failed: {message}", variant="error")
+            self._export_toast.update(tr("toast.export.failed", error=message), variant="error")
             self._export_toast = None
 
     def _on_pgn_worker_finished(self) -> None:
@@ -357,7 +358,7 @@ class ReportTab(QWidget):
             logger.error(
                 "Could not render shareable game report: %s", error, exc_info=True
             )
-            ToastManager.error(self, "Could not render the game report.")
+            ToastManager.error(self, tr("toast.report.render_failed"))
             return
         try:
             dialog.exec()
@@ -372,9 +373,9 @@ class ReportTab(QWidget):
         can_share = ShareReportRenderer.can_render(self.current_game)
         self.share_report_button.setEnabled(can_share)
         self.share_report_button.setToolTip(
-            "Open the shareable game report"
+            tr("dialog.report.share_tooltip")
             if can_share
-            else "Analyze this game before sharing a report"
+            else tr("dialog.report.share_disabled_tooltip")
         )
 
     def _has_move_analysis(self) -> bool:

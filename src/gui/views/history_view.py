@@ -42,6 +42,7 @@ from src.gui.views.history_batch import (
     UpNextEntry,
 )
 from src.gui.views.history_filter_bar import HistoryFilterBar
+from src.i18n import tr, trn
 from src.utils.format_utils import format_clock
 from src.utils.logger import logger
 from src.workers.history import AnnotatedPGNExportWorker, CsvImportWorker
@@ -467,7 +468,7 @@ class HistoryView(QWidget):
             rows = self.history_manager.fetch_game_rows_by_ids(selected_ids)
         except Exception as e:
             logger.error(f"Failed to prepare batch selection: {e}")
-            ToastManager.error(self, f"Could not prepare batch: {e}")
+            ToastManager.error(self, tr("toast.batch.prepare_failed", error=e))
             return
 
         by_id = {row.get("id"): row for row in rows}
@@ -479,7 +480,7 @@ class HistoryView(QWidget):
 
         valid_ids = [game_id for game_id in selected_ids if game_id in by_id]
         if not valid_ids:
-            ToastManager.warning(self, "Those games are no longer in History.")
+            ToastManager.warning(self, tr("toast.batch.games_missing"))
             return
 
         analyze = resume = skip = 0
@@ -492,18 +493,18 @@ class HistoryView(QWidget):
             else:
                 analyze += 1
 
-        noun = "game" if len(valid_ids) == 1 else "games"
-        message = (
-            f"Analyze {len(valid_ids)} selected {noun}?\n\n"
-            f"• {analyze} will be analyzed\n"
-            f"• {resume} will resume from partial results\n"
-            f"• {skip} already complete will be skipped"
+        message = trn(
+            "dialog.batch.start_message",
+            len(valid_ids),
+            analyze=analyze,
+            resume=resume,
+            skip=skip,
         )
         if not confirm_dialog(
             self,
-            "Start Batch Analysis",
+            tr("dialog.batch.start_title"),
             message,
-            confirm_label="Start batch",
+            confirm_label=tr("dialog.batch.start_confirm"),
             danger=False,
         ):
             return
@@ -923,26 +924,26 @@ class HistoryView(QWidget):
         if self._bulk_mode:
             if self.filter_bar.filters_active():
                 self.game_list.show_empty(
-                    "No unanalyzed or paused games match these filters.",
-                    "Clear filters",
+                    tr("empty.history.no_matching_batch"),
+                    tr("empty.history.clear_filters"),
                     self.filter_bar.reset_filters,
                 )
             else:
                 self.game_list.show_empty(
-                    "No games need analysis.",
-                    "Exit selection",
+                    tr("empty.history.no_games_needing_analysis"),
+                    tr("empty.history.exit_selection"),
                     lambda: self._exit_batch_mode(),
                 )
             return
         if self.filter_bar.filters_active():
             self.game_list.show_empty(
-                "No games match your search and filters.",
-                "Clear filters",
+                tr("empty.history.no_matching_search"),
+                tr("empty.history.clear_filters"),
                 self.filter_bar.reset_filters,
             )
         else:
             self.game_list.show_empty(
-                "No games yet. Games you analyze or import will appear here."
+                tr("empty.history.no_games_yet")
             )
 
     def _schedule_prefetch(self):
@@ -982,22 +983,22 @@ class HistoryView(QWidget):
     def _on_game_delete_requested(self, game_id: str) -> None:
         if self._batch_active_game_id == game_id:
             ToastManager.warning(
-                self, "This game is being analyzed in the batch. Pause or cancel first."
+                self, tr("toast.history.delete_blocked_by_batch")
             )
             return
 
         if not confirm_dialog(
             self,
-            "Delete Game",
-            "Remove this game from history? This cannot be undone.",
-            confirm_label="Delete",
+            tr("dialog.history.delete_game_title"),
+            tr("dialog.history.delete_game_message"),
+            confirm_label=tr("action.delete"),
         ):
             return
         try:
             self.history_manager.delete_game(game_id)
         except Exception as e:
             logger.error(f"Failed to delete game {game_id}: {e}")
-            ToastManager.error(self, f"Could not delete game: {e}")
+            ToastManager.error(self, tr("toast.history.delete_failed", error=e))
             return
         self._on_game_deleted(game_id)
 
@@ -1067,15 +1068,15 @@ class HistoryView(QWidget):
     def clear_history(self):
         if self._batch_running:
             ToastManager.warning(
-                self, "Pause or cancel the running batch before deleting all games."
+                self, tr("toast.history.clear_blocked_by_batch")
             )
             return
 
         if confirm_dialog(
             self,
-            "Delete All Games",
-            "Delete every game from History? This cannot be undone.",
-            confirm_label="Delete All",
+            tr("dialog.history.delete_all_title"),
+            tr("dialog.history.delete_all_message"),
+            confirm_label=tr("dialog.history.delete_all_confirm"),
         ):
             self.history_manager.clear_history()
             logger.info("Deleted all games from history via UI")
@@ -1090,7 +1091,10 @@ class HistoryView(QWidget):
             from PyQt6.QtWidgets import QFileDialog
 
             file_name, _ = QFileDialog.getSaveFileName(
-                self, "Export Games", "games.csv", "CSV Files (*.csv)"
+                self,
+                tr("dialog.history.export_csv_title"),
+                "games.csv",
+                tr("dialog.history.export_csv_filter"),
             )
             if not file_name:
                 return
@@ -1098,7 +1102,7 @@ class HistoryView(QWidget):
             query = self._current_query()
             total = self.history_manager.count_games(query)
             if not total:
-                ToastManager.warning(self, "No games to export.")
+                ToastManager.warning(self, tr("toast.export.no_games"))
                 return
 
             exported_count = 0
@@ -1115,11 +1119,13 @@ class HistoryView(QWidget):
                     exported_count += 1
 
             logger.info(f"Exported {exported_count} games to {file_name}")
-            ToastManager.success(self, f"Exported {exported_count} games.")
+            ToastManager.success(
+                self, trn("toast.export.csv_done", exported_count)
+            )
 
         except Exception as e:
             logger.error(f"Export failed: {e}")
-            ToastManager.error(self, f"Export failed: {e}")
+            ToastManager.error(self, tr("toast.export.failed", error=e))
 
     def export_annotated_pgn(self):
         if self._export_worker is not None:
@@ -1130,9 +1136,9 @@ class HistoryView(QWidget):
 
             file_name, _ = QFileDialog.getSaveFileName(
                 self,
-                "Export Annotated PGN",
+                tr("dialog.report.export_pgn_title"),
                 "games.pgn",
-                "PGN Files (*.pgn)",
+                tr("dialog.report.export_pgn_filter"),
             )
             if not file_name:
                 return
@@ -1142,7 +1148,7 @@ class HistoryView(QWidget):
             self.btn_export.setEnabled(False)
             self.btn_cancel_export.setVisible(True)
             self._export_toast = ToastManager.loading(
-                self, "Exporting annotated PGN…", show_progress=True
+                self, tr("toast.export.pgn_loading"), show_progress=True
             )
             worker = AnnotatedPGNExportWorker(
                 self.history_manager,
@@ -1163,44 +1169,47 @@ class HistoryView(QWidget):
             self.btn_export.setEnabled(True)
             self.btn_cancel_export.setVisible(False)
             if self._export_toast is not None:
-                self._export_toast.update(f"Export failed: {e}", variant="error")
+                self._export_toast.update(tr("toast.export.failed", error=e), variant="error")
             else:
-                ToastManager.error(self, f"Export failed: {e}")
+                ToastManager.error(self, tr("toast.export.failed", error=e))
             self._export_toast = None
 
     def _on_annotated_pgn_export_progress(self, processed: int, total: int) -> None:
         if self._export_toast is not None:
             self._export_toast.update(
-                f"Exporting games: {processed} of {total}…", variant="loading"
+                tr("toast.export.pgn_progress", processed=processed, total=total),
+                variant="loading",
             )
             self._export_toast.set_progress(processed / total if total else 0)
 
     def _on_annotated_pgn_exported(self, count: int, skipped: int) -> None:
         if self._export_toast is not None:
             if count:
-                message = f"Exported {count} games."
+                message = trn("toast.export.csv_done", count)
                 if skipped:
-                    message += f" Skipped {skipped} invalid games."
+                    message += " " + trn("toast.export.skipped_suffix", skipped)
                 self._export_toast.update(message, variant="success")
             elif skipped:
                 self._export_toast.update(
-                    f"No valid games exported; skipped {skipped} invalid games.",
+                    trn("toast.export.none_skipped", skipped),
                     variant="warning",
                 )
             else:
-                self._export_toast.update("No games to export.", variant="warning")
+                self._export_toast.update(tr("toast.export.no_games"), variant="warning")
             self._export_toast = None
 
     def _on_annotated_pgn_export_cancelled(self, _count: int, _skipped: int) -> None:
         if self._export_toast is not None:
             self._export_toast.update(
-                "Export cancelled. No file was written.", variant="warning"
+                tr("toast.export.cancelled"), variant="warning"
             )
             self._export_toast = None
 
     def _on_annotated_pgn_export_error(self, message: str) -> None:
         if self._export_toast is not None:
-            self._export_toast.update(f"Export failed: {message}", variant="error")
+            self._export_toast.update(
+                tr("toast.export.failed", error=message), variant="error"
+            )
             self._export_toast = None
 
     def _on_annotated_pgn_worker_finished(self) -> None:
@@ -1223,12 +1232,12 @@ class HistoryView(QWidget):
             from PyQt6.QtWidgets import QFileDialog
 
             file_name, _ = QFileDialog.getOpenFileName(
-                self, "Import Games", "", "CSV Files (*.csv)"
+                self, tr("dialog.history.import_csv_title"), "", tr("dialog.history.export_csv_filter")
             )
             if not file_name:
                 return
 
-            handle = ToastManager.loading(self, "Importing games…")
+            handle = ToastManager.loading(self, tr("toast.import.loading"))
 
             self._import_worker = CsvImportWorker(self.history_manager, file_name, parent=self)
 
@@ -1240,14 +1249,14 @@ class HistoryView(QWidget):
                 if imported_count > 0:
                     self.games_imported.emit(imported_count)
                 handle.update(
-                    f"Imported: {imported_count}, Skipped: {skipped_count}",
+                    tr("toast.import.csv_done", imported=imported_count, skipped=skipped_count),
                     variant="success",
                 )
                 self._import_worker = None
 
             def _on_import_error(err: str):
                 logger.error(f"Import failed: {err}")
-                handle.update(f"Import failed: {err}", variant="error")
+                handle.update(tr("toast.import.failed", error=err), variant="error")
                 self._import_worker = None
 
             self._import_worker.finished.connect(_on_import_finished)
@@ -1258,7 +1267,7 @@ class HistoryView(QWidget):
             logger.error(f"Failed to start import: {e}")
             if handle is not None:
                 handle.dismiss()
-            ToastManager.error(self, f"Failed to start import: {e}")
+            ToastManager.error(self, tr("toast.import.start_failed", error=e))
 
     def refresh_styles(self, *, include_rows: bool = True):
         """Refresh data-driven children; view chrome is owned by global QSS."""

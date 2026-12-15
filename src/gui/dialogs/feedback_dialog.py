@@ -31,6 +31,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr
 from src.utils.config import ConfigManager
 from src.utils.logger import logger
 from src.workers import FeedbackWorker
@@ -86,9 +87,9 @@ class FeedbackPanel(QWidget):
             radius=6,
             track_padding=4,
         )
-        self.tabs.add_tab("Report a Bug", icon="bug")
-        self.tabs.add_tab("Feature Request", icon="lightbulb")
-        self.tabs.add_tab("Write Review", icon="star")
+        self.tabs.add_tab(tr("dialog.feedback.tab.bug"), icon="bug")
+        self.tabs.add_tab(tr("dialog.feedback.tab.feature"), icon="lightbulb")
+        self.tabs.add_tab(tr("dialog.feedback.tab.review"), icon="star")
         self.tabs.current_changed.connect(self._on_tab_index_changed)
         body_layout.addWidget(self.tabs)
 
@@ -141,14 +142,22 @@ class FeedbackPanel(QWidget):
     def submit_meta(self) -> tuple[str, str, str]:
         """Return ``(button_text, tooltip, icon_spec)`` for the active tab."""
         if self._current_tab == "bug":
-            return ("Submit Bug Report", "Send this bug report", "paper-plane")
-        if self._current_tab == "feature":
             return (
-                "Submit Feature Request",
-                "Send this feature request",
+                tr("dialog.feedback.submit_bug"),
+                tr("dialog.feedback.submit_bug_tooltip"),
                 "paper-plane",
             )
-        return ("Submit Review", "Send this rating and review", "star")
+        if self._current_tab == "feature":
+            return (
+                tr("dialog.feedback.submit_feature"),
+                tr("dialog.feedback.submit_feature_tooltip"),
+                "paper-plane",
+            )
+        return (
+            tr("dialog.review.submit_btn"),
+            tr("dialog.review.submit_tooltip"),
+            "star",
+        )
 
     def _default_username(self) -> str:
         return self.config_manager.chesscom_username or self.config_manager.lichess_username
@@ -176,32 +185,46 @@ class FeedbackPanel(QWidget):
 
         self.bug_title_input = Input(
             self._initial_title,
-            "e.g. Engine stopped responding on move 42",
+            tr("dialog.feedback.bug_title_placeholder"),
         )
-        layout.addLayout(self._field_group("Bug Summary", self.bug_title_input))
+        layout.addLayout(
+            self._field_group(tr("dialog.feedback.bug_title_label"), self.bug_title_input)
+        )
 
         self.bug_desc_input = TextArea(
             self._initial_message,
-            "Please describe what you were doing when the issue occurred...",
+            tr("dialog.feedback.bug_desc_placeholder"),
             min_height=96,
         )
-        layout.addLayout(self._field_group("What happened?", self.bug_desc_input))
+        layout.addLayout(
+            self._field_group(tr("dialog.feedback.bug_desc_label"), self.bug_desc_input)
+        )
 
         meta_layout = QHBoxLayout()
         meta_layout.setSpacing(12)
-        self.bug_email_input = Input(placeholder="To get notified when resolved")
-        meta_layout.addLayout(
-            self._field_group("Your Email", self.bug_email_input, caption=True), 1
+        self.bug_email_input = Input(
+            placeholder=tr("dialog.feedback.bug_email_placeholder")
         )
-        self.bug_name_input = Input(self._default_username(), "Player handle or name")
         meta_layout.addLayout(
-            self._field_group("Your Name", self.bug_name_input, caption=True), 1
+            self._field_group(
+                tr("dialog.feedback.email_label"), self.bug_email_input, caption=True
+            ),
+            1,
+        )
+        self.bug_name_input = Input(
+            self._default_username(), tr("dialog.feedback.name_placeholder")
+        )
+        meta_layout.addLayout(
+            self._field_group(
+                tr("dialog.review.name_label"), self.bug_name_input, caption=True
+            ),
+            1,
         )
         layout.addLayout(meta_layout)
 
         log_header_layout = QHBoxLayout()
         self.cb_include_logs = Checkbox(
-            "Attach diagnostic log excerpt (recommended)",
+            tr("dialog.feedback.attach_logs"),
             CheckboxVariant.COMPACT,
         )
         self.cb_include_logs.setChecked(True)
@@ -209,17 +232,17 @@ class FeedbackPanel(QWidget):
         log_header_layout.addStretch()
 
         self.btn_toggle_log = Button(
-            "Preview Log",
+            tr("dialog.feedback.preview_log"),
             ButtonVariant.LINK,
             size=ButtonSize.SM,
-            tooltip="Show the diagnostic log excerpt",
+            tooltip=tr("dialog.feedback.preview_log_tooltip"),
             on_click=self._toggle_log_preview,
         )
         log_header_layout.addWidget(self.btn_toggle_log)
         layout.addLayout(log_header_layout)
 
         self.log_preview_box = TextArea(
-            self._initial_logs or "(No recent log entries)",
+            self._initial_logs or tr("dialog.feedback.no_logs"),
             variant="code",
             min_height=80,
             font_size=11,
@@ -232,12 +255,12 @@ class FeedbackPanel(QWidget):
     def _toggle_log_preview(self) -> None:
         if self.log_preview_box.isVisible():
             self.log_preview_box.hide()
-            self.btn_toggle_log.setText("Preview Log")
-            self.btn_toggle_log.setToolTip("Show the diagnostic log excerpt")
+            self.btn_toggle_log.setText(tr("dialog.feedback.preview_log"))
+            self.btn_toggle_log.setToolTip(tr("dialog.feedback.preview_log_tooltip"))
         else:
             self.log_preview_box.show()
-            self.btn_toggle_log.setText("Hide Log")
-            self.btn_toggle_log.setToolTip("Hide the diagnostic log excerpt")
+            self.btn_toggle_log.setText(tr("dialog.feedback.hide_log"))
+            self.btn_toggle_log.setToolTip(tr("dialog.feedback.hide_log_tooltip"))
         self.content_resized.emit()
 
     def _setup_feature_page(self, page: QWidget) -> None:
@@ -246,25 +269,43 @@ class FeedbackPanel(QWidget):
         layout.setSpacing(14)
 
         self.feat_title_input = Input(
-            placeholder="e.g. Opening book explorer support for ECO codes",
+            placeholder=tr("dialog.feedback.feature_title_placeholder"),
         )
-        layout.addLayout(self._field_group("Feature Title", self.feat_title_input))
+        layout.addLayout(
+            self._field_group(
+                tr("dialog.feedback.feature_title_label"), self.feat_title_input
+            )
+        )
 
         self.feat_desc_input = TextArea(
-            placeholder="Explain how this feature would work and why it would be helpful...",
+            placeholder=tr("dialog.feedback.feature_desc_placeholder"),
             min_height=115,
         )
-        layout.addLayout(self._field_group("Describe your idea", self.feat_desc_input))
+        layout.addLayout(
+            self._field_group(
+                tr("dialog.feedback.feature_desc_label"), self.feat_desc_input
+            )
+        )
 
         meta_layout = QHBoxLayout()
         meta_layout.setSpacing(12)
-        self.feat_email_input = Input(placeholder="Email address")
-        meta_layout.addLayout(
-            self._field_group("Your Email", self.feat_email_input, caption=True), 1
+        self.feat_email_input = Input(
+            placeholder=tr("dialog.feedback.feature_email_placeholder")
         )
-        self.feat_name_input = Input(self._default_username(), "Player handle or name")
         meta_layout.addLayout(
-            self._field_group("Your Name", self.feat_name_input, caption=True), 1
+            self._field_group(
+                tr("dialog.feedback.email_label"), self.feat_email_input, caption=True
+            ),
+            1,
+        )
+        self.feat_name_input = Input(
+            self._default_username(), tr("dialog.feedback.name_placeholder")
+        )
+        meta_layout.addLayout(
+            self._field_group(
+                tr("dialog.review.name_label"), self.feat_name_input, caption=True
+            ),
+            1,
         )
         layout.addLayout(meta_layout)
         layout.addStretch()
@@ -279,14 +320,22 @@ class FeedbackPanel(QWidget):
         )
         layout.addWidget(self.review_star_widget)
 
-        self.review_name_input = Input(self._default_username(), "e.g. Grandmaster99")
-        layout.addLayout(self._field_group("Your Name", self.review_name_input))
+        self.review_name_input = Input(
+            self._default_username(), tr("dialog.review.name_placeholder")
+        )
+        layout.addLayout(
+            self._field_group(tr("dialog.review.name_label"), self.review_name_input)
+        )
 
         self.review_comment_input = TextArea(
-            placeholder="Share your experience with Chess Analyzer Pro...",
+            placeholder=tr("dialog.feedback.review_comment_placeholder"),
             min_height=96,
         )
-        layout.addLayout(self._field_group("Your Review", self.review_comment_input))
+        layout.addLayout(
+            self._field_group(
+                tr("dialog.review.comment_label"), self.review_comment_input
+            )
+        )
         layout.addStretch()
 
     def _setup_success_page(self, page: QWidget) -> None:
@@ -300,7 +349,7 @@ class FeedbackPanel(QWidget):
         layout.addWidget(icon_lbl)
 
         self.success_title = Label(
-            "Submission Received!",
+            tr("dialog.feedback.success_title"),
             role=TextRole.DIALOG_TITLE,
             weight=600,
         )
@@ -308,7 +357,7 @@ class FeedbackPanel(QWidget):
         layout.addWidget(self.success_title)
 
         self.success_desc = Label(
-            "Thank you for helping us improve Chess Analyzer Pro!",
+            tr("dialog.feedback.success_desc"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -319,9 +368,9 @@ class FeedbackPanel(QWidget):
         layout.addSpacing(12)
 
         btn_done = Button(
-            "Done",
+            tr("action.done"),
             ButtonVariant.PRIMARY,
-            tooltip="Close this dialog",
+            tooltip=tr("dialog.feedback.done_tooltip"),
             on_click=self.done_requested.emit,
         )
         layout.addWidget(btn_done, alignment=Qt.AlignmentFlag.AlignCenter)
@@ -336,16 +385,16 @@ class FeedbackPanel(QWidget):
             name = self.bug_name_input.text().strip()
 
             if not title:
-                self._show_error("Please enter a bug summary/title.")
+                self._show_error(tr("dialog.feedback.error.bug_title"))
                 return
             if not message:
-                self._show_error("Please enter a description of the issue.")
+                self._show_error(tr("dialog.feedback.error.bug_desc"))
                 return
 
             logs = self._initial_logs if self.cb_include_logs.isChecked() else ""
             self._start_worker(
                 FeedbackService.submit_bug_report,
-                "Bug report submitted!",
+                tr("dialog.feedback.submitted.bug"),
                 title=title,
                 message=message,
                 name=name,
@@ -360,15 +409,15 @@ class FeedbackPanel(QWidget):
             name = self.feat_name_input.text().strip()
 
             if not title:
-                self._show_error("Please enter a feature title.")
+                self._show_error(tr("dialog.feedback.error.feature_title"))
                 return
             if not message:
-                self._show_error("Please describe your feature idea.")
+                self._show_error(tr("dialog.feedback.error.feature_desc"))
                 return
 
             self._start_worker(
                 FeedbackService.submit_feature_request,
-                "Feature request submitted!",
+                tr("dialog.feedback.submitted.feature"),
                 title=title,
                 message=message,
                 name=name,
@@ -378,14 +427,14 @@ class FeedbackPanel(QWidget):
         elif self._current_tab == "review":
             rating = self.review_star_widget.get_rating()
             if rating < 1:
-                self._show_error("Please select a star rating (1 to 5).")
+                self._show_error(tr("dialog.review.rating_required"))
                 return
 
             name = self.review_name_input.text().strip()
             comment = self.review_comment_input.toPlainText().strip()
             self._start_worker(
                 FeedbackService.submit_review,
-                "Review submitted!",
+                tr("dialog.feedback.submitted.review"),
                 rating=rating,
                 comment=comment,
                 username=name,
@@ -448,7 +497,7 @@ class FeedbackDialog(QDialog):
         initial_logs: str = "",
     ):
         super().__init__(parent)
-        self.setWindowTitle("Feedback & Support")
+        self.setWindowTitle(tr("dialog.feedback.title"))
         self.setModal(True)
         self.resize(600, 600)
         self.setMinimumSize(540, 560)
@@ -482,7 +531,7 @@ class FeedbackDialog(QDialog):
             IconLabel("comment-dots", size=22, tone=TextTone.ACCENT, fallback="💬")
         )
         header_layout.addWidget(
-            Label("Feedback & Support", role=TextRole.DIALOG_TITLE, weight=600)
+            Label(tr("dialog.feedback.title"), role=TextRole.DIALOG_TITLE, weight=600)
         )
         header_layout.addStretch()
         root_layout.addWidget(header_bar)
@@ -499,18 +548,18 @@ class FeedbackDialog(QDialog):
         btn_layout.setSpacing(12)
 
         self.btn_cancel = Button(
-            "Cancel",
+            tr("action.cancel"),
             ButtonVariant.HOLLOW,
-            tooltip="Close without sending feedback",
+            tooltip=tr("dialog.feedback.cancel_tooltip"),
             on_click=self.reject,
         )
         btn_layout.addWidget(self.btn_cancel)
         btn_layout.addStretch()
 
         self.btn_submit = Button(
-            "Submit",
+            tr("action.submit"),
             ButtonVariant.PRIMARY,
-            tooltip="Send this feedback",
+            tooltip=tr("dialog.feedback.submit_tooltip"),
             on_click=self.panel.submit,
         )
         btn_layout.addWidget(self.btn_submit)
@@ -530,7 +579,9 @@ class FeedbackDialog(QDialog):
 
     def _on_submitting_changed(self, submitting: bool) -> None:
         self.btn_submit.setEnabled(not submitting)
-        self.btn_submit.setText("Submitting..." if submitting else self.panel.submit_meta()[0])
+        self.btn_submit.setText(
+            tr("dialog.review.submitting") if submitting else self.panel.submit_meta()[0]
+        )
 
     def reject(self) -> None:
         self.panel.shutdown()
@@ -554,8 +605,8 @@ def open_feedback_overlay(
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Feedback & Support",
-                description="Send a bug report, suggest a feature, or leave a review.",
+                title=tr("dialog.feedback.title"),
+                description=tr("dialog.feedback.description"),
                 max_width=600,
                 minimum_width=400,
                 dismiss_on_escape=True,
@@ -571,9 +622,9 @@ def open_feedback_overlay(
             card.set_content(panel)
 
             cancel_btn = Button(
-                "Cancel",
+                tr("action.cancel"),
                 ButtonVariant.HOLLOW,
-                tooltip="Close without sending feedback",
+                tooltip=tr("dialog.feedback.cancel_tooltip"),
                 on_click=card.reject,
             )
             text, tooltip, icon = panel.submit_meta()

@@ -19,6 +19,7 @@ from src.gui.components import (
 )
 from src.gui.import_workspace import GameBatch
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr
 from src.workers.imports import PgnIndexWorker
 
 
@@ -46,13 +47,13 @@ class PgnTextPanel(QWidget):
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(8)
-        label = Label("PGN text", role=TextRole.CAPTION, weight=500)
+        label = Label(tr("dialog.load_game.pgn_text_label"), role=TextRole.CAPTION, weight=500)
         self._paste_btn = Button(
-            "Paste from clipboard",
+            tr("dialog.load_game.paste_btn"),
             ButtonVariant.GHOST,
             ButtonSize.XS,
             icon="paste",
-            tooltip="Paste PGN from the clipboard",
+            tooltip=tr("dialog.load_game.paste_tooltip"),
             on_click=self._paste_clipboard,
         )
         header.addWidget(label)
@@ -61,17 +62,17 @@ class PgnTextPanel(QWidget):
         input_layout.addLayout(header)
 
         self._text_edit = TextArea(
-            placeholder="Paste a game's PGN here — headers and moves are both fine.",
+            placeholder=tr("dialog.load_game.pgn_placeholder"),
             variant="code",
         )
         input_layout.addWidget(self._text_edit, 1)
 
         parse_btn = Button(
-            "Parse PGN",
+            tr("dialog.load_game.parse_btn"),
             ButtonVariant.PRIMARY,
             ButtonSize.MD,
             icon="check",
-            tooltip="Parse the pasted PGN and list its games",
+            tooltip=tr("dialog.load_game.parse_tooltip"),
             on_click=self._parse,
         )
         parse_row = QHBoxLayout()
@@ -85,15 +86,15 @@ class PgnTextPanel(QWidget):
         loading_layout = QHBoxLayout(self._loading_row)
         loading_layout.setContentsMargins(0, 0, 0, 0)
         self._loading_label = Label(
-            "Reading PGN…",
+            tr("dialog.load_game.reading_pgn"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
         self._cancel_btn = Button(
-            "Cancel",
+            tr("action.cancel"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
-            tooltip="Stop parsing this PGN",
+            tooltip=tr("dialog.load_game.cancel_pgn_text_tooltip"),
             on_click=self._cancel_index,
         )
         loading_layout.addWidget(self._loading_label)
@@ -107,7 +108,7 @@ class PgnTextPanel(QWidget):
         if len(text) > MAX_PGN_TEXT_CHARS:
             ToastManager.warning(
                 self,
-                "This PGN is too large to paste. Open it as a file instead.",
+                tr("dialog.load_game.pgn_too_large"),
             )
             return
         text = text.strip()
@@ -125,12 +126,12 @@ class PgnTextPanel(QWidget):
     def _parse(self):
         text = self._text_edit.toPlainText().strip()
         if not text:
-            ToastManager.warning(self, "Please paste some PGN text first.")
+            ToastManager.warning(self, tr("dialog.load_game.paste_first"))
             return
         if len(text) > MAX_PGN_TEXT_CHARS:
             ToastManager.error(
                 self,
-                "This PGN is too large to paste. Open it as a file instead.",
+                tr("dialog.load_game.pgn_too_large"),
             )
             return
 
@@ -160,7 +161,7 @@ class PgnTextPanel(QWidget):
         self._finish_worker(worker)
 
         if not index.games:
-            ToastManager.warning(self, "No valid games found in this text.")
+            ToastManager.warning(self, tr("dialog.load_game.no_games_in_text"))
             self._show_input()
             return
 
@@ -169,7 +170,7 @@ class PgnTextPanel(QWidget):
         batch = GameBatch.from_pgn_index(
             index,
             GameHistoryManager().get_game_identity_keys(),
-            "Pasted PGN",
+            tr("dialog.load_game.source_pasted_pgn"),
         )
         self._show_input()
         self.batch_ready.emit(batch)

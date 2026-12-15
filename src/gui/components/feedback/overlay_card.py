@@ -28,6 +28,7 @@ from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.display.label import Label
 from src.gui.styles import Styles
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
 
 class OverlayResult(Enum):
@@ -151,12 +152,12 @@ class OverlayCard(QFrame):
             ButtonSize.SM,
             icon="times",
             icon_position="only",
-            tooltip="Close (Esc)",
+            tooltip=tr("dialog.overlay.close_tooltip"),
             on_click=self.close_requested.emit,
             parent=self.header,
         )
         self.close_button.setObjectName("OverlayCloseBtn")
-        self.close_button.setAccessibleName("Close dialog")
+        self.close_button.setAccessibleName(tr("dialog.overlay.close_a11y"))
         header_layout.addWidget(
             self.close_button,
             0,
@@ -211,7 +212,7 @@ class OverlayCard(QFrame):
         root.addWidget(self.footer)
 
     def _apply_accessible_copy(self, title: str, description: str) -> None:
-        name = title.strip() or "Dialog"
+        name = title.strip() or tr("dialog.overlay.default_a11y")
         self.setAccessibleName(name)
         self.setAccessibleDescription(description.strip())
 

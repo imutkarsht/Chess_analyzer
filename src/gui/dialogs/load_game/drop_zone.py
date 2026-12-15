@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QFrame, QVBoxLayout
 from src.gui.components import IconLabel, Label, TextRole, TextTone
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
+from src.i18n import tr
 
 
 class DropZone(QFrame):
@@ -33,13 +34,13 @@ class DropZone(QFrame):
         self._icon = IconLabel(size=28, tone=TextTone.ACCENT, fallback="PGN")
         self._icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._title = Label(
-            "Drop a PGN file here",
+            tr("dialog.load_game.drop_title"),
             role=TextRole.BODY_LARGE,
             weight=600,
         )
         self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._subtitle = Label(
-            "or click to browse  ·  .pgn files",
+            tr("dialog.load_game.drop_subtitle"),
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
         )

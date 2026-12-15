@@ -19,6 +19,7 @@ from src.constants import PAGE_HISTORY, PAGE_METRICS
 from src.gui.components import OverlayManager, ToastManager
 from src.gui.tour import anchors
 from src.gui.tour.journey import FirstAnalysisJourneyController
+from src.i18n import tr
 
 
 class TourMixin:
@@ -332,7 +333,7 @@ class TourMixin:
         ):
             ToastManager.info(
                 self,
-                "Open a drill-down card on the Performance dashboard first, then press Ctrl+T.",
+                tr("toast.tour.open_drilldown_first"),
             )
             return False
         return manager.start_tour(tour.id, force=True)

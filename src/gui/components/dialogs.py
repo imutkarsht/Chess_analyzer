@@ -16,6 +16,7 @@ from src.constants import PAGE_SETTINGS
 from src.gui.components.controls.button import Button, ButtonVariant
 from src.gui.components.display.label import Label
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 from src.utils.logger import logger
 
 
@@ -23,14 +24,16 @@ def confirm_dialog(
     parent,
     title: str,
     message: str,
-    confirm_label: str = "Confirm",
-    cancel_label: str = "Cancel",
+    confirm_label: str | None = None,
+    cancel_label: str | None = None,
     danger: bool = True,
 ) -> bool:
     """Show a themed in-window confirmation overlay.
 
     Falls back to the legacy QDialog path when no windowed parent is available.
     """
+    resolved_confirm = tr("action.confirm") if confirm_label is None else confirm_label
+    resolved_cancel = tr("action.cancel") if cancel_label is None else cancel_label
     # Resolve a widget so we can reach OverlayManager.
     widget: QWidget | None = None
     if isinstance(parent, QWidget):
@@ -52,9 +55,9 @@ def confirm_dialog(
                 destructive=danger,
             )
 
-            cancel_btn = Button(cancel_label, ButtonVariant.HOLLOW, on_click=card.reject)
+            cancel_btn = Button(resolved_cancel, ButtonVariant.HOLLOW, on_click=card.reject)
             confirm_btn = Button(
-                confirm_label,
+                resolved_confirm,
                 ButtonVariant.PRIMARY,
                 danger=danger,
                 on_click=card.accept,
@@ -95,11 +98,11 @@ def confirm_dialog(
     button_row = QHBoxLayout()
     button_row.addStretch()
     button_row.addWidget(
-        Button(cancel_label, ButtonVariant.FILLED, on_click=dialog.reject)
+        Button(resolved_cancel, ButtonVariant.FILLED, on_click=dialog.reject)
     )
     button_row.addWidget(
         Button(
-            confirm_label,
+            resolved_confirm,
             ButtonVariant.PRIMARY,
             danger=danger,
             on_click=dialog.accept,
@@ -114,7 +117,7 @@ def show_info_dialog(
     parent,
     title: str,
     message: str,
-    close_label: str = "Got it",
+    close_label: str | None = None,
     *,
     content: QWidget | None = None,
     max_width: int = 520,
@@ -124,6 +127,7 @@ def show_info_dialog(
     ``content`` replaces the plain body with a structured widget (used for
     grouped file lists); ``message`` stays as the short lead paragraph.
     """
+    resolved_close = tr("action.got_it") if close_label is None else close_label
     widget: QWidget | None = parent if isinstance(parent, QWidget) else None
 
     if widget is not None:
@@ -139,7 +143,7 @@ def show_info_dialog(
             if content is not None:
                 content.setParent(card)
                 card.set_content(content)
-            close_btn = Button(close_label, ButtonVariant.PRIMARY, on_click=card.accept)
+            close_btn = Button(resolved_close, ButtonVariant.PRIMARY, on_click=card.accept)
             card.add_action(close_btn, primary=True)
             card.set_initial_focus(close_btn)
             manager.open_blocking(card)
@@ -166,7 +170,7 @@ def show_info_dialog(
     button_row = QHBoxLayout()
     button_row.addStretch()
     button_row.addWidget(
-        Button(close_label, ButtonVariant.PRIMARY, on_click=dialog.accept)
+        Button(resolved_close, ButtonVariant.PRIMARY, on_click=dialog.accept)
     )
     root.addLayout(button_row)
     dialog.exec()
@@ -180,7 +184,7 @@ def show_error_dialog(
     *,
     action_label: str | None = None,
     on_action=None,
-    close_label: str = "OK",
+    close_label: str | None = None,
 ) -> None:
     """Show a modal error dialog with selectable/copyable details.
 
@@ -188,6 +192,7 @@ def show_error_dialog(
     "Report Issue"). ``on_action`` runs after the dialog closes when that
     button was clicked.
     """
+    resolved_close = tr("action.ok") if close_label is None else close_label
     try:
         if parent is not None and not isinstance(parent, QObject):
             parent = None
@@ -219,7 +224,7 @@ def show_error_dialog(
 
         if action_label:
             close_button = box.addButton(QMessageBox.StandardButton.Ok)
-            close_button.setText(close_label)
+            close_button.setText(resolved_close)
             action_button = box.addButton(
                 action_label, QMessageBox.ButtonRole.ActionRole
             )

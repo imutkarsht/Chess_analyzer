@@ -30,6 +30,7 @@ from src.gui.components import (
 )
 from src.gui.dialogs.load_game import OnlineFetchPanel, PgnFilePanel, PgnTextPanel
 from src.gui.styles import Styles
+from src.i18n import tr
 from src.utils.logger import logger
 
 __all__ = [
@@ -95,13 +96,13 @@ class LoadGamePanel(QWidget):
             font_size=13,
             icon_size=16,
         )
-        self.tabs.add_tab("Online", icon="globe")
+        self.tabs.add_tab(tr("dialog.load_game.tab.online"), icon="globe")
         self.tabs.add_tab(
-            "PGN",
+            tr("dialog.load_game.tab.pgn"),
             icon="assets/icons/file.png",
         )
-        self.tabs.set_tab_tooltip(0, "Import games from Chess.com or Lichess")
-        self.tabs.set_tab_tooltip(1, "Open a PGN file or paste PGN text")
+        self.tabs.set_tab_tooltip(0, tr("dialog.load_game.tab.online_tooltip"))
+        self.tabs.set_tab_tooltip(1, tr("dialog.load_game.tab.pgn_tooltip"))
         self.tabs.current_changed.connect(self._on_tab_index_changed)
         self.tabs.setFixedHeight(44)
         layout.addWidget(self.tabs, 1)
@@ -114,10 +115,11 @@ class LoadGamePanel(QWidget):
         layout.setSpacing(12)
 
         self.pgn_mode = SegmentedControl(
-            [("File", "file"), ("Text", "text")], value="file"
+            [(tr("dialog.load_game.pgn_mode.file"), "file"), (tr("dialog.load_game.pgn_mode.text"), "text")],
+            value="file",
         )
-        self.pgn_mode.button("file").setToolTip("Load a .pgn file")
-        self.pgn_mode.button("text").setToolTip("Paste PGN text")
+        self.pgn_mode.button("file").setToolTip(tr("dialog.load_game.pgn_mode.file_tooltip"))
+        self.pgn_mode.button("text").setToolTip(tr("dialog.load_game.pgn_mode.text_tooltip"))
         self.pgn_mode.valueChanged.connect(self._on_pgn_mode_changed)
         mode_row = QHBoxLayout()
         mode_row.setContentsMargins(0, 0, 0, 0)
@@ -176,7 +178,7 @@ class LoadGameDialog(QDialog):
 
     def __init__(self, parent=None, initial_source: int = SRC_PGN_FILE):
         super().__init__(parent)
-        self.setWindowTitle("Load Game")
+        self.setWindowTitle(tr("dialog.load_game.window_title"))
         self.setModal(True)
         self.resize(640, 560)
         self.setMinimumSize(640, 560)
@@ -222,10 +224,10 @@ class LoadGameDialog(QDialog):
         layout.setContentsMargins(24, 20, 24, 12)
         layout.setSpacing(4)
 
-        layout.addWidget(Label("Import game", role=TextRole.DIALOG_TITLE))
+        layout.addWidget(Label(tr("dialog.load_game.title"), role=TextRole.DIALOG_TITLE))
         layout.addWidget(
             Label(
-                "Fetch a game from Chess.com or Lichess, or load a PGN file.",
+                tr("dialog.load_game.subtitle"),
                 role=TextRole.CAPTION,
                 tone=TextTone.SECONDARY,
             )
@@ -242,10 +244,10 @@ class LoadGameDialog(QDialog):
         layout.addStretch(1)
 
         cancel = Button(
-            "Cancel",
+            tr("action.cancel"),
             ButtonVariant.HOLLOW,
             ButtonSize.MD,
-            tooltip="Close without loading a game",
+            tooltip=tr("dialog.load_game.cancel_tooltip"),
             on_click=self.reject,
         )
         cancel.setMinimumWidth(92)
@@ -298,8 +300,8 @@ def open_load_game_overlay(
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Import game",
-                description="Fetch a game from Chess.com or Lichess, or load a PGN file.",
+                title=tr("dialog.load_game.title"),
+                description=tr("dialog.load_game.subtitle"),
                 max_width=680,
                 minimum_width=460,
                 dismiss_on_escape=True,
@@ -313,10 +315,10 @@ def open_load_game_overlay(
                 panel.load_initial_text(initial_text)
 
             cancel_btn = Button(
-                "Cancel",
+                tr("action.cancel"),
                 ButtonVariant.HOLLOW,
                 ButtonSize.MD,
-                tooltip="Close without loading a game",
+                tooltip=tr("dialog.load_game.cancel_tooltip"),
                 on_click=card.reject,
             )
             cancel_btn.setMinimumWidth(92)

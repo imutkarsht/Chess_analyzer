@@ -8,6 +8,7 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath
 from PyQt6.QtWidgets import QWidget
 
 from src.gui.styles import Styles
+from src.i18n import tr
 
 
 class BookWeightBar(QWidget):
@@ -17,7 +18,9 @@ class BookWeightBar(QWidget):
         super().__init__(parent)
         self.setFixedSize(112, 16)
         self._share = max(0.0, min(1.0, float(share)))
-        self.setToolTip(f"Book weight share: {self._share * 100:.0f}%")
+        self.setToolTip(
+            tr("dialog.book_inspector.weight_tooltip", pct=f"{self._share * 100:.0f}")
+        )
 
     def paintEvent(self, event) -> None:
         del event

@@ -14,6 +14,7 @@ from src.gui.components import (
     TextRole,
     TextTone,
 )
+from src.i18n import tr, trn
 
 
 class ImportHeader(QFrame):
@@ -29,7 +30,7 @@ class ImportHeader(QFrame):
         layout.setSpacing(12)
 
         self.btn_back = Button(
-            "Back to History",
+            tr("import.header.back_to_history"),
             ButtonVariant.HOLLOW,
             ButtonSize.SM,
             icon="arrow-left",
@@ -40,7 +41,7 @@ class ImportHeader(QFrame):
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
         self.lbl_title = Label(
-            "Import games", role=TextRole.DIALOG_TITLE, weight=700
+            tr("import.header.title"), role=TextRole.DIALOG_TITLE, weight=700
         )
         self.lbl_subtitle = Label(
             "", role=TextRole.CAPTION, tone=TextTone.SECONDARY
@@ -50,7 +51,7 @@ class ImportHeader(QFrame):
         layout.addLayout(title_box, 1)
 
         self.badge_count = StatusBadge(
-            "0 games",
+            trn("import.header.game_count", 0, count=0),
             TextTone.ACCENT,
             variant="quiet",
             font_size=11,
@@ -59,7 +60,7 @@ class ImportHeader(QFrame):
             radius=10,
         )
         self.badge_saved = StatusBadge(
-            "0 in history",
+            tr("import.header.in_history", count=0),
             TextTone.SECONDARY,
             variant="quiet",
             font_size=11,
@@ -73,17 +74,13 @@ class ImportHeader(QFrame):
 
     def set_batch_info(self, label: str, count: int, saved: int) -> None:
         self.lbl_subtitle.setText(label)
-        self.badge_count.setText(
-            f"{count} game" if count == 1 else f"{count} games"
-        )
-        self.badge_saved.setText(
-            "1 in history" if saved == 1 else f"{saved} in history"
-        )
+        self.badge_count.setText(trn("import.header.game_count", count, count=count))
+        self.badge_saved.setText(tr("import.header.in_history", count=saved))
 
     def reset(self) -> None:
         self.lbl_subtitle.setText("")
-        self.badge_count.setText("0 games")
-        self.badge_saved.setText("0 in history")
+        self.badge_count.setText(trn("import.header.game_count", 0, count=0))
+        self.badge_saved.setText(tr("import.header.in_history", count=0))
 
     def refresh_styles(self) -> None:
         """Header chrome is global; buttons self-refresh."""

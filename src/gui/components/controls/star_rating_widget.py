@@ -9,15 +9,21 @@ from src.gui.components.display.label import Label
 from src.gui.icons import IconStyleManager, icon_qicon
 from src.gui.styles import Styles
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
-STAR_LABELS = {
-    0: "Select a rating",
-    1: "Needs Improvement",
-    2: "Fair",
-    3: "Good",
-    4: "Very Good!",
-    5: "Loved it! 🎉"
+_STAR_LABEL_FNS = {
+    0: lambda: tr("dialog.rating.star_0"),
+    1: lambda: tr("dialog.rating.star_1"),
+    2: lambda: tr("dialog.rating.star_2"),
+    3: lambda: tr("dialog.rating.star_3"),
+    4: lambda: tr("dialog.rating.star_4"),
+    5: lambda: tr("dialog.rating.star_5"),
 }
+
+
+def _star_label(rating: int) -> str:
+    fn = _STAR_LABEL_FNS.get(rating)
+    return fn() if fn else ""
 
 class StarRatingWidget(QWidget):
     rating_changed = pyqtSignal(int)
@@ -61,8 +67,8 @@ class StarRatingWidget(QWidget):
                 }}
             """)
             btn.setProperty("star_index", i)
-            btn.setToolTip(f"Rate {i} out of 5")
-            btn.setAccessibleName(f"Rate {i} out of 5")
+            btn.setToolTip(tr("dialog.rating.star_tooltip", rating=i))
+            btn.setAccessibleName(tr("dialog.rating.star_tooltip", rating=i))
             btn.clicked.connect(lambda checked, idx=i: self._on_star_clicked(idx))
 
             # Install hover tracking
@@ -76,7 +82,7 @@ class StarRatingWidget(QWidget):
         # Descriptive text label
         if self._show_label:
             self._desc_label = Label(
-                STAR_LABELS.get(self._rating, "Select a rating"),
+                _star_label(self._rating) or _star_label(0),
                 role=TextRole.BODY,
                 weight=600,
                 tone=TextTone.SECONDARY,
@@ -133,7 +139,7 @@ class StarRatingWidget(QWidget):
 
         if self._show_label and hasattr(self, "_desc_label"):
             label_idx = active_stars
-            self._desc_label.setText(STAR_LABELS.get(label_idx, ""))
+            self._desc_label.setText(_star_label(label_idx))
             if label_idx > 0:
                 self._desc_label.setStyleSheet(
                     "QLabel {"

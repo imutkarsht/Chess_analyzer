@@ -2,6 +2,7 @@
 Helper utilities for the Load Game dialog panels.
 """
 
+from src.i18n import tr, trn
 from src.utils.date_utils import format_display_date
 from src.utils.time_control import classify_time_control
 
@@ -30,7 +31,10 @@ def game_row(
         result or "?",
     ]
     if moves is not None:
-        parts.append(f"{moves} moves")
+        if isinstance(moves, int):
+            parts.append(trn("dialog.load_game.moves_count", moves, count=moves))
+        else:
+            parts.append(tr("dialog.load_game.moves_count_raw", count=moves))
     line1 = "  ·  ".join(parts)
     line2 = (
         f"{white or '?'} ({white_elo or '?'})  vs  "

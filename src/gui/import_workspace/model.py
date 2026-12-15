@@ -12,6 +12,7 @@ from PyQt6.QtCore import (
 
 from src.backend.models.import_candidates import GameCandidate
 from src.backend.storage.game_identity import normalize_date
+from src.i18n import tr
 from src.utils.date_utils import format_display_date
 
 COL_CHECK = 0
@@ -31,18 +32,18 @@ ROLE_ROW_CHECKED = Qt.ItemDataRole.UserRole + 2
 class GameImportTableModel(QAbstractTableModel):
     """Virtualized candidate table with checkbox selection."""
 
-    HEADERS = (
+    _HEADER_KEYS = (
         "",
-        "Board",
-        "Date",
-        "White",
-        "Black",
-        "Result",
-        "Time",
-        "Moves",
-        "Opening / ECO",
-        "Termination",
-        "Status",
+        lambda: tr("import.col.board"),
+        lambda: tr("import.col.date"),
+        lambda: tr("import.col.white"),
+        lambda: tr("import.col.black"),
+        lambda: tr("import.col.result"),
+        lambda: tr("import.col.time"),
+        lambda: tr("import.col.moves"),
+        lambda: tr("import.col.opening_eco"),
+        lambda: tr("import.col.termination"),
+        lambda: tr("import.col.status"),
     )
 
     selection_changed = pyqtSignal(int)
@@ -100,7 +101,7 @@ class GameImportTableModel(QAbstractTableModel):
         if self._candidates:
             top = self.index(0, COL_CHECK)
             bottom = self.index(
-                len(self._candidates) - 1, len(self.HEADERS) - 1
+                len(self._candidates) - 1, len(self._HEADER_KEYS) - 1
             )
             self.dataChanged.emit(
                 top,
@@ -130,7 +131,7 @@ class GameImportTableModel(QAbstractTableModel):
         if self._candidates:
             top = self.index(0, COL_CHECK)
             bottom = self.index(
-                len(self._candidates) - 1, len(self.HEADERS) - 1
+                len(self._candidates) - 1, len(self._HEADER_KEYS) - 1
             )
             self.dataChanged.emit(
                 top,
@@ -158,15 +159,16 @@ class GameImportTableModel(QAbstractTableModel):
         return 0 if parent.isValid() else len(self._candidates)
 
     def columnCount(self, parent=QModelIndex()) -> int:  # noqa: N802 - Qt override
-        return 0 if parent.isValid() else len(self.HEADERS)
+        return 0 if parent.isValid() else len(self._HEADER_KEYS)
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
         if (
             role == Qt.ItemDataRole.DisplayRole
             and orientation == Qt.Orientation.Horizontal
-            and 0 <= section < len(self.HEADERS)
+            and 0 <= section < len(self._HEADER_KEYS)
         ):
-            return self.HEADERS[section]
+            entry = self._HEADER_KEYS[section]
+            return entry() if callable(entry) else entry
         return None
 
     def flags(self, index: QModelIndex):
@@ -213,9 +215,9 @@ class GameImportTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.ToolTipRole:
             if column == COL_STATUS:
                 return (
-                    "This game is already in your history"
+                    tr("import.tooltip.already_in_history")
                     if candidate.in_history
-                    else "Not in your history yet"
+                    else tr("import.tooltip.not_in_history")
                 )
             if column == COL_WHITE:
                 return self._player_tooltip(
@@ -262,7 +264,7 @@ class GameImportTableModel(QAbstractTableModel):
         if column == COL_RESULT:
             return candidate.result or "*"
         if column == COL_TIME:
-            return candidate.time_class or "Unknown"
+            return candidate.time_class or tr("import.toolbar.speed.unknown")
         if column == COL_MOVES:
             return (
                 str(candidate.move_count)
@@ -280,7 +282,11 @@ class GameImportTableModel(QAbstractTableModel):
         if column == COL_TERMINATION:
             return candidate.termination or "—"
         if column == COL_STATUS:
-            return "Saved" if candidate.in_history else "New"
+            return (
+                tr("import.status.saved")
+                if candidate.in_history
+                else tr("import.status.new")
+            )
         return None
 
     @staticmethod
@@ -297,7 +303,7 @@ class GameImportTableModel(QAbstractTableModel):
     ) -> str:
         text = cls._player_text(name, elo)
         if rating_diff:
-            text += f" · rating {rating_diff}"
+            text += tr("import.tooltip.rating_diff", diff=rating_diff)
         return text
 
     def setData(self, index, value, role=Qt.ItemDataRole.EditRole):  # noqa: N802

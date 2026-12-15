@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -27,6 +28,7 @@ from src.gui.components import (
     TextRole,
     TextTone,
 )
+from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.path_utils import get_engine_data_dir
 from src.workers import EngineDownloadWorker
@@ -71,7 +73,7 @@ class EngineNotFoundPanel(QWidget):
         btn_layout.setContentsMargins(0, 0, 0, 0)
 
         self._auto_btn = Button(
-            "Auto-detect Stockfish",
+            tr("error.engine.auto_detect_btn"),
             ButtonVariant.FILLED,
             icon="search",
             full_width=True,
@@ -81,7 +83,7 @@ class EngineNotFoundPanel(QWidget):
         btn_layout.addWidget(self._auto_btn)
 
         self._download_btn = Button(
-            "Download Stockfish",
+            tr("error.engine.download_btn"),
             ButtonVariant.FILLED,
             icon="download",
             full_width=True,
@@ -91,7 +93,7 @@ class EngineNotFoundPanel(QWidget):
         btn_layout.addWidget(self._download_btn)
 
         self._browse_btn = Button(
-            "Browse for Stockfish...",
+            tr("error.engine.browse_btn"),
             ButtonVariant.FILLED,
             icon="folder-open",
             full_width=True,
@@ -109,7 +111,7 @@ class EngineNotFoundPanel(QWidget):
 
     def _auto_detect(self) -> None:
         self._set_actions_enabled(False)
-        self._status.setText("Scanning for Stockfish...")
+        self._status.setText(tr("error.engine.scanning"))
         self._status.set_tone(TextTone.SECONDARY)
         self._status.setVisible(True)
         self._scan_timer.start(0)
@@ -121,12 +123,12 @@ class EngineNotFoundPanel(QWidget):
             path = self._search_common_paths()
 
         if path and os.path.isfile(path):
-            self._status.setText(f"Found: {path}")
+            self._status.setText(tr("error.engine.found_status", path=path))
             self._status.set_tone(TextTone.BEST)
             self._engine_path = path
             self._accept_timer.start(800)
         else:
-            self._status.setText("No Stockfish found on your system.")
+            self._status.setText(tr("error.engine.none_found"))
             self._status.set_tone(TextTone.BLUNDER)
             self._set_actions_enabled(True)
 
@@ -152,7 +154,7 @@ class EngineNotFoundPanel(QWidget):
         self._progress.setValue(0)
         self._status.setVisible(True)
         self._status.set_tone(TextTone.SECONDARY)
-        self._status.setText("Checking for Stockfish releases...")
+        self._status.setText(tr("error.engine.checking_releases"))
 
         worker = EngineDownloadWorker(get_engine_data_dir(), self)
         worker.progress.connect(self._progress.setValue)
@@ -166,14 +168,16 @@ class EngineNotFoundPanel(QWidget):
         self._progress.setValue(100)
         invalidate_engine_cache()
         self._engine_path = binary_path
-        self._status.setText(f"Downloaded: {os.path.basename(binary_path)}")
+        self._status.setText(
+            tr("error.engine.downloaded", name=Path(binary_path).name)
+        )
         self._status.set_tone(TextTone.BEST)
         self._release_worker()
         self._set_actions_enabled(True)
         self._accept_timer.start(600)
 
     def _on_download_error(self, message: str) -> None:
-        self._status.setText(f"Download failed: {message}")
+        self._status.setText(tr("error.engine.download_failed", error=message))
         self._status.set_tone(TextTone.BLUNDER)
         self._progress.setVisible(False)
         self._release_worker()
@@ -197,9 +201,9 @@ class EngineNotFoundPanel(QWidget):
     def _browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Select Stockfish Executable",
+            tr("error.engine.browse_title"),
             "",
-            "All Files (*);;Executables (*)",
+            tr("error.engine.browse_filter"),
         )
         if path:
             self._engine_path = path
@@ -214,7 +218,7 @@ class EngineNotFoundDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Engine Not Found")
+        self.setWindowTitle(tr("error.engine.window_title"))
         self.setFixedSize(520, 420)
         self._result_action = None
 
@@ -226,13 +230,12 @@ class EngineNotFoundDialog(QDialog):
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(icon_lbl)
 
-        title = Label("Stockfish Engine Not Found", role=TextRole.SECTION_TITLE)
+        title = Label(tr("error.engine.title"), role=TextRole.SECTION_TITLE)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
         desc = Label(
-            "No working Stockfish engine was found. Analysis requires a Stockfish "
-            "chess engine binary on your system.",
+            tr("error.engine.description"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
             wrap=True,
@@ -251,7 +254,7 @@ class EngineNotFoundDialog(QDialog):
 
         footer = QHBoxLayout()
         footer.addStretch()
-        self._cancel_btn = Button("Cancel", ButtonVariant.HOLLOW, on_click=self.reject)
+        self._cancel_btn = Button(tr("action.cancel"), ButtonVariant.HOLLOW, on_click=self.reject)
         footer.addWidget(self._cancel_btn)
         layout.addLayout(footer)
 
@@ -279,11 +282,8 @@ def open_engine_not_found(parent, *, config_manager=None) -> str | None:
         try:
             manager = OverlayManager.for_window(parent)
             card = manager.create_card(
-                title="Stockfish Engine Not Found",
-                description=(
-                    "No working Stockfish engine was found. Analysis requires a "
-                    "Stockfish chess engine binary on your system."
-                ),
+                title=tr("error.engine.title"),
+                description=tr("error.engine.description"),
                 max_width=500,
                 minimum_width=380,
                 dismiss_on_escape=True,
@@ -292,7 +292,7 @@ def open_engine_not_found(parent, *, config_manager=None) -> str | None:
             panel = EngineNotFoundPanel(config_manager=config_manager, parent=card)
             card.set_content(panel)
 
-            cancel_btn = Button("Cancel", ButtonVariant.HOLLOW, on_click=card.reject)
+            cancel_btn = Button(tr("action.cancel"), ButtonVariant.HOLLOW, on_click=card.reject)
             card.add_action(cancel_btn)
             card.set_initial_focus(panel._auto_btn)
 

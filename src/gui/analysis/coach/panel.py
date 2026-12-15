@@ -19,6 +19,7 @@ from src.gui.analysis.coach.card import CoachCardWidget
 from src.gui.analysis.line_utils import lines_for_move
 from src.gui.components import ToastManager, open_llm_settings
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr
 from src.utils.config import ConfigManager
 from src.utils.logger import logger
 from src.workers.analysis import ExplainMoveWorker, RequestLimiter
@@ -181,7 +182,7 @@ class CoachPanel(QWidget):
             return
         if not self._coach_limiter.allow():
             logger.info("Coach request rate-limited")
-            self._toast("Slow down a moment — coach is cooling off.")
+            self._toast(tr("toast.coach.rate_limited"))
             return
 
         self._cancel_explanation_worker()

@@ -20,6 +20,7 @@ from src.gui.components import (
 from src.gui.dialogs.load_game.drop_zone import DropZone
 from src.gui.import_workspace import GameBatch
 from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.i18n import tr
 from src.workers.imports import PgnIndexWorker
 
 
@@ -41,7 +42,7 @@ class PgnFilePanel(QWidget):
         root.setSpacing(12)
 
         self._drop_zone = DropZone()
-        self._drop_zone.setToolTip("Open a PGN file")
+        self._drop_zone.setToolTip(tr("dialog.load_game.drop_tooltip"))
         self._drop_zone.setMinimumHeight(190)
         self._drop_zone.setMaximumHeight(240)
         self._drop_zone.file_dropped.connect(self._load_file)
@@ -49,11 +50,11 @@ class PgnFilePanel(QWidget):
         root.addWidget(self._drop_zone)
 
         self._browse_btn = Button(
-            "Browse files",
+            tr("dialog.load_game.browse_files_btn"),
             ButtonVariant.HOLLOW,
             ButtonSize.MD,
             icon="folder-open",
-            tooltip="Choose a PGN file",
+            tooltip=tr("dialog.load_game.browse_files_tooltip"),
             on_click=self._browse,
         )
         self._browse_btn.setMaximumWidth(180)
@@ -68,15 +69,15 @@ class PgnFilePanel(QWidget):
         loading_layout = QHBoxLayout(self._loading_row)
         loading_layout.setContentsMargins(0, 0, 0, 0)
         self._loading_label = Label(
-            "Reading PGN…",
+            tr("dialog.load_game.reading_pgn"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
         )
         self._cancel_btn = Button(
-            "Cancel",
+            tr("action.cancel"),
             ButtonVariant.GHOST,
             ButtonSize.SM,
-            tooltip="Stop reading this PGN file",
+            tooltip=tr("dialog.load_game.cancel_pgn_file_tooltip"),
             on_click=self._cancel_index,
         )
         loading_layout.addWidget(self._loading_label)
@@ -89,14 +90,17 @@ class PgnFilePanel(QWidget):
     # ── File loading ────────────────────────────────────────────────────────
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open PGN File", "", "PGN Files (*.pgn);;All Files (*)"
+            self,
+            tr("dialog.load_game.open_pgn_title"),
+            "",
+            tr("dialog.load_game.open_pgn_filter"),
         )
         if path:
             self._load_file(path)
 
     def _load_file(self, path: str):
         self._cancel_index()
-        self._source_label = f"PGN file: {Path(path).name}"
+        self._source_label = tr("dialog.load_game.source_pgn_file", name=Path(path).name)
         self._show_loading()
 
         worker = PgnIndexWorker(path=path)
@@ -122,7 +126,7 @@ class PgnFilePanel(QWidget):
         self._finish_worker(worker)
 
         if not index.games:
-            ToastManager.warning(self, "No valid games found in this file.")
+            ToastManager.warning(self, tr("dialog.load_game.no_games_in_file"))
             self._show_idle()
             return
 

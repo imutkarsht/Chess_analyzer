@@ -12,6 +12,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.theme import ThemeManager
+from src.i18n import tr
 
 
 class SplashScreen(QSplashScreen):
@@ -65,7 +66,7 @@ class SplashScreen(QSplashScreen):
 
         # Loading Status
         self.status_label = Label(
-            "Starting up...",
+            tr("dialog.splash.starting"),
             role=TextRole.CAPTION,
             tone=TextTone.MUTED,
         )

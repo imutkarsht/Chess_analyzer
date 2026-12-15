@@ -6,6 +6,14 @@ from PyQt6.QtGui import QCursor, QGuiApplication, QIcon
 from PyQt6.QtWidgets import QDialog, QHBoxLayout
 
 from src.gui.components import Button, ButtonVariant
+from src.i18n import tr
+
+_PROMOTE_LABEL_FNS = {
+    chess.QUEEN: lambda: tr("dialog.promotion.queen"),
+    chess.ROOK: lambda: tr("dialog.promotion.rook"),
+    chess.BISHOP: lambda: tr("dialog.promotion.bishop"),
+    chess.KNIGHT: lambda: tr("dialog.promotion.knight"),
+}
 
 
 class PromotionDialog(QDialog):
@@ -13,7 +21,7 @@ class PromotionDialog(QDialog):
 
     def __init__(self, color, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Promote pawn to...")
+        self.setWindowTitle(tr("dialog.promotion.title"))
         self.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         self.selected_piece = None
@@ -37,15 +45,15 @@ class PromotionDialog(QDialog):
         }
 
         for piece_type, symbol in piece_map.items():
-            piece_label = chess.piece_name(piece_type).capitalize()
+            tooltip = _PROMOTE_LABEL_FNS[piece_type]()
             btn = Button(
                 variant=ButtonVariant.FILLED,
                 icon_position="only",
                 icon_size=42,
-                tooltip=f"Promote to {piece_label}",
+                tooltip=tooltip,
             )
             btn.setFixedSize(52, 52)
-            btn.setAccessibleName(f"Promote to {piece_label}")
+            btn.setAccessibleName(tooltip)
             pixmap = cached_piece_pixmap(
                 theme_name,
                 symbol,
