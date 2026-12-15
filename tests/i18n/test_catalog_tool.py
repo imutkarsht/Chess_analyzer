@@ -84,3 +84,24 @@ def test_find_searches_keys_and_values(tmp_path):
     _write(tmp_path / "en" / "common.json", {"common.hello": "Hello there"})
     assert tool.find_in_catalogs("hello", tmp_path) == 0
     assert tool.find_in_catalogs("missing-term", tmp_path) == 1
+
+
+def test_sync_settings_scaffolds_missing_keys_in_temp_catalog(tmp_path, capsys):
+    _write(tmp_path / "languages.json", {"en": {"native": "English", "status": "source"}})
+    _write(tmp_path / "en" / "settings.json", {})
+
+    assert tool.sync_settings(tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "added" in out and "0 key(s) added" not in out
+
+    scaffolded = json.loads((tmp_path / "en" / "settings.json").read_text())
+    assert "settings.analysis_depth.label" in scaffolded
+    assert "settings.theme_mode.choice.dark" in scaffolded
+
+    assert tool.sync_settings(tmp_path) == 0
+    assert "sync-settings: 0 key(s) added" in capsys.readouterr().out
+
+
+def test_sync_settings_reports_zero_missing_on_repo_catalog(capsys):
+    assert tool.sync_settings() == 0
+    assert "sync-settings: 0 key(s) added" in capsys.readouterr().out
