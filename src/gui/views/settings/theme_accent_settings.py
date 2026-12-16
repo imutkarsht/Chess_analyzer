@@ -21,7 +21,6 @@ from src.gui.components import (
     CheckboxVariant,
     Label,
     TextRole,
-    ToastManager,
 )
 from src.gui.icons import IconStyleManager
 from src.gui.theme import ACCENT_PRESETS, AccentPreset, ThemeManager
@@ -40,7 +39,7 @@ class ThemeAccentSettings(QGroupBox):
         self.config_manager = config_manager
         self.setProperty("settingsCard", True)
         title_font = self.font()
-        title_font.setPixelSize(20)
+        title_font.setPixelSize(ThemeManager.scaled_px(20))
         title_font.setWeight(QFont.Weight.Bold)
         self.setFont(title_font)
         self.setup_ui()
@@ -58,18 +57,12 @@ class ThemeAccentSettings(QGroupBox):
         outer.addWidget(self._make_divider())
         self._add_accent_section(outer)
 
-        # Notification position remains a schema-bound settings row. Theme,
-        # tint, and accent are applied live and persisted by their own
-        # handlers so the gallery can update immediately.
+        # Icon style remains a schema-bound settings row. Theme, tint, and
+        # accent are applied live and persisted by their own handlers so the
+        # gallery can update immediately.
         self.form = SettingsForm(self)
         self.binder = SettingsBinder(self.config_manager, self.form, self)
         outer.addWidget(self.form)
-        self.toast_position_combo = self.binder.add(
-            "toast_position",
-            hint="",
-            width=None,
-            on_change=self._on_toast_position_changed,
-        )
         self.icon_style_combo = self.binder.add(
             "icon_style",
             hint="",
@@ -287,9 +280,6 @@ class ThemeAccentSettings(QGroupBox):
     def _on_runtime_theme_changed(self, *_args) -> None:
         self._refresh_accent_presets()
 
-    def _on_toast_position_changed(self, position):
-        ToastManager.configure(position=position)
-
     def _on_icon_style_changed(self, style) -> None:
         value = str(style)
         self.config_manager.set("icon_style", value)
@@ -324,6 +314,10 @@ class ThemeAccentSettings(QGroupBox):
         self.binder.set_advanced_visible(visible)
 
     def refresh_styles(self, *args, **kwargs):
+        title_font = self.font()
+        title_font.setPixelSize(ThemeManager.scaled_px(20))
+        title_font.setWeight(QFont.Weight.Bold)
+        self.setFont(title_font)
         self.style().unpolish(self)
         self.style().polish(self)
         self.form.refresh_styles()

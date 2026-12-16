@@ -675,7 +675,7 @@ class Card(QFrame):
     def _apply_interaction_chrome(self) -> None:
         if self._clickable or self._selectable:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         elif self._draggable and self._drag_anywhere:
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             self.setFocusPolicy(Qt.FocusPolicy.NoFocus)

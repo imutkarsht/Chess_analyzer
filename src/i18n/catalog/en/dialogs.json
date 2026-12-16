@@ -468,6 +468,7 @@
   "toast.load_game.could_not_read": "Could not read this game.",
   "toast.load_game.moves_failed": "Failed to load game moves.",
   "toast.report.render_failed": "Could not render the game report.",
+  "toast.text_scale.changed": "Text size: {percent}%",
   "toast.tour.analysis_stopped": "Analysis stopped — resume the tour anytime from Settings → Guided Tours.",
   "toast.tour.analyzing_pause": "Analyzing your game...",
   "toast.tour.analyzing_resume": "Analyzing your game — the guided tour will resume when it finishes.",

@@ -457,3 +457,36 @@ def test_read_only_text_does_not_block_shortcuts(window):
     viewer.setReadOnly(True)
     window.shortcut_manager._on_focus_changed(None, viewer)
     assert is_bound(window, "J")
+
+
+def test_text_scale_shortcuts_step_clamp_and_reset(window):
+    from src.gui.theme import ThemeManager
+
+    previous_scale = ThemeManager.text_scale()
+    previous_cfg = window.config_manager.get("ui_text_scale", "100")
+    try:
+        window.config_manager.set("ui_text_scale", "100")
+        ThemeManager.set_text_scale(1.0)
+
+        press(window, "Ctrl+=")
+        assert window.config_manager.ui_text_scale == 115
+        assert ThemeManager.text_scale() == pytest.approx(1.15)
+
+        press(window, "Ctrl++")
+        assert window.config_manager.ui_text_scale == 125
+        assert window.minimumSizeHint().width() <= 1200
+
+        press(window, "Ctrl+-")
+        assert window.config_manager.ui_text_scale == 115
+
+        press(window, "Ctrl+0")
+        assert window.config_manager.ui_text_scale == 100
+        assert ThemeManager.text_scale() == pytest.approx(1.0)
+
+        press(window, "Ctrl+-")
+        assert window.config_manager.ui_text_scale == 90
+        press(window, "Ctrl+-")
+        assert window.config_manager.ui_text_scale == 90
+    finally:
+        window.config_manager.set("ui_text_scale", previous_cfg)
+        ThemeManager.set_text_scale(previous_scale)

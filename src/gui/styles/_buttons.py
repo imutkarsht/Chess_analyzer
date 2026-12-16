@@ -141,7 +141,9 @@ class _ButtonMixin:
         align_rule = f"text-align: {align};" if align else ""
         if text_color:
             fg = text_color
-        font_px = font_size if font_size is not None else spec['font']
+        font_px = ThemeManager.scaled_px(font_size if font_size is not None else spec["font"])
+        pad_v = ThemeManager.scaled_px(spec["pad_v"], minimum=1)
+        pad_h = ThemeManager.scaled_px(spec["pad_h"], minimum=4)
         font_pt_weight = font_weight if font_weight is not None else spec['weight']
         return f"""
             QPushButton {{
@@ -149,7 +151,7 @@ class _ButtonMixin:
                 color: {fg};
                 border: 1px solid {border};
                 border-radius: {spec['radius']}px;
-                padding: {spec['pad_v']}px {spec['pad_h']}px;
+                padding: {pad_v}px {pad_h}px;
                 font-size: {font_px}px;
                 font-weight: {font_pt_weight};
                 {align_rule}

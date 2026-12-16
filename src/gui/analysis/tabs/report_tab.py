@@ -34,6 +34,7 @@ from src.gui.resources import ResourceManager
 from src.gui.share import ShareReportDialog, ShareReportRenderer
 from src.gui.styles import Styles
 from src.gui.tactics_meta import classification_label, classification_tone
+from src.gui.theme import ThemeManager
 from src.gui.utils.layout import clear_layout
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.i18n import tr
@@ -199,8 +200,10 @@ class ReportTab(QWidget):
         )
 
         res_color = self._get_result_color(meta, user_side)
+        res_px = ThemeManager.scaled_px(13)
+        term_px = ThemeManager.scaled_px(12)
         self.result_banner_lbl.setText(
-            f"<span style='color: {res_color}; font-weight: 800; font-size: 13px;'>{meta.result}</span> &nbsp;<span style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: 12px; font-weight: 500;'>{term_desc}</span>"
+            f"<span style='color: {res_color}; font-weight: 800; font-size: {res_px}px;'>{meta.result}</span> &nbsp;<span style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: {term_px}px; font-weight: 500;'>{term_desc}</span>"
         )
 
         opening = meta.opening or tr("analysis.report.unknown_opening")

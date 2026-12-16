@@ -8,7 +8,7 @@ is too small, and attaches the full string as a tooltip only in that case.
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import QWidget
 
 from src.gui.components.display.label import Label
@@ -74,6 +74,20 @@ class ElidedLabel(Label):
     def refresh_styles(self) -> None:
         super().refresh_styles()
         self._update_elision()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        base = super().sizeHint()
+        if self._full_text:
+            base = QSize(
+                max(base.width(), self.fontMetrics().horizontalAdvance(self._full_text)),
+                base.height(),
+            )
+        return base
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        base = super().minimumSizeHint()
+        floor = self.fontMetrics().horizontalAdvance("…") * 4
+        return QSize(min(base.width(), floor), base.height())
 
     def _update_elision(self) -> None:
         if not hasattr(self, "_full_text"):

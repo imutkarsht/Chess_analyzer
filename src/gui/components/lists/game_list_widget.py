@@ -79,7 +79,7 @@ class GameListWidget(QWidget):
         # ── Header Bar ───────────────────────────────────────────────────────
         self.header_bar_widget = QWidget()
         self.header_bar_widget.setObjectName("GameListHeaderBar")
-        self.header_bar_widget.setFixedHeight(44)
+        self.header_bar_widget.setMinimumHeight(44)
 
         header_bar_layout = QHBoxLayout(self.header_bar_widget)
         header_bar_layout.setContentsMargins(16, 0, 16, 0)

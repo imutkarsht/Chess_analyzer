@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 
 from src.gui.icons import IconStyleManager, icon_qicon
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 
 _ACTIVE_STYLES = ("underline", "accent", "filled", "outline")
 _MIXED_PAGE_MODES = (
@@ -156,6 +157,7 @@ class Tabs(QWidget):
         IconStyleManager.instance().style_changed.connect(
             self._on_icon_style_changed
         )
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
         self._sync_layout()
         self.refresh_styles()
         # A bar-only control must not inherit the parent's leftover height; the
@@ -239,6 +241,7 @@ class Tabs(QWidget):
     def refresh_styles(self) -> None:
         """Regenerate the stylesheet from the current theme and appearance."""
         a = self._appearance
+        self._sync_layout()
         self.setStyleSheet(
             Styles.get_tabs_style(
                 variant=a.variant.value,
@@ -255,6 +258,12 @@ class Tabs(QWidget):
             )
         )
         self._refresh_icons()
+
+    def _on_theme_changed(self, *_args) -> None:
+        try:
+            self.refresh_styles()
+        except RuntimeError:
+            pass
 
     # ------------------------------------------------------------------
     # Internals
@@ -296,7 +305,7 @@ class Tabs(QWidget):
         # the stylesheet; without this the bold label can overflow its tab and
         # the underline ends up narrower or lopsided.
         font = self.bar.font()
-        font.setPixelSize(a.font_size)
+        font.setPixelSize(ThemeManager.scaled_px(a.font_size))
         font.setWeight(QFont.Weight(a.font_weight))
         self.bar.setFont(font)
 

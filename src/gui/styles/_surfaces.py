@@ -17,7 +17,7 @@ class _SurfaceMixin:
                 padding: 3px 8px;
                 font-weight: bold;
                 font-family: monospace;
-                font-size: 12px;
+                font-size: {ThemeManager.scaled_px(12)}px;
             }}
         """
 

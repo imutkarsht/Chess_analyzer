@@ -1,6 +1,6 @@
 """Board rendering and piece set settings."""
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QButtonGroup,
@@ -417,6 +417,7 @@ class BoardPiecesSettings(QGroupBox):
             button = QPushButton()
             button.setObjectName("BoardSwatch")
             button.setCheckable(True)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             button.setFixedSize(64, 64)
             button.setIconSize(QSize(56, 56))
             button.setIcon(
@@ -521,6 +522,41 @@ class BoardPiecesSettings(QGroupBox):
         )
         return max(1, min(max_columns, columns))
 
+    def _available_gallery_width(self, item_width: int) -> int:
+        """Compute gallery width from any enclosing scroll viewport so columns wrap cleanly."""
+        preview_w = max(self.preview.width(), self.preview.minimumWidth())
+        host_width = self.width()
+        parent = self.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea) and parent.viewport().width() > 0:
+                vp_width = parent.viewport().width()
+                content = parent.widget()
+                margins = content.layout().contentsMargins() if content and content.layout() else None
+                h_margins = (margins.left() + margins.right()) if margins else 0
+                host_width = vp_width - h_margins
+                self._watch_viewport(parent.viewport())
+                break
+            parent = parent.parentWidget()
+
+        available_width = host_width - preview_w - 24
+        if available_width <= 0:
+            available_width = max(item_width, 600)
+        return available_width
+
+    def _watch_viewport(self, viewport: QWidget) -> None:
+        if getattr(self, "_watched_viewport", None) is viewport:
+            return
+        self._watched_viewport = viewport
+        viewport.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if (
+            obj is getattr(self, "_watched_viewport", None)
+            and event.type() == QEvent.Type.Resize
+        ):
+            self._relayout_gallery()
+        return super().eventFilter(obj, event)
+
     def _relayout_gallery(self, *, force: bool = False) -> None:
         if not hasattr(self, "gallery_scroll"):
             return
@@ -533,9 +569,7 @@ class BoardPiecesSettings(QGroupBox):
             self._gallery_signature = None
             return
 
-        available_width = self.width() - self.preview.width() - 24
-        if available_width <= 0:
-            available_width = max(item_width, 600)
+        available_width = self._available_gallery_width(item_width)
         columns = min(
             len(items),
             self._gallery_column_count(
@@ -544,17 +578,22 @@ class BoardPiecesSettings(QGroupBox):
         )
         rows = (len(items) + columns - 1) // columns
 
+        scrollbar_pad = 0
         if rows > _GALLERY_MAX_VISIBLE_ROWS:
-            available_width -= (
-                self.gallery_scroll.verticalScrollBar().sizeHint().width() + 2
+            scrollbar_pad = max(
+                12, self.gallery_scroll.verticalScrollBar().sizeHint().width() + 4
             )
             columns = min(
                 len(items),
                 self._gallery_column_count(
-                    available_width, item_width, max_columns
+                    max(item_width, available_width - scrollbar_pad),
+                    item_width,
+                    max_columns,
                 ),
             )
             rows = (len(items) + columns - 1) // columns
+            if rows <= _GALLERY_MAX_VISIBLE_ROWS:
+                scrollbar_pad = 0
 
         signature = (
             self.tabs.current_index(),
@@ -562,6 +601,7 @@ class BoardPiecesSettings(QGroupBox):
             columns,
             item_width,
             item_height,
+            scrollbar_pad,
         )
         if not force and signature == self._gallery_signature:
             return
@@ -576,7 +616,7 @@ class BoardPiecesSettings(QGroupBox):
         self.gallery_container.setFixedSize(
             max(1, container_width), max(1, container_height)
         )
-        self.gallery_panel.setFixedWidth(max(180, container_width))
+        self.gallery_panel.setFixedWidth(max(180, container_width + scrollbar_pad))
 
         visible_rows = min(rows, _GALLERY_MAX_VISIBLE_ROWS)
         self.gallery_scroll.setFixedHeight(
@@ -596,19 +636,27 @@ class BoardPiecesSettings(QGroupBox):
             )
 
     def _render_gallery(self) -> None:
-        for button in self.board_buttons.values():
-            button.hide()
-        for button in self.piece_buttons.values():
-            button.hide()
-        for card in self.texture_cards.values():
-            card.hide()
+        active = self.tabs.current_index()
+        if active != 0:
+            for button in self.board_buttons.values():
+                button.hide()
+        if active != 1:
+            for button in self.piece_buttons.values():
+                button.hide()
+        if active != 2:
+            for card in self.texture_cards.values():
+                card.hide()
 
-        self.import_theme_btn.setVisible(self.tabs.current_index() == 1)
+        self.import_theme_btn.setVisible(active == 1)
         self._relayout_gallery(force=True)
         self._apply_button_styles()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._relayout_gallery()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
         self._relayout_gallery()
 
     def _apply_button_styles(self) -> None:
@@ -659,7 +707,8 @@ class BoardPiecesSettings(QGroupBox):
         self.config_manager.set("board_theme", name)
         self._build_piece_buttons()
         self._build_texture_cards()
-        self._render_gallery()
+        if self.tabs.current_index() != 0:
+            self._render_gallery()
         self._sync_theme_selection()
         self.theme_refreshed.emit()
 
@@ -667,7 +716,8 @@ class BoardPiecesSettings(QGroupBox):
         if name not in self.piece_buttons:
             return
         self.config_manager.set("piece_theme", name)
-        self._render_gallery()
+        if self.tabs.current_index() != 1:
+            self._render_gallery()
         self._sync_theme_selection()
         self.theme_refreshed.emit()
 
@@ -677,7 +727,8 @@ class BoardPiecesSettings(QGroupBox):
         self.config_manager.set("board_texture", name)
         self._refresh_swatch_icons()
         self._build_piece_buttons()
-        self._render_gallery()
+        if self.tabs.current_index() != 2:
+            self._render_gallery()
         self._sync_theme_selection()
         self.theme_refreshed.emit()
 

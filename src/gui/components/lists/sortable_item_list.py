@@ -37,7 +37,7 @@ from PyQt6.QtWidgets import (
 
 from src.gui.icons import icon_pixmap
 from src.gui.styles import Styles
-from src.gui.theme import Motion, MotionInterval, MotionPresets
+from src.gui.theme import Motion, MotionInterval, MotionPresets, ThemeManager
 from src.gui.theme.motion import animate_list_offsets
 from src.gui.utils.smooth_scroll import SmoothScroll
 
@@ -179,7 +179,7 @@ class _SortableItemDelegate(QStyledItemDelegate):
         text_width = max(0, rect.right() - text_left - 16)
 
         title_font = QFont(base_font or painter.font())
-        title_font.setPixelSize(13)
+        title_font.setPixelSize(ThemeManager.scaled_px(13))
         title_font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(title_font)
         painter.setPen(QPen(QColor(Styles.COLOR_TEXT_PRIMARY)))
@@ -193,7 +193,7 @@ class _SortableItemDelegate(QStyledItemDelegate):
         )
 
         desc_font = QFont(base_font or painter.font())
-        desc_font.setPixelSize(11)
+        desc_font.setPixelSize(ThemeManager.scaled_px(11))
         desc_font.setWeight(QFont.Weight.Normal)
         painter.setFont(desc_font)
         painter.setPen(QPen(QColor(Styles.COLOR_TEXT_SECONDARY)))
@@ -259,7 +259,7 @@ class SortableItemList(QListWidget):
     # ------------------------------------------------------------------
     def row_height(self) -> int:
         """Row height for delegates, offsets, and wheel scrolling."""
-        return _ROW_HEIGHT
+        return ThemeManager.scaled_px(_ROW_HEIGHT)
 
     def paint_row(
         self,

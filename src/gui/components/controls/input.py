@@ -352,7 +352,9 @@ class TextArea(QTextEdit):
         """Publish the textarea variant; only an explicit font size stays local."""
         self.setProperty("textAreaVariant", self._variant.value)
         if self._font_size_explicit:
-            self.setStyleSheet(f"QTextEdit {{ font-size: {self._font_size}px; }}")
+            self.setStyleSheet(
+                f"QTextEdit {{ font-size: {ThemeManager.scaled_px(self._font_size)}px; }}"
+            )
         else:
             self.setStyleSheet("")
         self.style().unpolish(self)

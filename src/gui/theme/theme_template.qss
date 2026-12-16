@@ -533,20 +533,20 @@ QLineEdit[invalid="true"]:focus {{
 }}
 
 QLineEdit[inputSize="sm"] {{
-    min-height: 28px;
-    max-height: 28px;
+    min-height: {INPUT_SM_H}px;
+    max-height: {INPUT_SM_H}px;
     font-size: 12px;
     padding: 0 8px;
 }}
 QLineEdit[inputSize="md"] {{
-    min-height: 34px;
-    max-height: 34px;
+    min-height: {INPUT_MD_H}px;
+    max-height: {INPUT_MD_H}px;
     font-size: 13px;
     padding: 0 10px;
 }}
 QLineEdit[inputSize="lg"] {{
-    min-height: 42px;
-    max-height: 42px;
+    min-height: {INPUT_LG_H}px;
+    max-height: {INPUT_LG_H}px;
     font-size: 13px;
     padding: 0 12px;
 }}
@@ -633,20 +633,20 @@ QSpinBox:disabled, QDoubleSpinBox:disabled {{
 }}
 
 QSpinBox[inputSize="sm"], QDoubleSpinBox[inputSize="sm"] {{
-    min-height: 28px;
-    max-height: 28px;
+    min-height: {INPUT_SM_H}px;
+    max-height: {INPUT_SM_H}px;
     font-size: 12px;
     padding: 0 8px;
 }}
 QSpinBox[inputSize="md"], QDoubleSpinBox[inputSize="md"] {{
-    min-height: 34px;
-    max-height: 34px;
+    min-height: {INPUT_MD_H}px;
+    max-height: {INPUT_MD_H}px;
     font-size: 13px;
     padding: 0 10px;
 }}
 QSpinBox[inputSize="lg"], QDoubleSpinBox[inputSize="lg"] {{
-    min-height: 42px;
-    max-height: 42px;
+    min-height: {INPUT_LG_H}px;
+    max-height: {INPUT_LG_H}px;
     font-size: 13px;
     padding: 0 12px;
 }}

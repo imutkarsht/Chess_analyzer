@@ -20,6 +20,7 @@ from src.gui.components import (
     ButtonVariant,
     Checkbox,
     CheckboxVariant,
+    ElidedLabel,
     Label,
     RichTextLabel,
     SegmentedControl,
@@ -71,14 +72,13 @@ class ExplorerUiMixin:
         )
         header_layout.addWidget(self.title_lbl)
 
-        self.opening_badge = Label(
+        self.opening_badge = ElidedLabel(
             tr("explorer.opening_empty"),
             role=TextRole.BODY,
             tone=TextTone.SECONDARY,
         )
         header_layout.addSpacing(12)
-        header_layout.addWidget(self.opening_badge)
-        header_layout.addStretch()
+        header_layout.addWidget(self.opening_badge, 1)
 
         self.btn_flip = Button(
             tr("explorer.action.flip_board"),

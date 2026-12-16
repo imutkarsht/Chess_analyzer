@@ -9,12 +9,15 @@ from src.backend.analysis.navigation import find_critical_move
 from src.backend.storage.pgn_parser import looks_like_pgn
 from src.constants import (
     CRITICAL_CLASSIFICATIONS,
+    DEFAULT_UI_TEXT_SCALE,
     PAGE_ANALYSIS,
     PAGE_EXPLORER,
     PAGE_NAMES,
     REPLAY_INTERVAL_MS,
+    UI_TEXT_SCALE_PRESETS,
 )
 from src.gui.components import TEXT_INPUT_TYPES, Select
+from src.gui.theme import ThemeManager
 from src.gui.utils.clock import compute_clock_times
 from src.gui.utils.shortcut_manager import ShortcutManager
 from src.i18n import tr
@@ -221,6 +224,29 @@ class NavigationMixin:
             category="Help",
         )
 
+        # Display / Accessibility
+        sm.register(
+            "text_scale_increase",
+            tr("shortcut.text_scale_increase"),
+            ("Ctrl+=", "Ctrl++"),
+            lambda: self._step_text_scale(1),
+            category="General",
+        )
+        sm.register(
+            "text_scale_decrease",
+            tr("shortcut.text_scale_decrease"),
+            "Ctrl+-",
+            lambda: self._step_text_scale(-1),
+            category="General",
+        )
+        sm.register(
+            "text_scale_reset",
+            tr("shortcut.text_scale_reset"),
+            "Ctrl+0",
+            self._reset_text_scale,
+            category="General",
+        )
+
         self._replay_timer = QTimer(self)
         self._replay_timer.setInterval(REPLAY_INTERVAL_MS)
         self._replay_timer.timeout.connect(self._replay_tick)
@@ -233,6 +259,30 @@ class NavigationMixin:
     def _go_to_page(self, index: int):
         self.sidebar.set_active(index)
         self.switch_page(index)
+
+    def _step_text_scale(self, direction: int) -> None:
+        """Step UI text size to the adjacent preset and persist it live."""
+        current_pct = str(
+            getattr(self.config_manager, "ui_text_scale", DEFAULT_UI_TEXT_SCALE)
+        )
+        try:
+            idx = UI_TEXT_SCALE_PRESETS.index(current_pct)
+        except ValueError:
+            idx = UI_TEXT_SCALE_PRESETS.index(DEFAULT_UI_TEXT_SCALE)
+        next_idx = max(0, min(len(UI_TEXT_SCALE_PRESETS) - 1, idx + direction))
+        target_pct = UI_TEXT_SCALE_PRESETS[next_idx]
+        if next_idx != idx or str(round(ThemeManager.text_scale() * 100)) != target_pct:
+            self._apply_text_scale_preset(target_pct)
+
+    def _reset_text_scale(self) -> None:
+        """Reset UI text size to the 100% default preset."""
+        self._apply_text_scale_preset(DEFAULT_UI_TEXT_SCALE)
+
+    def _apply_text_scale_preset(self, preset: str) -> None:
+        self.config_manager.set("ui_text_scale", preset)
+        ThemeManager.set_text_scale(int(preset) / 100.0)
+        if hasattr(self, "show_toast"):
+            self.show_toast(tr("toast.text_scale.changed", percent=preset), "info")
 
     def _variation_active(self) -> bool:
         variation = getattr(self, "variation", None)

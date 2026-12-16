@@ -677,11 +677,12 @@ class Select(QWidget):
             return
 
         popup = self._ensure_popup()
+        row_height, font_size = self._scaled_spec()[2], self._scaled_spec()[1]
         popup.rebuild(
             self._options,
             self._index,
-            row_height=_SIZE_SPECS[self._size][2],
-            font_size=_SIZE_SPECS[self._size][1],
+            row_height=row_height,
+            font_size=font_size,
             placeholder=self._placeholder_option(),
         )
         popup.highlight_index(self._index)
@@ -723,7 +724,7 @@ class Select(QWidget):
         self.activated.emit(index)
 
     def _popup_geometry(self) -> tuple[int, int]:
-        row_height = _SIZE_SPECS[self._size][2]
+        row_height = self._scaled_spec()[2]
         placeholder = self._placeholder_option()
         entry_count = len(self._options) + (1 if placeholder is not None else 0)
         visible = min(entry_count, self._max_visible_items)
@@ -765,11 +766,12 @@ class Select(QWidget):
             self.hidePopup()
             self.showPopup()
         else:
+            spec = self._scaled_spec()
             self._popup.rebuild(
                 self._options,
                 self._index,
-                row_height=_SIZE_SPECS[self._size][2],
-                font_size=_SIZE_SPECS[self._size][1],
+                row_height=spec[2],
+                font_size=spec[1],
                 placeholder=self._placeholder_option(),
             )
 
@@ -800,22 +802,32 @@ class Select(QWidget):
             self._index = 0
         self.update()
 
+    def _scaled_spec(self) -> tuple[int, int, int, int, int]:
+        height, font_size, row_height, padding, radius = _SIZE_SPECS[self._size]
+        return (
+            ThemeManager.scaled_px(height),
+            ThemeManager.scaled_px(font_size),
+            ThemeManager.scaled_px(row_height),
+            padding,
+            radius,
+        )
+
     def _trigger_font(self) -> QFont:
         font = QFont(self.font())
-        font.setPixelSize(_SIZE_SPECS[self._size][1])
+        font.setPixelSize(self._scaled_spec()[1])
         return font
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        height, font_size, _row, padding, _radius = _SIZE_SPECS[self._size]
+        height, _font_size, _row, _padding, _radius = self._scaled_spec()
         metrics = QFontMetrics(self._trigger_font())
         text = self.current_text() or self._placeholder
         return QSize(max(self.minimumWidth(), metrics.horizontalAdvance(text) + 64), height)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(80, _SIZE_SPECS[self._size][0])
+        return QSize(80, self._scaled_spec()[0])
 
     def paintEvent(self, event) -> None:
-        _height, _font_size, _row, padding, radius = _SIZE_SPECS[self._size]
+        _height, _font_size, _row, padding, radius = self._scaled_spec()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
@@ -948,6 +960,7 @@ class Select(QWidget):
     def refresh_styles(self) -> None:
         if self._popup is not None:
             self._popup.refresh_styles()
+        self.updateGeometry()
         self.update()
 
     # ------------------------------------------------------------------

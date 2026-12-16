@@ -349,6 +349,19 @@ class ConfigManager:
         )
 
     @property
+    def ui_text_scale(self) -> int:
+        return int(
+            self.get_choice(
+                "ui_text_scale", str(self._setting_default("ui_text_scale"))
+            )
+        )
+
+    @property
+    def ui_font_family(self) -> str:
+        value = self.get("ui_font_family", self._setting_default("ui_font_family"))
+        return str(value or "").strip()
+
+    @property
     def accent_color(self) -> str:
         value = self.get("accent_color", self._setting_default("accent_color"))
         return str(value or "")

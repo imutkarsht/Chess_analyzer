@@ -838,7 +838,7 @@ class _TooltipPopup(QWidget):
         self._text = text
         self._kind = tooltip.kind
         self._font = QFont(QApplication.font())
-        self._font.setPixelSize(_TOOLTIP_FONT_SIZE)
+        self._font.setPixelSize(ThemeManager.scaled_px(_TOOLTIP_FONT_SIZE))
         self._font.setWeight(QFont.Weight.Normal)
         self.setFont(self._font)
 

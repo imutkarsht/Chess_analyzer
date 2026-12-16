@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 from src.gui.components.display.label import Label
 from src.gui.icons import IconStyleManager, icon_qicon
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
 from src.i18n import tr
 
@@ -140,10 +141,11 @@ class StarRatingWidget(QWidget):
         if self._show_label and hasattr(self, "_desc_label"):
             label_idx = active_stars
             self._desc_label.setText(_star_label(label_idx))
+            desc_px = ThemeManager.scaled_px(13)
             if label_idx > 0:
                 self._desc_label.setStyleSheet(
                     "QLabel {"
-                    " font-size: 13px;"
+                    f" font-size: {desc_px}px;"
                     " font-weight: 600;"
                     f" color: {Styles.COLOR_ACCENT if label_idx >= 4 else Styles.COLOR_TEXT_PRIMARY};"
                     " background: transparent;"
@@ -152,7 +154,7 @@ class StarRatingWidget(QWidget):
             else:
                 self._desc_label.setStyleSheet(
                     "QLabel {"
-                    " font-size: 13px;"
+                    f" font-size: {desc_px}px;"
                     " font-weight: 600;"
                     f" color: {Styles.COLOR_TEXT_SECONDARY};"
                     " background: transparent;"

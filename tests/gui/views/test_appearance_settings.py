@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QColorDialog
 
 from src.gui.components import CheckboxVariant, TooltipManager
 from src.gui.views.settings.board_pieces_settings import BoardPiecesSettings
+from src.gui.views.settings.display_settings import DisplaySettings
 from src.gui.views.settings.sound_settings import SoundSettings
 from src.gui.views.settings.theme_accent_settings import ThemeAccentSettings
 from src.gui.views.settings.window_layout_settings import WindowLayoutSettings
@@ -242,6 +243,57 @@ def test_piece_gallery_keeps_its_four_column_max(qapp, monkeypatch):
     assert widget._gallery_signature[2] == 4
     widget.hide()
     widget.deleteLater()
+
+
+def test_piece_gallery_with_many_themes_keeps_vertical_only_scroll(qapp, monkeypatch):
+    """Overflowing piece galleries reserve scrollbar width and wrap to avoid horizontal scroll."""
+    from PyQt6.QtGui import QPixmap
+    from PyQt6.QtWidgets import QScrollArea
+
+    from src.gui.board import piece_themes
+    from src.gui.views.settings import board_pieces_settings
+
+    monkeypatch.setattr(
+        board_pieces_settings,
+        "piece_theme_preview",
+        lambda *_args, **_kwargs: QPixmap(96, 96),
+    )
+    monkeypatch.setattr(
+        piece_themes,
+        "get_piece_theme_names",
+        lambda: [f"Theme {index}" for index in range(16)],
+    )
+
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    widget = BoardPiecesSettings(make_config())
+    area.setWidget(widget)
+
+    widget.tabs.set_current_index(1)
+    area.resize(1100, 700)
+    area.show()
+    qapp.processEvents()
+
+    assert widget.gallery_scroll.horizontalScrollBar().maximum() == 0
+    assert widget.gallery_scroll.viewport().width() >= widget.gallery_container.width()
+    assert area.horizontalScrollBar().maximum() == 0
+    assert widget.gallery_scroll.verticalScrollBar().maximum() > 0
+
+    area.resize(760, 700)
+    qapp.processEvents()
+    assert widget._gallery_signature[2] <= 3
+    assert area.horizontalScrollBar().maximum() == 0
+
+    area.verticalScrollBar().setValue(80)
+    widget.gallery_scroll.verticalScrollBar().setValue(120)
+    qapp.processEvents()
+    widget.piece_buttons["Theme 10"].click()
+    qapp.processEvents()
+    assert area.verticalScrollBar().value() == 80
+    assert widget.gallery_scroll.verticalScrollBar().value() == 120
+
+    area.hide()
+    area.deleteLater()
 
 
 def test_board_theme_change_persists_and_requests_repaint(qapp):
@@ -555,4 +607,43 @@ def test_sound_volume_is_always_visible(qapp):
 
     assert widget.volume_input.parentWidget().isHidden() is False
     assert widget.sound_checkbox.parentWidget().isHidden() is False
+    widget.deleteLater()
+
+
+def test_text_scale_and_font_family_controls_persist_and_sync(qapp, monkeypatch):
+    """Text scale and UI font selectors persist, update ThemeManager live, and stay synced."""
+    from src.gui.theme import ThemeManager
+
+    applied_scales: list[float] = []
+    applied_fonts: list[str] = []
+    monkeypatch.setattr(
+        ThemeManager, "set_text_scale", classmethod(lambda cls, s, apply=True: applied_scales.append(s))
+    )
+    monkeypatch.setattr(
+        ThemeManager, "set_font_family", classmethod(lambda cls, f, apply=True: applied_fonts.append(f))
+    )
+    monkeypatch.setattr(
+        ThemeManager,
+        "available_ui_font_families",
+        classmethod(lambda cls: ["Arial", "Helvetica"]),
+    )
+
+    config = make_config({"ui_text_scale": "100", "ui_font_family": ""})
+    widget = DisplaySettings(config)
+    repaints: list[bool] = []
+    widget.theme_refreshed.connect(lambda: repaints.append(True))
+
+    widget.text_scale_combo.set_current_value("125")
+    widget.font_family_combo.set_current_value("Arial")
+
+    assert config.config["ui_text_scale"] == "125"
+    assert config.config["ui_font_family"] == "Arial"
+    assert applied_scales == [1.25]
+    assert applied_fonts == ["Arial"]
+    assert len(repaints) == 2
+
+    # Shortcut-driven runtime scale change updates the selector when ThemeManager updates.
+    monkeypatch.setattr(ThemeManager, "text_scale", classmethod(lambda cls: 1.4))
+    ThemeManager.instance().theme_changed.emit("dark")
+    assert widget.text_scale_combo.currentData() == "140"
     widget.deleteLater()

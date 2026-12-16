@@ -43,6 +43,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 from src.utils.format_utils import format_clock
 
@@ -352,7 +353,7 @@ class _ReorderList(SortableItemList):
         primary = QColor(Styles.COLOR_TEXT_PRIMARY)
 
         number_font = QFont(base)
-        number_font.setPixelSize(11)
+        number_font.setPixelSize(ThemeManager.scaled_px(11))
         painter.setFont(number_font)
         painter.setPen(QPen(muted))
         painter.drawText(
@@ -371,7 +372,7 @@ class _ReorderList(SortableItemList):
         title_right = moves_left - 10
 
         title_font = QFont(base)
-        title_font.setPixelSize(13)
+        title_font.setPixelSize(ThemeManager.scaled_px(13))
         title_font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(title_font)
         painter.setPen(QPen(primary))
@@ -390,7 +391,7 @@ class _ReorderList(SortableItemList):
         )
 
         meta_font = QFont(base)
-        meta_font.setPixelSize(11)
+        meta_font.setPixelSize(ThemeManager.scaled_px(11))
         painter.setFont(meta_font)
         painter.setPen(QPen(muted))
         moves_text = (

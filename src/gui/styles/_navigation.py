@@ -37,7 +37,8 @@ class _NavigationMixin:
         """
         p = ThemeManager.palette()
         top, right, bottom, left = padding
-        font = f"font-size: {font_size}px; font-weight: {font_weight};"
+        font_px = ThemeManager.scaled_px(font_size)
+        font = f"font-size: {font_px}px; font-weight: {font_weight};"
 
         if variant == "underline":
             indicator = accent or p.accent

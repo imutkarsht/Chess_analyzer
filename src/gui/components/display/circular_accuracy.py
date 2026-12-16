@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from src.gui.components.display.label import Label
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
 
 
@@ -51,7 +52,9 @@ class CircularArcGauge(QWidget):
 
         # Center accuracy number (e.g. 92.6)
         painter.setPen(QColor(Styles.COLOR_TEXT_PRIMARY))
-        font = QFont("Inter", 11, QFont.Weight.Bold)
+        font = QFont(self.font())
+        font.setPixelSize(ThemeManager.scaled_px(11))
+        font.setWeight(QFont.Weight.Bold)
         painter.setFont(font)
         acc_text = f"{self._accuracy:.1f}" if self._accuracy < 99.95 else f"{self._accuracy:.0f}"
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, acc_text)

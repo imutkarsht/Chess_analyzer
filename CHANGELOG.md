@@ -4,8 +4,9 @@
 
 ### Features
 
-- **Extended sound system**: new **Stone** and **Soft** sound packs alongside Classic Wood, per-category sound controls with cue previews under Settings → Appearance → Sound & Feedback, and folder-based import of custom sound packs.
-- **Board surface textures**: choose between `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` textures over any board color theme with a live **Texture strength** (`0–100%`) slider under Settings → Appearance → Board & Pieces; applies live across analysis/explorer boards, mini boards, previews, and share reports.
+- **UI text scaling, font selector, and cleaner Settings layout**: adjust interface text size across presets (`90%`, `100%`, `115%`, `125%`, `140%`, `155%`) or choose any installed **UI font** (with **System default** fallback) under Settings → Appearance → Display & Text (`Ctrl+=` / `Ctrl++`, `Ctrl+-`, `Ctrl+0` zoom shortcuts). Split Appearance into **Appearance** (Display & Text, Theme & Accent, Window & Layout, Dashboard Layout) and **Board & Sound** (Board & Pieces, Sound & Feedback), moving Language out of Keyboard into Display & Text.
+- **Extended sound system**: new **Stone** and **Soft** sound packs alongside Classic Wood, per-category sound controls with cue previews under Settings → Board & Sound, and folder-based import of custom sound packs.
+- **Board surface textures**: choose between `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` textures over any board color theme with a live **Texture strength** (`0–100%`) slider under Settings → Board & Sound; applies live across analysis/explorer boards, mini boards, previews, and share reports.
 - **Polyglot book library**: manage multiple `.bin` books with enable/disable toggles, priority ordering, active-book selection, and First-match or Merge lookup. Existing single-path configs migrate automatically.
 - **Polyglot book inspector**: inspect file metadata, starting/current-position moves, normalized weight shares, and optionally scan for unique positions, move codes, branching, zero-weight entries, and learn data.
 - **Polyglot book builder**: build standard `.bin` books from PGNs with background progress, cancellation, side/depth/minimum-game/weighting controls, atomic validation, and one-click Add to Library.
@@ -21,6 +22,7 @@
 
 ### Bug Fixes
 
+- **Prevent scaled-text window overflow on startup**: capped `ElidedLabel`'s minimum width and switched Explorer's header opening badge to `ElidedLabel`, so long opening text or enlarged text scales (`125%`–`155%`) no longer push `MainWindow` wider than the screen on launch.
 - **Stable Explorer move classification**: classification now runs in a dedicated background worker with the same depth, time cap, and Multi-PV settings as full analysis. It never moves the board, continues across navigation and new moves, resumes after leaving the page, retries orphaned pending entries, and shuts down cleanly on exit.
 - **Polyglot book matching correctness**: book checks now use the position before the move, ignore zero-weight entries, sort weighted candidates, support multiple enabled books and Chess960 boards, and expose candidate weights on book results.
 - **ECO move rows elide long opening names** instead of forcing horizontal scrolling.
@@ -35,7 +37,7 @@
 
 ### Under the Hood
 
-- **Language-ready interface and i18n guardrails**: extracted all user-facing GUI copy (Stats, Settings schema/cards, dialogs/wizards/empty states, window chrome, tours, Explorer, History, Analysis, and share reports) into the key-based English JSON catalog under `src/i18n/catalog/en/` with a Language selector under Settings → Keyboard. Adding a language is data-only (`catalog/<code>/` + `languages.json`). Added stdlib parity/placeholder/duplicate validation (`scripts/i18n_catalog.py check --strict`), blocking AST literal/dynamic-key architecture guardrails (`tests/architecture/test_i18n_guardrails.py`), release-gate catalog checks, external-data passthrough tests, and [docs/i18n-guide.md](docs/i18n-guide.md).
+- **Language-ready interface and i18n guardrails**: extracted all user-facing GUI copy (Stats, Settings schema/cards, dialogs/wizards/empty states, window chrome, tours, Explorer, History, Analysis, and share reports) into the key-based English JSON catalog under `src/i18n/catalog/en/` with a Language selector under Settings → Appearance → Display & Text. Adding a language is data-only (`catalog/<code>/` + `languages.json`). Added stdlib parity/placeholder/duplicate validation (`scripts/i18n_catalog.py check --strict`), blocking AST literal/dynamic-key architecture guardrails (`tests/architecture/test_i18n_guardrails.py`), release-gate catalog checks, external-data passthrough tests, and [docs/i18n-guide.md](docs/i18n-guide.md).
 - Removed duplicated per-card button/frame QSS chrome rules and added architecture and changed-line hygiene guardrails (`tests/architecture/test_widget_ownership.py` and `scripts/check_changed_hygiene.py`) enforcing central `Card` ownership, card object names, `selected`/`card*` properties, and `#*Card` QSS selectors.
 
 ## v2.7.0 - 2026-11-29
