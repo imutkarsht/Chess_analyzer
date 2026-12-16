@@ -96,3 +96,24 @@ ALLOWED_SIZES: frozenset[int] = frozenset(
 ALLOWED_WEIGHTS: frozenset[int] = frozenset({400, 500, 600, 700, 800})
 
 MONO_FAMILIES = '"SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", monospace'
+
+DEFAULT_TEXT_SCALE = 1.0
+MIN_TEXT_SCALE = 0.75
+MAX_TEXT_SCALE = 2.0
+
+
+def clamp_text_scale(scale: float) -> float:
+    """Clamp UI text scale into a readable range."""
+    try:
+        value = float(scale)
+    except (TypeError, ValueError):
+        return DEFAULT_TEXT_SCALE
+    return max(MIN_TEXT_SCALE, min(MAX_TEXT_SCALE, value))
+
+
+def scale_px(base_px: int | float, scale: float, *, minimum: int = 8) -> int:
+    """Scale a pixel dimension while preserving exact values at ``1.0``."""
+    clamped = clamp_text_scale(scale)
+    if clamped == DEFAULT_TEXT_SCALE:
+        return int(round(base_px))
+    return max(minimum, int(round(base_px * clamped)))

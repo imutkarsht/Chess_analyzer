@@ -29,9 +29,12 @@ from src.constants import (
     DEFAULT_LIVE_MULTI_PV,
     DEFAULT_MULTI_PV,
     DEFAULT_PROFILE_CACHE_TTL_HOURS,
+    DEFAULT_UI_FONT_FAMILY,
+    DEFAULT_UI_TEXT_SCALE,
     EXPLANATION_MAX_TOKENS,
     EXPLANATION_REASONING_EFFORT,
     EXPLANATION_TEMPERATURE,
+    UI_TEXT_SCALE_PRESETS,
 )
 
 SettingKind = Literal[
@@ -372,6 +375,23 @@ def _specs() -> tuple[SettingSpec, ...]:
             "fontawesome",
             apply="live",
             choices=("fontawesome", "phosphor"),
+        ),
+        _spec(
+            "ui_text_scale",
+            "appearance",
+            "theme_accent",
+            "choice",
+            DEFAULT_UI_TEXT_SCALE,
+            apply="live",
+            choices=UI_TEXT_SCALE_PRESETS,
+        ),
+        _spec(
+            "ui_font_family",
+            "appearance",
+            "theme_accent",
+            "text",
+            DEFAULT_UI_FONT_FAMILY,
+            apply="live",
         ),
         _spec(
             "board_theme",

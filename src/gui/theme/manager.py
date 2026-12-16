@@ -1,9 +1,10 @@
+import re
 import weakref
 from dataclasses import dataclass
 
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, pyqtSignal
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QFontDatabase
 from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
 from src.constants import DEFAULT_ACCENT, DEFAULT_BOARD_THEME
@@ -14,7 +15,10 @@ from src.gui.theme.bundles.tinted import (
 )
 from src.gui.theme.palette import BOARD_THEMES, CLASSIFICATION_COLORS, DARK, LIGHT, ThemePalette
 from src.gui.theme.system import OSThemeWatcher, get_system_accent
+from src.gui.theme.typography import DEFAULT_TEXT_SCALE, clamp_text_scale, scale_px
 from src.gui.utils.assets import tick_icon_path
+
+_FONT_SIZE_RE = re.compile(r"(font-size:\s*)(\d+(?:\.\d+)?)px")
 
 
 @dataclass
@@ -66,6 +70,11 @@ class ThemeManager(QObject):
     _accent: str = DEFAULT_ACCENT
     _accent_mode: str = "system"  # "system" | "manual"
     _tint_enabled: bool = False
+    _text_scale: float = DEFAULT_TEXT_SCALE
+    _font_family: str = ""
+    _system_font_family: str | None = None
+    _system_font_point_size: float | None = None
+    _system_font_pixel_size: int | None = None
     _style_revision: int = 0
     _os_watcher: OSThemeWatcher | None = None
     _compiled_qss: str = ""
@@ -171,6 +180,129 @@ class ThemeManager(QObject):
     @classmethod
     def _bump_style_revision(cls) -> None:
         cls._style_revision += 1
+
+    # ------------------------------------------------------------------
+    # Typography scaling & UI font family
+    # ------------------------------------------------------------------
+    @classmethod
+    def text_scale(cls) -> float:
+        """Return the active UI text scale multiplier (1.0 == 100%)."""
+        return cls._text_scale
+
+    @classmethod
+    def scaled_px(cls, base_px: int | float, *, minimum: int = 8) -> int:
+        """Scale a pixel metric using the active UI text scale."""
+        return scale_px(base_px, cls._text_scale, minimum=minimum)
+
+    @classmethod
+    def font_family(cls) -> str:
+        """Return the configured UI font family (empty string means system default)."""
+        return cls._font_family
+
+    @classmethod
+    def available_ui_font_families(cls) -> list[str]:
+        """Return visible font family names installed on the system, sorted cleanly."""
+        families = [
+            family
+            for family in QFontDatabase.families()
+            if family and not family.startswith(".")
+        ]
+        return sorted(set(families), key=str.casefold)
+
+    @classmethod
+    def _capture_system_font(cls, app) -> None:
+        if app is None or cls._system_font_family is not None:
+            return
+        font = app.font()
+        cls._system_font_family = font.family()
+        point_size = font.pointSizeF()
+        pixel_size = font.pixelSize()
+        cls._system_font_point_size = point_size if point_size > 0 else None
+        cls._system_font_pixel_size = pixel_size if pixel_size > 0 else None
+
+    @classmethod
+    def _effective_font_family(cls, app=None) -> str:
+        cls._capture_system_font(app)
+        if cls._font_family:
+            if app is None:
+                return cls._font_family
+            available = set(QFontDatabase.families())
+            if not available or cls._font_family in available:
+                return cls._font_family
+        if cls._system_font_family:
+            return cls._system_font_family
+        return app.font().family() if app is not None else ""
+
+    @classmethod
+    def _apply_application_font(cls) -> None:
+        from PyQt6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is None:
+            return
+        cls._capture_system_font(app)
+        font = app.font()
+        family = cls._effective_font_family(app)
+        if family:
+            font.setFamily(family)
+        if cls._system_font_pixel_size is not None:
+            font.setPixelSize(cls.scaled_px(cls._system_font_pixel_size))
+        elif cls._system_font_point_size is not None:
+            font.setPointSizeF(round(cls._system_font_point_size * cls._text_scale, 2))
+        app.setFont(font)
+
+    @classmethod
+    def set_text_scale(cls, scale: float, *, apply: bool = True) -> None:
+        """Set the global UI text scale multiplier and optionally refresh live chrome."""
+        clamped = clamp_text_scale(scale)
+        if abs(cls._text_scale - clamped) < 1e-6:
+            return
+        cls._text_scale = clamped
+        if not apply:
+            return
+        cls._apply_application_font()
+        cls._bump_style_revision()
+        cls.apply_app_stylesheet()
+        cls.instance().theme_changed.emit(cls._current_mode)
+
+    @classmethod
+    def set_font_family(cls, family: str, *, apply: bool = True) -> None:
+        """Set the global UI font family (empty string = system default)."""
+        normalized = str(family or "").strip()
+        if cls._font_family == normalized:
+            return
+        cls._font_family = normalized
+        if not apply:
+            return
+        cls._apply_application_font()
+        cls._bump_style_revision()
+        cls.apply_app_stylesheet()
+        cls.instance().theme_changed.emit(cls._current_mode)
+
+    @classmethod
+    def apply_typography_preferences(
+        cls, text_scale_pct: int, font_family: str, *, apply: bool = True
+    ) -> None:
+        """Apply saved text scale percentage and UI font family together."""
+        cls.set_text_scale(int(text_scale_pct) / 100.0, apply=False)
+        cls.set_font_family(font_family, apply=False)
+        cls._apply_application_font()
+        if apply:
+            cls._bump_style_revision()
+            cls.apply_app_stylesheet()
+            cls.instance().theme_changed.emit(cls._current_mode)
+
+    @classmethod
+    def _scale_qss_font_sizes(cls, qss: str) -> str:
+        """Scale px font-size declarations inside a compiled QSS fragment."""
+        if not qss or cls._text_scale == DEFAULT_TEXT_SCALE:
+            return qss
+
+        def _replace(match: re.Match[str]) -> str:
+            scaled = cls.scaled_px(float(match.group(2)))
+            return f"{match.group(1)}{scaled}px"
+
+        return _FONT_SIZE_RE.sub(_replace, qss)
 
     # ------------------------------------------------------------------
     # Theme bundle registry
@@ -321,6 +453,7 @@ class ThemeManager(QObject):
 
         app = QApplication.instance()
         if app is not None:
+            cls._apply_application_font()
             if cls._top_level_filter is None:
                 cls._top_level_filter = _TopLevelThemeFilter(app)
                 app.installEventFilter(cls._top_level_filter)
@@ -362,12 +495,14 @@ class ThemeManager(QObject):
         from src.utils.path_utils import get_resource_path
 
         app = QApplication.instance()
-        ui_family = app.font().family() if app is not None else ""
+        cls._capture_system_font(app)
+        ui_family = cls._effective_font_family(app)
         ui_font = f'"{ui_family}"' if ui_family else "Helvetica, Arial, sans-serif"
         p = cls._palette
         cache_key = (
             cls._style_revision,
             ui_font,
+            cls._text_scale,
             p,
             cls._active_bundle_id,
         )
@@ -423,9 +558,13 @@ class ThemeManager(QObject):
                 ON_DANGER=on_danger,
                 MONO_FONT=Styles.MONO_FONT_FAMILY,
                 UI_FONT=ui_font,
+                INPUT_SM_H=cls.scaled_px(28),
+                INPUT_MD_H=cls.scaled_px(34),
+                INPUT_LG_H=cls.scaled_px(42),
                 SURFACE_LIGHT_55=_rgba(p.surface_light, 0.55),
                 TICK_PATH=tick_path,
             )
+            template_qss = cls._scale_qss_font_sizes(template_qss)
         except Exception as e:
             logger.error(f"Failed to load app stylesheet template from {qss_path}: {e}")
 
@@ -433,7 +572,7 @@ class ThemeManager(QObject):
         # labels keep their roles, sizes, and semantic tones.
         typography_qss = Styles.get_typography_qss()
         bundle = cls._active_bundle()
-        extra = bundle.extra_qss if bundle and bundle.extra_qss else ""
+        extra = cls._scale_qss_font_sizes(bundle.extra_qss if bundle and bundle.extra_qss else "")
         compiled = template_qss + "\n" + typography_qss + "\n" + extra
         cls._compiled_qss = compiled
         cls._compiled_cache_key = cache_key

@@ -78,14 +78,21 @@ class _TypographyMixin:
         """
         global _TYPOGRAPHY_CACHE
         revision = ThemeManager.style_revision()
-        if _TYPOGRAPHY_CACHE is not None and _TYPOGRAPHY_CACHE[0] == revision:
+        scale = ThemeManager.text_scale()
+        if (
+            _TYPOGRAPHY_CACHE is not None
+            and _TYPOGRAPHY_CACHE[0] == revision
+            and len(_TYPOGRAPHY_CACHE) == 3
+            and _TYPOGRAPHY_CACHE[2] == scale
+        ):
             return _TYPOGRAPHY_CACHE[1]
 
         rules: list[str] = []
 
         for role, spec in ROLE_SPECS.items():
+            font_px = ThemeManager.scaled_px(spec.size)
             declarations = [
-                f"font-size: {spec.size}px;",
+                f"font-size: {font_px}px;",
                 f"font-weight: {spec.weight};",
             ]
             if spec.letter_spacing:
@@ -99,7 +106,8 @@ class _TypographyMixin:
             )
 
         for size in sorted(ALLOWED_SIZES):
-            rules.append(f'QLabel[textSize="{size}"] {{ font-size: {size}px; }}')
+            scaled_size = ThemeManager.scaled_px(size)
+            rules.append(f'QLabel[textSize="{size}"] {{ font-size: {scaled_size}px; }}')
 
         for weight in sorted(ALLOWED_WEIGHTS):
             rules.append(
@@ -113,5 +121,5 @@ class _TypographyMixin:
             )
 
         qss = "\n".join(rules)
-        _TYPOGRAPHY_CACHE = (revision, qss)
+        _TYPOGRAPHY_CACHE = (revision, qss, scale)
         return qss

@@ -128,6 +128,11 @@ class ThemeMixin:
         IconStyleManager.set_pack(
             str(getattr(self.config_manager, "icon_style", "fontawesome"))
         )
+        ThemeManager.apply_typography_preferences(
+            int(getattr(self.config_manager, "ui_text_scale", 100)),
+            str(getattr(self.config_manager, "ui_font_family", "")),
+            apply=False,
+        )
         ThemeManager.set_tint_enabled(
             bool(getattr(self.config_manager, "tint_enabled", False)),
             apply=False,

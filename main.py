@@ -104,7 +104,14 @@ def main():
         initialize_i18n()
 
         from src.gui.theme import ThemeManager
+        from src.utils.config import ConfigManager
 
+        boot_cfg = ConfigManager()
+        ThemeManager.apply_typography_preferences(
+            boot_cfg.ui_text_scale,
+            boot_cfg.ui_font_family,
+            apply=False,
+        )
         ThemeManager.apply_app_stylesheet()
 
         # One tooltip surface for the whole app. Existing setToolTip() call

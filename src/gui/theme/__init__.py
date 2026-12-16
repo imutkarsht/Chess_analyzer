@@ -38,6 +38,8 @@ from src.gui.theme.typography import (
     RoleSpec,
     TextRole,
     TextTone,
+    clamp_text_scale,
+    scale_px,
 )
 
 for _bundle in (
@@ -85,4 +87,6 @@ __all__ = [
     "RoleSpec",
     "TextRole",
     "TextTone",
+    "clamp_text_scale",
+    "scale_px",
 ]
