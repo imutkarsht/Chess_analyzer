@@ -505,7 +505,11 @@ class GroqService:
         lang = _detect_ui_language()
         if lang == "English":
             return ""  # LLMs default to English — no instruction needed
-        return f"Write your entire response in {lang}."
+        return (
+            f"Write your entire response in natural, everyday {lang}. Use standard "
+            f"chess terms in {lang} and avoid literal textbook phrasing or inserting "
+            "unnecessary English words in quotes."
+        )
 
     @staticmethod
     def _section_labels() -> dict[str, str]:
@@ -602,11 +606,9 @@ class GroqService:
         system = self._lang_instruction()
         if system:
             system = (
-                f"{system} Keep the three exact markdown heading lines "
-                '"### Strengths & Superpowers", "### Critical Leaks & Blindspots", '
-                'and "### Personalized Training Prescription" unchanged in English '
-                "so the app can parse them; write all bullet titles and prose in "
-                f"{_detect_ui_language()}."
+                f'{system} Keep the two exact labels "{game_comment_lbl}:" and '
+                f'"{summary_lbl}:" unchanged and write plain prose only (no '
+                "markdown headings or bullet points)."
             )
         return self._chat(prompt, system=system)
 

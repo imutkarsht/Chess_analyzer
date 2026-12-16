@@ -19,8 +19,11 @@ os.environ["MPLCONFIGDIR"] = os.path.join(get_user_data_dir(), "matplotlib")
 
 
 def qt_message_handler(mode, context, message):
-    # Suppress specific QFont warning
-    if "QFont::setPointSize: Point size <= 0" in message:
+    # Suppress noisy Qt font/shaping logs already handled by fallback rendering
+    if (
+        "QFont::setPointSize: Point size <= 0" in message
+        or "OpenType support missing for " in message
+    ):
         return
 
     # Default behavior for other messages

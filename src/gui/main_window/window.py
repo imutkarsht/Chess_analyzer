@@ -28,6 +28,7 @@ from src.gui.board import Board, BoardConfig, BoardGameHeader, BoardPanel
 from src.gui.components import (
     BadgeVariant,
     Button,
+    ButtonSize,
     ButtonVariant,
     Card,
     CardSize,
@@ -794,20 +795,20 @@ class MainWindow(
         self.btn_hib_reveal = Button(
             tr("landing.historic.reveal_btn"),
             ButtonVariant.TONAL,
+            ButtonSize.SM,
             icon="eye",
             on_click=self._reveal_historic_move,
         )
-        self.btn_hib_reveal.setFixedHeight(30)
         self.btn_hib_reveal.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_hib_reveal.setToolTip(tr("landing.historic.reveal_tooltip"))
         hib_top.addWidget(self.btn_hib_reveal)
         self.btn_hib_explore = Button(
             tr("landing.historic.explore_btn"),
             ButtonVariant.FILLED,
+            ButtonSize.SM,
             icon="compass",
             on_click=self._explore_historic_position,
         )
-        self.btn_hib_explore.setFixedHeight(30)
         self.btn_hib_explore.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_hib_explore.setToolTip(tr("analysis.header.explore_tooltip"))
         self.btn_hib_explore.hide()
@@ -815,10 +816,10 @@ class MainWindow(
         self._btn_shuffle = Button(
             tr("landing.historic.next_btn"),
             ButtonVariant.FILLED,
+            ButtonSize.SM,
             icon="random",
             on_click=self._load_random_historic_position,
         )
-        self._btn_shuffle.setFixedHeight(30)
         self._btn_shuffle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._btn_shuffle.setToolTip(tr("landing.historic.next_tooltip"))
         hib_top.addWidget(self._btn_shuffle)

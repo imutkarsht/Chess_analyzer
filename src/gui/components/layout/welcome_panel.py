@@ -135,7 +135,6 @@ class WelcomePanel(QFrame):
             tooltip=tr("welcome.action.star_github_tooltip"),
             on_click=self._open_github,
         )
-        self.btn_github.setFixedHeight(self.CTA_HEIGHT)
         self._all_buttons.append(self.btn_github)
         card_layout.addWidget(self.btn_github)
         card_layout.addSpacing(8)
@@ -149,7 +148,6 @@ class WelcomePanel(QFrame):
             tooltip=tr("welcome.action.rate_review_tooltip"),
             on_click=self._open_review,
         )
-        self.btn_review.setFixedHeight(self.TONAL_HEIGHT)
         self._all_buttons.append(self.btn_review)
         card_layout.addWidget(self.btn_review)
         card_layout.addSpacing(20)
@@ -196,7 +194,6 @@ class WelcomePanel(QFrame):
                 tooltip=tooltip,
                 on_click=cb,
             )
-            btn.setFixedHeight(self.UTIL_HEIGHT)
             self._all_buttons.append(btn)
             util_buttons.append(btn)
             links.addWidget(btn)
@@ -205,6 +202,7 @@ class WelcomePanel(QFrame):
         card_layout.addLayout(links)
 
         self.btn_issue, self.btn_feature, self.btn_about, self.btn_website = util_buttons
+        self._sync_button_heights()
 
         # Center the card using stretches — preserves correct word-wrap heights.
         row = QHBoxLayout()
@@ -217,8 +215,19 @@ class WelcomePanel(QFrame):
         root_layout.addLayout(row)
         root_layout.addStretch(1)
 
+    def _sync_button_heights(self) -> None:
+        button_floors = (
+            (self.btn_github, self.CTA_HEIGHT),
+            (self.btn_review, self.TONAL_HEIGHT),
+            *((btn, self.UTIL_HEIGHT) for btn in (self.btn_issue, self.btn_feature, self.btn_about, self.btn_website)),
+        )
+        for btn, base_h in button_floors:
+            btn.refresh_styles()
+            btn.setMinimumHeight(max(ThemeManager.scaled_px(base_h), btn.minimumHeight()))
+
     def refresh_styles(self) -> None:
         """Panel chrome is global; buttons self-refresh on theme signals."""
+        self._sync_button_heights()
         self.style().unpolish(self)
         self.style().polish(self)
         self.card.style().unpolish(self.card)

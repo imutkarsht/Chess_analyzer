@@ -116,3 +116,17 @@ def test_a_finished_report_is_shown_and_stored(panel):
     assert "A clean conversion." in summary.txt_ai_summary.toPlainText()
     assert "Regenerate" in summary.btn_generate_summary.text()
     assert store.saved == [("report", panel.current_game.ai_summary)]
+
+
+def test_legacy_markdown_summary_is_rendered_without_raw_tokens(panel):
+    summary = panel.coach_tab.summary_panel
+    panel.current_game.ai_summary = (
+        "### Strengths\n- **Opening accuracy**: Strong opening play."
+    )
+
+    summary.render_current()
+
+    rendered = summary.txt_ai_summary.toPlainText()
+    assert "###" not in rendered
+    assert "**" not in rendered
+    assert "Opening accuracy" in rendered

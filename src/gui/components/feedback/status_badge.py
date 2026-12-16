@@ -28,8 +28,8 @@ class BadgeSize(StrEnum):
 
 
 _SIZE_SPECS = {
-    BadgeSize.SM: {"font_size": 11, "weight": 500, "padding": "2px 6px", "radius": 4},
-    BadgeSize.MD: {"font_size": 12, "weight": 500, "padding": "3px 8px", "radius": 4},
+    BadgeSize.SM: {"font_size": 11, "weight": 500, "padding": "3px 6px", "radius": 4},
+    BadgeSize.MD: {"font_size": 12, "weight": 500, "padding": "4px 8px", "radius": 4},
 }
 
 
@@ -61,12 +61,14 @@ class StatusBadge(QLabel):
         if tone not in _TONES:
             raise ValueError(f"tone must be one of {sorted(_TONES)}")
         spec = _SIZE_SPECS[BadgeSize(size)]
+        self._size = BadgeSize(size)
         self._tone = tone
         self._variant = BadgeVariant(variant)
         self._mono = mono
         self._font_size = spec["font_size"] if font_size is None else font_size
         self._weight = spec["weight"] if weight is None else weight
         self._padding = spec["padding"] if padding is None else padding
+        self._has_zero_padding = self._padding in ("0px", "0")
         self._radius = spec["radius"] if radius is None else radius
 
         theme_manager = ThemeManager.instance()
@@ -100,6 +102,19 @@ class StatusBadge(QLabel):
 
     def set_text(self, text: str) -> None:
         self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt override
+        super().setText(text)
+        self._sync_minimum_height()
+
+    def _sync_minimum_height(self) -> None:
+        if self._has_zero_padding:
+            return
+        font = self.font()
+        font.setPixelSize(ThemeManager.scaled_px(self._font_size))
+        pad_v = 3 if self._size is BadgeSize.SM else 4
+        text_height = ThemeManager.measure_text_height(font, self.text())
+        self.setMinimumHeight(text_height + 2 * pad_v + 2)
 
     def set_weight(self, weight: int) -> None:
         self._weight = weight
@@ -158,3 +173,4 @@ class StatusBadge(QLabel):
             }}
             """
         )
+        self._sync_minimum_height()

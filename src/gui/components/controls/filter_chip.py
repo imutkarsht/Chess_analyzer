@@ -40,7 +40,6 @@ class FilterChip(QFrame):
         super().__init__(parent)
         self.setObjectName("FilterChip")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.setFixedHeight(ThemeManager.scaled_px(30))
         ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
 
         layout = QHBoxLayout(self)
@@ -81,10 +80,16 @@ class FilterChip(QFrame):
             else tr("controls.filter_chip.remove_tooltip")
         )
         layout.addWidget(self.close_button)
+        self._sync_height()
+
+    def _sync_height(self) -> None:
+        floor = ThemeManager.scaled_px(30)
+        body_hint = max(self.body.minimumHeight(), self.body.sizeHint().height())
+        self.setMinimumHeight(max(floor, body_hint + 2))
 
     def _on_theme_changed(self, *_args) -> None:
         try:
-            self.setFixedHeight(ThemeManager.scaled_px(30))
+            self._sync_height()
         except RuntimeError:
             pass
         self.refresh_styles()
