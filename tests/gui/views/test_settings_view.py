@@ -299,7 +299,7 @@ def test_search_scrolls_to_the_matching_card(qapp, qtbot, isolated_config):
         view.search_input.setText("sound effects")
         qapp.processEvents()
 
-        assert view.category_list.currentItem().text() == "Appearance"
+        assert view.category_list.currentItem().text() == "Board & Sound"
         assert view.scroll_area.verticalScrollBar().value() > 0
 
 
@@ -331,8 +331,8 @@ def test_analysis_page_groups_cards_and_mirrors_shortcuts(qapp, qtbot, isolated_
         assert emitted == [True, True]
 
 
-def test_keyboard_page_hosts_language_before_shortcuts(qapp, qtbot, isolated_config):
-    """The sparse Keyboard page now carries the interface-language card."""
+def test_keyboard_page_hosts_shortcuts_only(qapp, qtbot, isolated_config):
+    """Keyboard focuses purely on shortcut bindings after moving language to Appearance."""
     from src.gui.views.settings_view import SettingsView
 
     with patch("src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)):
@@ -340,14 +340,13 @@ def test_keyboard_page_hosts_language_before_shortcuts(qapp, qtbot, isolated_con
         qtbot.addWidget(view)
 
         assert view._settings_pages["Keyboard"] == [
-            view.language_settings,
             view.shortcut_settings,
         ]
-        assert view.app_language_combo is view.language_settings.app_language_combo
+        assert view.app_language_combo is view.display_settings.app_language_combo
 
 
-def test_appearance_page_groups_five_cards(qapp, qtbot, isolated_config):
-    """Appearance is split into theme, board, layout, dashboard, and sound cards."""
+def test_appearance_and_board_sound_pages_split_cleanly(qapp, qtbot, isolated_config):
+    """Appearance holds UI display/theme/layout cards; Board & Sound holds board and audio."""
     from src.gui.views.settings_view import SettingsView
 
     with patch("src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)):
@@ -355,10 +354,13 @@ def test_appearance_page_groups_five_cards(qapp, qtbot, isolated_config):
         qtbot.addWidget(view)
 
         assert view._settings_pages["Appearance"] == [
+            view.display_settings,
             view.theme_accent_settings,
-            view.board_pieces_settings,
             view.window_layout_settings,
             view.dashboard_layout_settings,
+        ]
+        assert view._settings_pages["Board & Sound"] == [
+            view.board_pieces_settings,
             view.sound_settings,
         ]
 

@@ -353,6 +353,7 @@ def test_settings_english_ui_strings_unchanged(qapp, qtbot, isolated_settings_en
     assert categories == [
         "Analysis",
         "Appearance",
+        "Board & Sound",
         "AI Coach",
         "Integrations",
         "Data & Storage",
@@ -364,7 +365,8 @@ def test_settings_english_ui_strings_unchanged(qapp, qtbot, isolated_settings_en
     assert view.full_analysis_settings.title() == "Full Analysis"
     assert view.live_analysis_settings.title() == "Live Analysis"
     assert view.book_settings.title() == "Opening Book"
-    assert view.theme_accent_settings.title() == "Appearance"
+    assert view.display_settings.title() == "Display && Text"
+    assert view.theme_accent_settings.title() == "Theme && Accent"
     assert view.board_pieces_settings.title() == "Board && Pieces"
     assert view.window_layout_settings.title() == "Window && Layout"
     assert view.dashboard_layout_settings.title() == "Dashboard Layout"

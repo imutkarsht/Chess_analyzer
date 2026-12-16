@@ -395,7 +395,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_theme",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "choice",
             DEFAULT_BOARD_THEME,
@@ -403,7 +403,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_texture",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "choice",
             DEFAULT_BOARD_TEXTURE,
@@ -411,7 +411,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_texture_strength",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "int",
             DEFAULT_BOARD_TEXTURE_STRENGTH,
@@ -422,7 +422,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "piece_theme",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "choice",
             "Standard",
@@ -430,7 +430,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_show_coordinates",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "bool",
             True,
@@ -438,7 +438,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_show_classification",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "bool",
             True,
@@ -446,7 +446,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_show_best_move_arrow",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "bool",
             True,
@@ -455,7 +455,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_show_last_move",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "bool",
             True,
@@ -464,7 +464,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_show_eval_bar",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "bool",
             True,
@@ -473,7 +473,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "board_wheel_navigation",
-            "appearance",
+            "board_sound",
             "board_pieces",
             "bool",
             True,
@@ -514,7 +514,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_theme",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "choice",
             "classic_wood",
@@ -523,7 +523,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_enabled",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "bool",
             True,
@@ -531,7 +531,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_board_enabled",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "bool",
             True,
@@ -539,7 +539,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_game_enabled",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "bool",
             True,
@@ -547,7 +547,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_feedback_enabled",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "bool",
             True,
@@ -555,7 +555,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_volume",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "int",
             50,
@@ -566,7 +566,7 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec(
             "sound_coaching_enabled",
-            "appearance",
+            "board_sound",
             "sound_feedback",
             "bool",
             False,
@@ -740,10 +740,10 @@ def _specs() -> tuple[SettingSpec, ...]:
             maximum=1000000,
             step=10000,
         ),
-        # Keyboard / Language & Internal state
+        # Appearance / Language & Internal state
         _spec(
             "app_language",
-            "keyboard",
+            "appearance",
             "language",
             "choice",
             "system",

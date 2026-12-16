@@ -72,14 +72,14 @@ Pre-configure your usernames to make loading games faster:
 - Enter your **Chess.com** and **Lichess.org** usernames in **Settings > Player Usernames** and click **Save**.
 - Once saved, the Load Game dialog will auto-fill with these names and personal stats calculations will automatically filter to show your games.
 
-### D. Appearance & Audio
+### D. Appearance, Board & Sound
 
-- **Accent Color**: Select an accent color in **Settings > Appearance**. Changing the color updates the entire UI in real time.
-- **Text Size & UI Font**: Adjust **Text size** (`90%`–`155%`) or pick an installed **UI font** (**System default** by default) under **Settings > Appearance**. Both apply live without restarting, and you can also zoom text anytime with `Ctrl+=` / `Ctrl++` (larger), `Ctrl+-` (smaller), and `Ctrl+0` (reset to `100%`).
-- **Board & Piece Themes**: Select a board theme (Green, Blue, Brown, Gray, Purple, Teal, Cherry, Neon) and piece set (cburnett, merida, alpha, cardinal, chess7) to update the visual board immediately. New installs start on the warm **Brown** theme.
+- **Text Size, UI Font & Language**: Adjust **Text size** (`90%`–`155%`), **UI font** (**System default** or installed system fonts), and interface **Language** under **Settings > Appearance > Display & Text**. Text size and font apply live without restarting, and you can zoom text anytime with `Ctrl+=` / `Ctrl++`, `Ctrl+-`, and `Ctrl+0`.
+- **Accent Color**: Select an accent color in **Settings > Appearance > Theme & Accent**. Changing the color updates the entire UI in real time.
+- **Board & Piece Themes**: Select a board theme (Green, Blue, Brown, Gray, Purple, Teal, Cherry, Neon) and piece set (cburnett, merida, alpha, cardinal, chess7) under **Settings > Board & Sound** to update the visual board immediately. New installs start on the warm **Brown** theme.
 - **Board Display**: Toggle coordinates and move-quality badges independently; both apply live to the Analysis and Explorer boards.
-- **Custom SVG Theme Import**: You can import any folder of 12 SVG piece images (`wk.svg`, `wK.svg`, `white-king.svg`, etc.) in Appearance Settings. Filenames are matched case-insensitively, and each piece is rendered inside its own board square, so artwork can never spill into a neighbouring square. Imported themes can be deleted from the Pieces gallery; the built-in Standard theme cannot be deleted.
-- **Sound Feedback**: Control everything under **Settings → Appearance → Sound & Feedback**:
+- **Custom SVG Theme Import**: You can import any folder of 12 SVG piece images (`wk.svg`, `wK.svg`, `white-king.svg`, etc.) in **Settings > Board & Sound**. Filenames are matched case-insensitively, and each piece is rendered inside its own board square, so artwork can never spill into a neighbouring square. Imported themes can be deleted from the Pieces gallery; the built-in Standard theme cannot be deleted.
+- **Sound Feedback**: Control everything under **Settings > Board & Sound > Sound & Feedback**:
   - **Sound packs**: choose Classic Wood, Stone, or Soft; selecting a pack auditions its move cue. Three switches (Board, Game, Feedback) plus **Coaching sounds** control which cue families play.
   - **Volume** sets one level for every cue. **Test cue** auditions any event with the current pack and volume.
   - **Custom sound packs**: click **Import Pack...** and choose a folder of WAV files named after the app's events (`move.wav`, `capture.wav`, `check.wav`, `castle.wav`, `promotion.wav`, `game_start.wav`, `game_load.wav`, `game_end.wav`, `analysis_complete.wav`, `illegal.wav`, `brilliant.wav`, `mistake.wav`, `blunder.wav`). Missing files fall back to Classic Wood, so partial packs work. Imported packs appear in the gallery and can be deleted with the trash action; the ⓘ button explains the exact file list. Imported packs are your own files — you are responsible for their licence.

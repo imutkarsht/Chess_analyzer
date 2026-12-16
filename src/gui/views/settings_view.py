@@ -40,9 +40,9 @@ from src.gui.views.settings import (
     CoachSettings,
     DangerSettings,
     DashboardLayoutSettings,
+    DisplaySettings,
     EngineSettings,
     FullAnalysisSettings,
-    LanguageSettings,
     LinksSettings,
     LiveAnalysisSettings,
     MaintenanceSettings,
@@ -61,6 +61,7 @@ from src.utils.config import ConfigManager
 _PAGE_SPECS = (
     ("analysis", lambda: tr("settings.category.analysis")),
     ("appearance", lambda: tr("settings.category.appearance")),
+    ("board_sound", lambda: tr("settings.category.board_sound")),
     ("ai_coach", lambda: tr("settings.category.ai_coach")),
     ("integrations", lambda: tr("settings.category.integrations")),
     ("data_storage", lambda: tr("settings.category.data_storage")),
@@ -71,6 +72,7 @@ _CATEGORY_TO_PAGE_ID = {
     "analysis": "analysis",
     "opening_explorer": "analysis",
     "appearance": "appearance",
+    "board_sound": "board_sound",
     "general": "appearance",
     "integrations": "integrations",
     "ai_coach": "ai_coach",
@@ -79,6 +81,7 @@ _CATEGORY_TO_PAGE_ID = {
     "Analysis": "analysis",
     "Opening Explorer": "analysis",
     "Appearance": "appearance",
+    "Board & Sound": "board_sound",
     "General": "appearance",
     "Integrations": "integrations",
     "AI Coach": "ai_coach",
@@ -90,6 +93,7 @@ _CATEGORY_TO_PAGE_ID = {
 _PAGE_SEARCH_EXTRAS = {
     "analysis": lambda: tr("settings.search.analysis"),
     "appearance": lambda: tr("settings.search.appearance"),
+    "board_sound": lambda: tr("settings.search.board_sound"),
     "ai_coach": lambda: tr("settings.search.ai_coach"),
     "integrations": lambda: tr("settings.search.integrations"),
     "data_storage": lambda: tr("settings.search.data_storage"),
@@ -228,6 +232,7 @@ class SettingsView(QWidget):
         self.api_settings = ApiSettings(self.config_manager, self)
         self.coach_settings = CoachSettings(self.config_manager, self)
         self.player_settings = PlayerSettings(self.config_manager, self)
+        self.display_settings = DisplaySettings(self.config_manager, self)
         self.theme_accent_settings = ThemeAccentSettings(self.config_manager, self)
         self.board_pieces_settings = BoardPiecesSettings(self.config_manager, self)
         self.window_layout_settings = WindowLayoutSettings(self.config_manager, self)
@@ -242,7 +247,6 @@ class SettingsView(QWidget):
         self.danger_settings = DangerSettings(self)
         self.links_settings = LinksSettings(self)
         self.tour_settings = TourSettings(self)
-        self.language_settings = LanguageSettings(self.config_manager, self)
         self.shortcut_settings = ShortcutSettings(self.config_manager, self)
 
         # Category pages. Existing cards are reused until the generic binder
@@ -261,10 +265,13 @@ class SettingsView(QWidget):
                 self.book_settings,
             ],
             "appearance": [
+                self.display_settings,
                 self.theme_accent_settings,
-                self.board_pieces_settings,
                 self.window_layout_settings,
                 self.dashboard_layout_settings,
+            ],
+            "board_sound": [
+                self.board_pieces_settings,
                 self.sound_settings,
             ],
             "ai_coach": [self.api_settings, self.coach_settings],
@@ -276,7 +283,7 @@ class SettingsView(QWidget):
                 self.backup_settings,
                 self.danger_settings,
             ],
-            "keyboard": [self.language_settings, self.shortcut_settings],
+            "keyboard": [self.shortcut_settings],
             "about_links": [self.links_settings, self.tour_settings],
         }
         self._settings_pages = {
@@ -305,7 +312,11 @@ class SettingsView(QWidget):
         self.category_list.currentRowChanged.connect(self._on_category_row_changed)
 
         # Connections
-        for card in (self.theme_accent_settings, self.board_pieces_settings):
+        for card in (
+            self.display_settings,
+            self.theme_accent_settings,
+            self.board_pieces_settings,
+        ):
             card.theme_refreshed.connect(self.on_theme_refreshed)
         self.window_layout_settings.sidebar_prefs_changed.connect(
             self.sidebar_prefs_changed.emit
@@ -369,7 +380,7 @@ class SettingsView(QWidget):
         self.piece_combo = None
         self.sound_checkbox = self.sound_settings.sound_checkbox
         self.sound_volume_input = self.sound_settings.volume_input
-        self.app_language_combo = self.language_settings.app_language_combo
+        self.app_language_combo = self.display_settings.app_language_combo
         self.coordinates_checkbox = self.board_pieces_settings.coordinates_checkbox
         self.classification_checkbox = self.board_pieces_settings.classification_checkbox
         self.best_move_arrow_checkbox = (
@@ -409,6 +420,7 @@ class SettingsView(QWidget):
         self.live_analysis_settings.reload_from_config()
         self.book_settings.reload_from_config()
         self.player_settings.reload_from_config()
+        self.display_settings.reload_from_config()
         self.theme_accent_settings.reload_from_config()
         self.board_pieces_settings.reload_from_config()
         self.window_layout_settings.reload_from_config()
@@ -418,7 +430,6 @@ class SettingsView(QWidget):
         self.coach_settings.sync_explanation_settings()
         self.api_settings._update_active_label()
         self.shortcut_settings.reload_from_config()
-        self.language_settings.reload_from_config()
         self.retention_settings.reload_from_config()
         self.storage_settings.refresh_stats()
 
@@ -715,6 +726,7 @@ class SettingsView(QWidget):
         self.api_settings.set_advanced_visible(is_advanced)
         self.coach_settings.set_advanced_visible(is_advanced)
         self.player_settings.set_advanced_visible(is_advanced)
+        self.display_settings.set_advanced_visible(is_advanced)
         self.theme_accent_settings.set_advanced_visible(is_advanced)
         self.board_pieces_settings.set_advanced_visible(is_advanced)
         self.window_layout_settings.set_advanced_visible(is_advanced)
@@ -727,7 +739,6 @@ class SettingsView(QWidget):
         self.danger_settings.set_advanced_visible(is_advanced)
         self.links_settings.set_advanced_visible(is_advanced)
         self.tour_settings.set_advanced_visible(is_advanced)
-        self.language_settings.set_advanced_visible(is_advanced)
         self.shortcut_settings.set_advanced_visible(is_advanced)
         self._sync_section_dividers()
         self._search_index = self._build_search_index()
@@ -801,12 +812,12 @@ class SettingsView(QWidget):
             (self.engine_settings, "binder"),
             (self.full_analysis_settings, "binder"),
             (self.live_analysis_settings, "binder"),
+            (self.display_settings, "binder"),
             (self.theme_accent_settings, "binder"),
             (self.board_pieces_settings, "binder"),
             (self.window_layout_settings, "binder"),
             (self.sound_settings, "binder"),
             (self.shortcut_settings, "binder"),
-            (self.language_settings, "binder"),
             (self.coach_settings, "binder"),
             (self.retention_settings, "binder"),
         )
@@ -857,6 +868,7 @@ class SettingsView(QWidget):
             getattr(self, 'api_settings', None),
             getattr(self, 'coach_settings', None),
             getattr(self, 'player_settings', None),
+            getattr(self, 'display_settings', None),
             getattr(self, 'theme_accent_settings', None),
             getattr(self, 'board_pieces_settings', None),
             getattr(self, 'window_layout_settings', None),
@@ -869,7 +881,6 @@ class SettingsView(QWidget):
             getattr(self, 'danger_settings', None),
             getattr(self, 'links_settings', None),
             getattr(self, 'tour_settings', None),
-            getattr(self, 'language_settings', None),
             getattr(self, 'shortcut_settings', None),
         )
         for card in cards:

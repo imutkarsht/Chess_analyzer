@@ -21,11 +21,10 @@ from src.gui.components import (
     CheckboxVariant,
     Label,
     TextRole,
-    ToastManager,
 )
 from src.gui.icons import IconStyleManager
 from src.gui.theme import ACCENT_PRESETS, AccentPreset, ThemeManager
-from src.gui.views.settings.components import SettingsBinder, SettingsForm, make_select
+from src.gui.views.settings.components import SettingsBinder, SettingsForm
 from src.gui.views.settings.theme_gallery import ThemeGallery
 from src.i18n import tr
 
@@ -58,37 +57,17 @@ class ThemeAccentSettings(QGroupBox):
         outer.addWidget(self._make_divider())
         self._add_accent_section(outer)
 
-        # Notification position remains a schema-bound settings row. Theme,
-        # tint, and accent are applied live and persisted by their own
-        # handlers so the gallery can update immediately.
+        # Icon style remains a schema-bound settings row. Theme, tint, and
+        # accent are applied live and persisted by their own handlers so the
+        # gallery can update immediately.
         self.form = SettingsForm(self)
         self.binder = SettingsBinder(self.config_manager, self.form, self)
         outer.addWidget(self.form)
-        self.toast_position_combo = self.binder.add(
-            "toast_position",
-            hint="",
-            width=None,
-            on_change=self._on_toast_position_changed,
-        )
         self.icon_style_combo = self.binder.add(
             "icon_style",
             hint="",
             width=None,
             on_change=self._on_icon_style_changed,
-        )
-        self.text_scale_combo = self.binder.add(
-            "ui_text_scale",
-            hint="",
-            width=None,
-            on_change=self._on_text_scale_changed,
-        )
-        self.font_family_combo = self.binder.add(
-            "ui_font_family",
-            make_select(),
-            choices=self._font_family_choices(),
-            hint="",
-            width=None,
-            on_change=self._on_font_family_changed,
         )
 
         self._last_runtime_mode = ThemeManager.mode()
@@ -300,41 +279,11 @@ class ThemeAccentSettings(QGroupBox):
 
     def _on_runtime_theme_changed(self, *_args) -> None:
         self._refresh_accent_presets()
-        self._sync_text_scale_selection()
-
-    def _on_toast_position_changed(self, position):
-        ToastManager.configure(position=position)
 
     def _on_icon_style_changed(self, style) -> None:
         value = str(style)
         self.config_manager.set("icon_style", value)
         IconStyleManager.set_pack(value)
-
-    def _on_text_scale_changed(self, scale_pct) -> None:
-        pct = str(scale_pct)
-        self.config_manager.set("ui_text_scale", pct)
-        ThemeManager.set_text_scale(int(pct) / 100.0)
-        self.theme_refreshed.emit()
-
-    def _on_font_family_changed(self, family) -> None:
-        value = str(family or "")
-        self.config_manager.set("ui_font_family", value)
-        ThemeManager.set_font_family(value)
-        self.theme_refreshed.emit()
-
-    def _sync_text_scale_selection(self) -> None:
-        if not hasattr(self, "text_scale_combo"):
-            return
-        active_pct = str(round(ThemeManager.text_scale() * 100))
-        if self.text_scale_combo.find_value(active_pct) >= 0:
-            self.binder._set_widget("ui_text_scale", active_pct)
-
-    @staticmethod
-    def _font_family_choices() -> list[tuple[object, str]]:
-        return [
-            ("", tr("settings.ui_font_family.choice.default")),
-            *((family, family) for family in ThemeManager.available_ui_font_families()),
-        ]
 
     @staticmethod
     def _make_divider() -> QFrame:
