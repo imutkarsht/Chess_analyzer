@@ -115,7 +115,7 @@ QPushButton:pressed {{
 
 /* Sizes */
 QPushButton[btnSize="xs"] {{
-    padding: 1px 7px;
+    padding: 2px 7px;
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
@@ -127,13 +127,13 @@ QPushButton[btnSize="sm"] {{
     font-weight: 600;
 }}
 QPushButton[btnSize="md"] {{
-    padding: 8px 16px;
+    padding: 6px 16px;
     border-radius: 6px;
     font-size: 13px;
     font-weight: 600;
 }}
 QPushButton[btnSize="lg"] {{
-    padding: 10px 22px;
+    padding: 8px 22px;
     border-radius: 8px;
     font-size: 14px;
     font-weight: 600;
@@ -534,19 +534,16 @@ QLineEdit[invalid="true"]:focus {{
 
 QLineEdit[inputSize="sm"] {{
     min-height: {INPUT_SM_H}px;
-    max-height: {INPUT_SM_H}px;
     font-size: 12px;
     padding: 0 8px;
 }}
 QLineEdit[inputSize="md"] {{
     min-height: {INPUT_MD_H}px;
-    max-height: {INPUT_MD_H}px;
     font-size: 13px;
     padding: 0 10px;
 }}
 QLineEdit[inputSize="lg"] {{
     min-height: {INPUT_LG_H}px;
-    max-height: {INPUT_LG_H}px;
     font-size: 13px;
     padding: 0 12px;
 }}
@@ -634,19 +631,16 @@ QSpinBox:disabled, QDoubleSpinBox:disabled {{
 
 QSpinBox[inputSize="sm"], QDoubleSpinBox[inputSize="sm"] {{
     min-height: {INPUT_SM_H}px;
-    max-height: {INPUT_SM_H}px;
     font-size: 12px;
     padding: 0 8px;
 }}
 QSpinBox[inputSize="md"], QDoubleSpinBox[inputSize="md"] {{
     min-height: {INPUT_MD_H}px;
-    max-height: {INPUT_MD_H}px;
     font-size: 13px;
     padding: 0 10px;
 }}
 QSpinBox[inputSize="lg"], QDoubleSpinBox[inputSize="lg"] {{
     min-height: {INPUT_LG_H}px;
-    max-height: {INPUT_LG_H}px;
     font-size: 13px;
     padding: 0 12px;
 }}

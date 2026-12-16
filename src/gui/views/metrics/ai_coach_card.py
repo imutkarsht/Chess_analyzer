@@ -195,7 +195,9 @@ class AICoachCard(MetricCard):
             on_click=self._generate_insights,
         )
         btn_analyze.setFixedWidth(220)
-        btn_analyze.setFixedHeight(38)
+        btn_analyze.setMinimumHeight(
+            max(ThemeManager.scaled_px(38), btn_analyze.minimumHeight())
+        )
         btn_analyze.setEnabled(total > 0)
         vbox.addWidget(btn_analyze, alignment=Qt.AlignmentFlag.AlignCenter)
 

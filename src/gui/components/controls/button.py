@@ -18,7 +18,7 @@ from __future__ import annotations
 from enum import StrEnum
 
 from PyQt6.QtCore import QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from src.gui.icons import IconSpec, IconStyleManager, icon_qicon
@@ -48,10 +48,10 @@ class ButtonSize(StrEnum):
 
 
 _SIZE_SPECS: dict[ButtonSize, dict[str, int]] = {
-    ButtonSize.XS: {"height": 22, "icon": 12, "font": 11, "pad_v": 1, "pad_h": 7},
+    ButtonSize.XS: {"height": 24, "icon": 12, "font": 11, "pad_v": 2, "pad_h": 7},
     ButtonSize.SM: {"height": 28, "icon": 14, "font": 12, "pad_v": 4, "pad_h": 10},
-    ButtonSize.MD: {"height": 34, "icon": 16, "font": 13, "pad_v": 8, "pad_h": 16},
-    ButtonSize.LG: {"height": 42, "icon": 18, "font": 14, "pad_v": 10, "pad_h": 22},
+    ButtonSize.MD: {"height": 34, "icon": 16, "font": 13, "pad_v": 6, "pad_h": 16},
+    ButtonSize.LG: {"height": 42, "icon": 18, "font": 14, "pad_v": 8, "pad_h": 22},
 }
 
 _ICON_POSITIONS = ("left", "right", "only")
@@ -123,10 +123,7 @@ class Button(QPushButton):
             self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         if icon_position == "only":
             self.setText("")
-            side = _SIZE_SPECS[self._size]["height"]
-            self.setFixedSize(side, side)
-        else:
-            self.setMinimumHeight(_SIZE_SPECS[self._size]["height"])
+        self._sync_minimum_height()
 
         # Theme/accent changes must retint the icon and regenerate the QSS even
         # when a parent widget forgets to call refresh_styles().
@@ -161,13 +158,12 @@ class Button(QPushButton):
 
     def set_size(self, size: ButtonSize | str) -> None:
         self._size = ButtonSize(size)
-        spec = _SIZE_SPECS[self._size]
-        if self._icon_position == "only":
-            self.setFixedSize(spec["height"], spec["height"])
-        else:
-            self.setMinimumHeight(spec["height"])
         self.refresh_styles()
         self._apply_icon()
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt override
+        super().setText(text)
+        self._sync_minimum_height()
 
     def set_accent(self, accent: str | None) -> None:
         """Override the palette accent for this instance only."""
@@ -246,7 +242,28 @@ class Button(QPushButton):
             self._apply_style_overrides()
         self.style().unpolish(self)
         self.style().polish(self)
+        self._sync_minimum_height()
         self._apply_icon()
+
+    def _effective_font(self) -> QFont:
+        font = QFont(self.font())
+        base_font_px = (
+            self._font_size
+            if self._font_size is not None
+            else _SIZE_SPECS[self._size]["font"]
+        )
+        font.setPixelSize(ThemeManager.scaled_px(base_font_px))
+        return font
+
+    def _sync_minimum_height(self) -> None:
+        spec = _SIZE_SPECS[self._size]
+        base_height = ThemeManager.scaled_px(spec["height"])
+        if self._icon_position == "only":
+            self.setFixedSize(base_height, base_height)
+            return
+        text_height = ThemeManager.measure_text_height(self._effective_font(), self.text())
+        chrome = 2 * ThemeManager.scaled_px(spec["pad_v"], minimum=1) + 2
+        self.setMinimumHeight(max(base_height, text_height + chrome))
 
     def _publish_style_properties(self) -> None:
         self.setProperty("btnVariant", self._variant.value)

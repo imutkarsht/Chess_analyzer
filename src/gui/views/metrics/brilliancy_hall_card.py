@@ -217,11 +217,10 @@ class BrilliancyHallCard(MetricCard):
         btn_analyze = Button(
             tr("stats.brilliancy.analyze_btn"),
             ButtonVariant.OUTLINED,
-            ButtonSize.SM,
+            ButtonSize.XS,
             accent=Styles.COLOR_BRILLIANT,
             tooltip=tr("stats.brilliancy.analyze_tooltip"),
         )
-        btn_analyze.setFixedHeight(24)
         r_layout.addWidget(btn_analyze)
         btn_analyze.clicked.connect(on_click)
 

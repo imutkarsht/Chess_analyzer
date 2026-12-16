@@ -30,6 +30,7 @@ from src.gui.components import (
 )
 from src.gui.dialogs.load_game import OnlineFetchPanel, PgnFilePanel, PgnTextPanel
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 from src.utils.logger import logger
 
@@ -104,7 +105,7 @@ class LoadGamePanel(QWidget):
         self.tabs.set_tab_tooltip(0, tr("dialog.load_game.tab.online_tooltip"))
         self.tabs.set_tab_tooltip(1, tr("dialog.load_game.tab.pgn_tooltip"))
         self.tabs.current_changed.connect(self._on_tab_index_changed)
-        self.tabs.setFixedHeight(44)
+        self.tabs.setMinimumHeight(ThemeManager.scaled_px(44))
         layout.addWidget(self.tabs, 1)
         return bar
 

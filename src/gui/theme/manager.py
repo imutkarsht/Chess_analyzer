@@ -1,10 +1,11 @@
+import math
 import re
 import weakref
 from dataclasses import dataclass
 
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, pyqtSignal
-from PyQt6.QtGui import QColor, QFontDatabase
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics
 from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
 from src.constants import DEFAULT_ACCENT, DEFAULT_BOARD_THEME
@@ -193,6 +194,27 @@ class ThemeManager(QObject):
     def scaled_px(cls, base_px: int | float, *, minimum: int = 8) -> int:
         """Scale a pixel metric using the active UI text scale."""
         return scale_px(base_px, cls._text_scale, minimum=minimum)
+
+    @classmethod
+    def measure_text_height(
+        cls,
+        font: QFont | None,
+        text: str = "",
+        *,
+        extra_pad: int = 2,
+    ) -> int:
+        """Return vertical content height including fallback-script glyph overhangs."""
+        base_font = font if font is not None else QFont()
+        metrics = QFontMetrics(base_font)
+        height = max(metrics.height(), metrics.lineSpacing())
+        sample = text.strip()
+        if sample:
+            tight = metrics.tightBoundingRect(sample)
+            top_overhang = max(0, math.ceil(-tight.top() - metrics.ascent()))
+            bottom_overhang = max(0, math.ceil(tight.bottom() - metrics.descent()))
+            symmetric_height = metrics.height() + 2 * max(top_overhang, bottom_overhang)
+            height = max(height, math.ceil(tight.height()) + extra_pad, symmetric_height)
+        return height
 
     @classmethod
     def font_family(cls) -> str:

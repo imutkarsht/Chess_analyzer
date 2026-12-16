@@ -2,6 +2,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
 from src.gui.components import Button, ButtonVariant, Label, StatusBadge, TextRole
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 
 
@@ -21,7 +22,7 @@ class WizardNavBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("WizardNavBar")
-        self.setFixedHeight(56)
+        self.setMinimumHeight(ThemeManager.scaled_px(56))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(20, 8, 20, 8)
@@ -60,11 +61,15 @@ class WizardNavBar(QWidget):
         layout.addWidget(self.skip_btn)
 
         self.back_btn = Button(tr("action.back"), ButtonVariant.FILLED)
-        self.back_btn.setFixedHeight(36)
+        self.back_btn.setMinimumHeight(
+            max(ThemeManager.scaled_px(36), self.back_btn.minimumHeight())
+        )
         layout.addWidget(self.back_btn)
 
         self.next_btn = Button(tr("action.next"), ButtonVariant.PRIMARY)
-        self.next_btn.setFixedHeight(36)
+        self.next_btn.setMinimumHeight(
+            max(ThemeManager.scaled_px(36), self.next_btn.minimumHeight())
+        )
         layout.addWidget(self.next_btn)
 
         self.refresh_theme()

@@ -8,10 +8,10 @@ from src.gui.theme import ThemeManager
 
 class _ButtonMixin:
     _BUTTON_SIZES = {
-        "xs": {"font": 11, "pad_v": 1, "pad_h": 7, "radius": 4, "weight": 600},
+        "xs": {"font": 11, "pad_v": 2, "pad_h": 7, "radius": 4, "weight": 600},
         "sm": {"font": 12, "pad_v": 4, "pad_h": 10, "radius": 6, "weight": 600},
-        "md": {"font": 13, "pad_v": 8, "pad_h": 16, "radius": 6, "weight": 600},
-        "lg": {"font": 14, "pad_v": 10, "pad_h": 22, "radius": 8, "weight": 600},
+        "md": {"font": 13, "pad_v": 6, "pad_h": 16, "radius": 6, "weight": 600},
+        "lg": {"font": 14, "pad_v": 8, "pad_h": 22, "radius": 8, "weight": 600},
     }
 
     @classmethod
