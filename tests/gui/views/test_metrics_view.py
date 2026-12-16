@@ -740,6 +740,22 @@ def test_static_chart_cards_render_pixmap_widgets(qapp, qtbot):
     assert quality.findChildren(FigureCanvasQTAgg) == []
 
 
+def test_donut_chart_renders_non_latin_center_text_via_qt_overlay(qapp, qtbot):
+    """Complex scripts like Hindi render through Qt QPainter instead of Matplotlib FT2Font."""
+    from src.gui.metrics.charts import ChartCenterOverlay, create_donut_figure, fig_to_widget
+
+    fig = create_donut_figure([42, 29], ["#22c55e", "#ef4444"], center_text="71\nजीत")
+    assert [t.get_text() for t in fig.axes[0].texts if t.get_text()] == []
+    overlay = getattr(fig, "_qt_center_overlay", None)
+    assert isinstance(overlay, ChartCenterOverlay)
+    assert overlay.text == "71\nजीत"
+
+    widget = fig_to_widget(fig)
+    qtbot.addWidget(widget)
+    widget.resize(260, 220)
+    assert not widget.grab().isNull()
+
+
 def test_metrics_tour_ready_handles_deleted_dashboard_containers(qapp, qtbot):
     """Metrics tour readiness never crashes on a torn-down or deleted container."""
     from types import SimpleNamespace

@@ -25,6 +25,7 @@ class LegendList(QWidget):
         super().__init__(parent)
         Styles.apply_transparent(self, borderless=False)
         self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 2, 0, 2)
         self._layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self._layout.setSpacing(spacing)
 

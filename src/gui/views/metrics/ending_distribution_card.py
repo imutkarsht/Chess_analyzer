@@ -141,7 +141,7 @@ class EndingDistributionCard(MetricCard):
             sizes,
             colors,
             center_text,
-            figsize=(3.5, 3.0),
+            figsize=(2.8, 2.8),
             text_color=Styles.COLOR_TEXT_PRIMARY,
         )
         chart = fig_to_widget(fig)
@@ -150,7 +150,7 @@ class EndingDistributionCard(MetricCard):
 
         chart_row = QHBoxLayout()
         chart_row.setContentsMargins(0, 0, 0, 0)
-        chart_row.addWidget(chart, stretch=3)
+        chart_row.addWidget(chart, stretch=2)
 
         # Legend Sidebar
         legend = LegendList(spacing=6)
