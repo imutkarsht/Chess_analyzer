@@ -75,6 +75,7 @@ Pre-configure your usernames to make loading games faster:
 ### D. Appearance & Audio
 
 - **Accent Color**: Select an accent color in **Settings > Appearance**. Changing the color updates the entire UI in real time.
+- **Text Size & UI Font**: Adjust **Text size** (`90%`–`155%`) or pick an installed **UI font** (**System default** by default) under **Settings > Appearance**. Both apply live without restarting, and you can also zoom text anytime with `Ctrl+=` / `Ctrl++` (larger), `Ctrl+-` (smaller), and `Ctrl+0` (reset to `100%`).
 - **Board & Piece Themes**: Select a board theme (Green, Blue, Brown, Gray, Purple, Teal, Cherry, Neon) and piece set (cburnett, merida, alpha, cardinal, chess7) to update the visual board immediately. New installs start on the warm **Brown** theme.
 - **Board Display**: Toggle coordinates and move-quality badges independently; both apply live to the Analysis and Explorer boards.
 - **Custom SVG Theme Import**: You can import any folder of 12 SVG piece images (`wk.svg`, `wK.svg`, `white-king.svg`, etc.) in Appearance Settings. Filenames are matched case-insensitively, and each piece is rendered inside its own board square, so artwork can never spill into a neighbouring square. Imported themes can be deleted from the Pieces gallery; the built-in Standard theme cannot be deleted.

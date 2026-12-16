@@ -4,6 +4,7 @@
 
 ### Features
 
+- **UI text scaling and font selector**: adjust interface text size across presets (`90%`, `100%`, `115%`, `125%`, `140%`, `155%`) or choose any installed **UI font** (with **System default** fallback) under Settings → Appearance. Both apply live without restart, preserve monospace alignment on numeric/move surfaces, and support `Ctrl+=` / `Ctrl++`, `Ctrl+-`, and `Ctrl+0` zoom shortcuts.
 - **Extended sound system**: new **Stone** and **Soft** sound packs alongside Classic Wood, per-category sound controls with cue previews under Settings → Appearance → Sound & Feedback, and folder-based import of custom sound packs.
 - **Board surface textures**: choose between `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` textures over any board color theme with a live **Texture strength** (`0–100%`) slider under Settings → Appearance → Board & Pieces; applies live across analysis/explorer boards, mini boards, previews, and share reports.
 - **Polyglot book library**: manage multiple `.bin` books with enable/disable toggles, priority ordering, active-book selection, and First-match or Merge lookup. Existing single-path configs migrate automatically.
@@ -21,6 +22,7 @@
 
 ### Bug Fixes
 
+- **Prevent scaled-text window overflow on startup**: capped `ElidedLabel`'s minimum width and switched Explorer's header opening badge to `ElidedLabel`, so long opening text or enlarged text scales (`125%`–`155%`) no longer push `MainWindow` wider than the screen on launch.
 - **Stable Explorer move classification**: classification now runs in a dedicated background worker with the same depth, time cap, and Multi-PV settings as full analysis. It never moves the board, continues across navigation and new moves, resumes after leaving the page, retries orphaned pending entries, and shuts down cleanly on exit.
 - **Polyglot book matching correctness**: book checks now use the position before the move, ignore zero-weight entries, sort weighted candidates, support multiple enabled books and Chess960 boards, and expose candidate weights on book results.
 - **ECO move rows elide long opening names** instead of forcing horizontal scrolling.

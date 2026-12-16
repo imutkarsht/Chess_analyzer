@@ -174,6 +174,20 @@ Do not add theme-specific branches to `ThemeManager.set_mode()`.
 Accent tint is a modifier, not a bundle: `tint_enabled` rebuilds the active
 Light or Dark palette from the live accent in `bundles/tinted.py`.
 
+UI text scaling (`ui_text_scale`, presets `90%`–`155%`) and UI font selection
+(`ui_font_family`, empty string = OS default) flow through `ThemeManager`:
+
+- `ThemeManager.set_text_scale()`, `set_font_family()`, and
+  `apply_typography_preferences()` update the base `QApplication` font, scale
+  `ROLE_SPECS` / `ALLOWED_SIZES`, scale `font-size: <N>px` and `{INPUT_*_H}`
+  tokens during QSS compilation, and emit `theme_changed`. Output at `100%` +
+  System default stays byte-identical.
+- Painted widgets, custom controls, delegates, and inline HTML fragments must
+  route explicit pixel font sizes and tight container heights through
+  `ThemeManager.scaled_px()` (and recompute heights in `refresh_styles()`),
+  keeping `MONO_FAMILIES` for tabular numeric/move displays and keeping board
+  coordinates proportional to board size.
+
 ## Board and live engine
 
 - `Board` is the single configurable board used across Analysis, Explorer, and
@@ -195,3 +209,6 @@ Light or Dark palette from the live accent in `bundles/tinted.py`.
 - New installs use `DEFAULT_BOARD_THEME`, `DEFAULT_BOARD_TEXTURE`, and
   `DEFAULT_BOARD_TEXTURE_STRENGTH` from `src/constants.py`. Keep fallbacks
   wired to that constant, never a literal theme name.
+- Horizontal toolbars/headers with variable-length labels must use
+  `ElidedLabel` (whose `minimumSizeHint()` stays bounded) so enlarged text
+  scales or long opening names never push `MainWindow` wider than the screen.
