@@ -271,6 +271,104 @@ class TestGroqService:
         assert "Avg think time — White: 5.0s" in user_msg
         assert "Never invent" in user_msg
 
+    def test_generate_summary_uses_active_catalog_section_labels(
+        self, fake_config, monkeypatch, tmp_path
+    ):
+        """Non-English catalogs drive both the LLM system language and section labels."""
+        import json
+
+        from src.i18n import runtime
+
+        (tmp_path / "en").mkdir()
+        (tmp_path / "hi").mkdir()
+        (tmp_path / "languages.json").write_text(
+            json.dumps(
+                {
+                    "en": {"native": "English", "english": "English", "status": "source"},
+                    "hi": {"native": "हिन्दी", "english": "Hindi", "status": "preview"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        en_coach = {
+            "coach.summary.section_game_comment": "Game Comment",
+            "coach.summary.section_summary": "Summary",
+        }
+        hi_coach = {
+            "coach.summary.section_game_comment": "खेल टिप्पणी",
+            "coach.summary.section_summary": "सारांश",
+        }
+        (tmp_path / "en" / "coach.json").write_text(json.dumps(en_coach), encoding="utf-8")
+        (tmp_path / "hi" / "coach.json").write_text(json.dumps(hi_coach), encoding="utf-8")
+
+        fake_config(_FakeProfile(provider="groq", api_key="k", model="m"))
+        sent = {}
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(reply="ok", request_capture=sent),
+        )
+        try:
+            runtime.set_catalog_root(tmp_path)
+            runtime.set_language("hi")
+            service = GroqService()
+            service.generate_summary("1. e4 e5", "analysis")
+
+            system_msg = sent["messages"][0]["content"]
+            user_msg = sent["messages"][-1]["content"]
+            assert "Hindi" in system_msg
+            assert "खेल टिप्पणी:" in user_msg
+            assert "सारांश:" in user_msg
+        finally:
+            runtime.set_catalog_root(None)
+            runtime.set_language("en")
+
+    def test_generate_coach_insights_preserves_markdown_headings_for_non_english(
+        self, fake_config, monkeypatch, tmp_path
+    ):
+        """Non-English insight prompts keep the parser delimiters in English."""
+        import json
+
+        from src.i18n import runtime
+
+        (tmp_path / "en").mkdir()
+        (tmp_path / "hi").mkdir()
+        (tmp_path / "languages.json").write_text(
+            json.dumps(
+                {
+                    "en": {"native": "English", "english": "English", "status": "source"},
+                    "hi": {"native": "हिन्दी", "english": "Hindi", "status": "preview"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (tmp_path / "en" / "coach.json").write_text(
+            json.dumps({"coach.summary.section_summary": "Summary"}), encoding="utf-8"
+        )
+        (tmp_path / "hi" / "coach.json").write_text(
+            json.dumps({"coach.summary.section_summary": "सारांश"}), encoding="utf-8"
+        )
+
+        fake_config(_FakeProfile(provider="groq", api_key="k", model="m"))
+        sent = {}
+        monkeypatch.setattr(
+            "src.backend.services.groq_service.OpenAI",
+            make_openai_client(reply="ok", request_capture=sent),
+        )
+        try:
+            runtime.set_catalog_root(tmp_path)
+            runtime.set_language("hi")
+            service = GroqService()
+            service.generate_coach_insights("stats dossier")
+
+            system_msg = sent["messages"][0]["content"]
+            assert "Hindi" in system_msg
+            assert "### Strengths & Superpowers" in system_msg
+            assert "### Critical Leaks & Blindspots" in system_msg
+            assert "### Personalized Training Prescription" in system_msg
+        finally:
+            runtime.set_catalog_root(None)
+            runtime.set_language("en")
+
 
 # ---------------------------------------------------------------------------
 # _is_placeholder_key — secret template detection

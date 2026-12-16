@@ -145,3 +145,51 @@ def test_llm_language_follows_the_active_ui_language(monkeypatch):
         assert _detect_ui_language() == "English"
     finally:
         runtime.reset()
+
+
+def test_llm_language_and_section_labels_use_catalog(tmp_path):
+    """Any language in languages.json resolves its name and section labels from the catalog."""
+    _write(
+        tmp_path / "languages.json",
+        {
+            "en": {"native": "English", "english": "English", "status": "source"},
+            "hi": {"native": "हिन्दी", "english": "Hindi", "status": "preview"},
+            "de": {"native": "Deutsch", "english": "German", "status": "preview"},
+        },
+    )
+    _write(
+        tmp_path / "en" / "coach.json",
+        {
+            "coach.summary.section_game_comment": "Game Comment",
+            "coach.summary.section_summary": "Summary",
+        },
+    )
+    _write(
+        tmp_path / "hi" / "coach.json",
+        {
+            "coach.summary.section_game_comment": "खेल टिप्पणी",
+            "coach.summary.section_summary": "सारांश",
+        },
+    )
+    _write(tmp_path / "de" / "coach.json", {"coach.marker": "Ja"})
+
+    try:
+        from src.backend.services.groq_service import GroqService, _detect_ui_language
+
+        runtime.set_catalog_root(tmp_path)
+        runtime.set_language("hi")
+        assert _detect_ui_language() == "Hindi"
+        assert GroqService._section_labels() == {
+            "game_comment": "खेल टिप्पणी",
+            "summary": "सारांश",
+        }
+
+        runtime.set_language("de")
+        assert _detect_ui_language() == "German"
+        assert GroqService._section_labels() == {
+            "game_comment": "Spielkommentar",
+            "summary": "Zusammenfassung",
+        }
+    finally:
+        runtime.set_catalog_root(None)
+        runtime.set_language("en")

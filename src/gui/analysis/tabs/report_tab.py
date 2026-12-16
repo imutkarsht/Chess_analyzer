@@ -36,6 +36,7 @@ from src.gui.styles import Styles
 from src.gui.tactics_meta import classification_label, classification_tone
 from src.gui.theme import ThemeManager
 from src.gui.utils.layout import clear_layout
+from src.gui.utils.result_ui import format_termination_description
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.i18n import tr
 from src.utils.logger import logger
@@ -128,8 +129,12 @@ class ReportTab(QWidget):
         self.accuracy_layout.setContentsMargins(0, 4, 0, 4)
         self.accuracy_layout.setSpacing(16)
 
-        self.w_circular_acc = CircularAccuracyWidget(side="White", accuracy=0.0, acpl=None)
-        self.b_circular_acc = CircularAccuracyWidget(side="Black", accuracy=0.0, acpl=None)
+        self.w_circular_acc = CircularAccuracyWidget(
+            side=tr("dialog.promotion.white"), accuracy=0.0, acpl=None
+        )
+        self.b_circular_acc = CircularAccuracyWidget(
+            side=tr("dialog.promotion.black"), accuracy=0.0, acpl=None
+        )
         self.accuracy_layout.addWidget(self.w_circular_acc)
         self.accuracy_layout.addWidget(self.b_circular_acc)
 
@@ -188,7 +193,7 @@ class ReportTab(QWidget):
         w_name = meta.white or tr("dialog.promotion.white")
         b_name = meta.black or tr("dialog.promotion.black")
 
-        _term_mode, term_desc = detect_termination(
+        term_mode, term_desc = detect_termination(
             headers={
                 "Result": meta.result,
                 "White": w_name,
@@ -198,12 +203,19 @@ class ReportTab(QWidget):
             moves=getattr(game, "moves", []) or [],
             starting_fen=meta.starting_fen,
         )
+        localized_term = format_termination_description(
+            term_mode,
+            meta.result,
+            w_name,
+            b_name,
+            fallback=term_desc,
+        )
 
         res_color = self._get_result_color(meta, user_side)
         res_px = ThemeManager.scaled_px(13)
         term_px = ThemeManager.scaled_px(12)
         self.result_banner_lbl.setText(
-            f"<span style='color: {res_color}; font-weight: 800; font-size: {res_px}px;'>{meta.result}</span> &nbsp;<span style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: {term_px}px; font-weight: 500;'>{term_desc}</span>"
+            f"<span style='color: {res_color}; font-weight: 800; font-size: {res_px}px;'>{meta.result}</span> &nbsp;<span style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: {term_px}px; font-weight: 500;'>{localized_term}</span>"
         )
 
         opening = meta.opening or tr("analysis.report.unknown_opening")

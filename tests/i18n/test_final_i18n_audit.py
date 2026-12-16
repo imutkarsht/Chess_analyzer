@@ -220,3 +220,108 @@ def test_external_data_passthrough_untouched_across_locales(
     finally:
         runtime.set_catalog_root(None)
         runtime.set_language("en")
+
+
+def test_termination_tactics_and_report_widgets_localize(
+    qapp, qtbot, isolated_chrome_env: Path
+):
+    """Termination banners, history items, ReportTab gauges, and TacticsTab localize cleanly."""
+    from src.backend.analysis.tactics.report import GameTacticEntry, GameTacticsReport
+    from src.gui.analysis.tabs.report_tab import ReportTab
+    from src.gui.analysis.tabs.tactics_tab import TacticsTab
+    from src.gui.components import Label
+    from src.gui.components.lists.game_list_item_widget import GameListItemWidget
+    from src.gui.utils.result_ui import format_termination_description
+
+    catalog_copy = isolated_chrome_env / "catalog_extra"
+    shutil.copytree(CATALOG_DIR, catalog_copy)
+    languages = json.loads((catalog_copy / "languages.json").read_text("utf-8"))
+    languages["fr"] = {"native": "Français", "english": "French", "status": "preview"}
+    (catalog_copy / "languages.json").write_text(json.dumps(languages), encoding="utf-8")
+
+    fr_dir = catalog_copy / "fr"
+    shutil.copytree(catalog_copy / "en", fr_dir)
+    common_fr = json.loads((fr_dir / "common.json").read_text("utf-8"))
+    common_fr["game.termination.resignation.winner"] = "{winner} a gagné par abandon"
+    common_fr["game.termination.stalemate"] = "Nulle par pat"
+    (fr_dir / "common.json").write_text(json.dumps(common_fr), encoding="utf-8")
+
+    dialogs_fr = json.loads((fr_dir / "dialogs.json").read_text("utf-8"))
+    dialogs_fr["dialog.promotion.white"] = "Blancs"
+    dialogs_fr["dialog.promotion.black"] = "Noirs"
+    (fr_dir / "dialogs.json").write_text(json.dumps(dialogs_fr), encoding="utf-8")
+
+    coach_fr = json.loads((fr_dir / "coach.json").read_text("utf-8"))
+    coach_fr["tactics.section.executed"] = "Tactiques réussies"
+    coach_fr["tactics.summary.executed"] = "{count} réussie"
+    coach_fr["report.acpl_value"] = "ACPL fr {value}"
+    coach_fr["report.acpl_empty"] = "ACPL vide"
+    (fr_dir / "coach.json").write_text(json.dumps(coach_fr), encoding="utf-8")
+
+    try:
+        runtime.set_catalog_root(catalog_copy)
+        runtime.set_language("fr")
+
+        assert (
+            format_termination_description("resignation", "0-1", "Alice", "Bob")
+            == "Bob a gagné par abandon"
+        )
+        assert format_termination_description("stalemate", "1/2-1/2") == "Nulle par pat"
+
+        # Pre-saved English termination_description still localizes when mode is stored.
+        game = GameAnalysis(
+            game_id="term-test",
+            metadata=GameMetadata(
+                white="Alice",
+                black="Bob",
+                result="0-1",
+                termination_mode="resignation",
+                termination_description="Bob won by resignation",
+            ),
+            moves=[],
+            summary={"white": {"accuracy": 88.0, "acpl": 22}, "black": {"accuracy": 91.0}},
+        )
+        item = GameListItemWidget(game, usernames=[], view_mode="detailed")
+        qtbot.addWidget(item)
+        item_labels = {lbl.text() for lbl in item.findChildren(Label)}
+        assert "Bob a gagné par abandon" in item_labels
+
+        report_tab = ReportTab()
+        qtbot.addWidget(report_tab)
+        report_tab.render(game, user_side="white")
+        assert "Bob a gagné par abandon" in report_tab.result_banner_lbl.text()
+        assert report_tab.w_circular_acc.side_label.text() == "Blancs"
+        assert report_tab.b_circular_acc.side_label.text() == "Noirs"
+        assert report_tab.w_circular_acc.acpl_label.text() == "ACPL fr 22"
+        assert report_tab.b_circular_acc.acpl_label.text() == "ACPL vide"
+
+        tactics_tab = TacticsTab()
+        qtbot.addWidget(tactics_tab)
+        assert tactics_tab.side_control._buttons["white"].text() == "Blancs"
+        assert tactics_tab.side_control._buttons["black"].text() == "Noirs"
+        tactics_tab.set_reports(
+            {
+                "white": GameTacticsReport(
+                    side="white",
+                    executed=(
+                        GameTacticEntry(
+                            role="executed",
+                            motif="fork",
+                            move_index=0,
+                            ply=0,
+                            move_label="1. e4",
+                            summary="fork",
+                        ),
+                    ),
+                )
+            },
+            "white",
+            {"white": "Alice", "black": "Bob"},
+            "1-0",
+        )
+        tactics_labels = {lbl.text() for lbl in tactics_tab.findChildren(Label)}
+        assert "TACTIQUES RÉUSSIES" in tactics_labels
+        assert tactics_tab.summary_label.text() == "1 réussie"
+    finally:
+        runtime.set_catalog_root(None)
+        runtime.set_language("en")

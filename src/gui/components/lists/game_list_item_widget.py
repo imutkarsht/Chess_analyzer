@@ -30,6 +30,7 @@ from src.gui.icons import HAS_QTAWESOME, IconSpec
 from src.gui.styles import Styles
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.utils.assets import asset_path, icon_path
+from src.gui.utils.result_ui import format_termination_description
 from src.i18n import tr, trn
 from src.utils.time_control import classify_time_control, format_time_control
 
@@ -408,8 +409,15 @@ class GameListItemWidget(QWidget):
             )
 
         if term_desc and term_desc.lower() != "normal":
+            display_term = format_termination_description(
+                term_mode,
+                game.metadata.result,
+                game.metadata.white,
+                game.metadata.black,
+                fallback=term_desc,
+            )
             term_icon = self._get_termination_icon(term_mode or term_desc)
-            term_widget = self._create_meta_item(term_icon, term_desc)
+            term_widget = self._create_meta_item(term_icon, display_term)
             meta_layout.addWidget(term_widget)
 
         meta_layout.addStretch()

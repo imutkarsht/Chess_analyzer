@@ -60,6 +60,7 @@ _LANG_NAMES: dict[str, str] = {
     "sk": "Slovak",
     "hu": "Hungarian",
     "ro": "Romanian",
+    "hi": "Hindi",
 }
 
 # Localised section labels for the AI summary. Keys are the language
@@ -91,7 +92,14 @@ def _detect_ui_locale_code() -> str:
 
 def _detect_ui_language() -> str:
     """Human-readable name for the active interface language."""
-    return _LANG_NAMES.get(_detect_ui_locale_code(), "English")
+    from src.i18n.locales import load_languages
+    from src.i18n.runtime import catalog_root
+
+    code = _detect_ui_locale_code()
+    entry = load_languages(catalog_root()).get(code)
+    if isinstance(entry, dict) and entry.get("english"):
+        return str(entry["english"])
+    return _LANG_NAMES.get(code, "English")
 
 
 # ---------------------------------------------------------------------------
@@ -503,10 +511,22 @@ class GroqService:
     def _section_labels() -> dict[str, str]:
         """Return the section-label translations for the active UI locale.
 
-        Falls back to English for any language we don't ship labels for.
+        Prefers catalog translations (``coach.json``), falling back to legacy
+        static labels for languages without a catalog pack yet, then English.
         """
+        from src.i18n import tr
+
         code = GroqService._lang_code()
-        return _SECTION_LABELS.get(code, _SECTION_LABELS["en"])
+        defaults = _SECTION_LABELS["en"]
+        game_comment = tr("coach.summary.section_game_comment")
+        summary = tr("coach.summary.section_summary")
+        legacy = _SECTION_LABELS.get(code)
+        if legacy is not None:
+            if game_comment == defaults["game_comment"]:
+                game_comment = legacy["game_comment"]
+            if summary == defaults["summary"]:
+                summary = legacy["summary"]
+        return {"game_comment": game_comment, "summary": summary}
 
     # ------------------------------------------------------------------
     # Public prompts
@@ -579,7 +599,16 @@ class GroqService:
             f"{clock_section}\n"
             f"MOVES (PGN):\n{pgn_text}"
         )
-        return self._chat(prompt, system=self._lang_instruction())
+        system = self._lang_instruction()
+        if system:
+            system = (
+                f"{system} Keep the three exact markdown heading lines "
+                '"### Strengths & Superpowers", "### Critical Leaks & Blindspots", '
+                'and "### Personalized Training Prescription" unchanged in English '
+                "so the app can parse them; write all bullet titles and prose in "
+                f"{_detect_ui_language()}."
+            )
+        return self._chat(prompt, system=system)
 
     def explain_move(
         self,
@@ -663,4 +692,13 @@ class GroqService:
             "- Keep the tone professional, direct, analytical, and encouraging.\n"
             "- Do NOT include conversational pleasantries, introductory greetings, or sign-offs."
         )
-        return self._chat(prompt, system=self._lang_instruction())
+        system = self._lang_instruction()
+        if system:
+            system = (
+                f"{system} Keep the three exact markdown heading lines "
+                '"### Strengths & Superpowers", "### Critical Leaks & Blindspots", '
+                'and "### Personalized Training Prescription" unchanged in English '
+                "so the app can parse them; write all bullet titles and prose in "
+                f"{_detect_ui_language()}."
+            )
+        return self._chat(prompt, system=system)

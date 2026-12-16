@@ -11,6 +11,8 @@ Presentation only: the data comes from ``tactics.report`` and all colours from
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
@@ -163,12 +165,12 @@ class TacticsTab(QWidget):
 
     move_requested = pyqtSignal(int)
 
-    SECTIONS: tuple[tuple[str, str], ...] = (
-        ("executed", "Executed Tactics"),
-        ("allowed", "Tactics Allowed"),
-        ("missed", "Tactics Missed"),
-        ("lost", "Pieces Lost"),
-        ("won", "Pieces Won"),
+    SECTIONS: tuple[tuple[str, Callable[[], str]], ...] = (
+        ("executed", lambda: tr("tactics.section.executed")),
+        ("allowed", lambda: tr("tactics.section.allowed")),
+        ("missed", lambda: tr("tactics.section.missed")),
+        ("lost", lambda: tr("tactics.section.lost")),
+        ("won", lambda: tr("tactics.section.won")),
     )
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -178,14 +180,14 @@ class TacticsTab(QWidget):
         self._result = ""
         self._selected_move: int | None = None
         self._rows: list[TacticRow] = []
-        self._empty_message = "Analyze this game to reveal its tactics."
+        self._empty_message = tr("empty.tactics.analyze_game")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
         self.side_control = SegmentedControl(
-            (("White", "white"), ("Black", "black")),
+            ((tr("dialog.promotion.white"), "white"), (tr("dialog.promotion.black"), "black")),
             value="white",
             expand_items=True,
         )
@@ -283,10 +285,10 @@ class TacticsTab(QWidget):
             return
 
         self._render_summary(report)
-        for key, title in self.SECTIONS:
+        for key, title_fn in self.SECTIONS:
             entries = getattr(report, key)
             if entries:
-                self._render_section(title, entries)
+                self._render_section(title_fn(), entries)
 
         self.content_layout.addStretch(1)
         selected = self._selected_move if self._selected_move is not None else -1
@@ -295,16 +297,16 @@ class TacticsTab(QWidget):
     def _render_summary(self, report: GameTacticsReport) -> None:
         summary = report.summary
         parts: list[str] = []
-        for key, label in (
-            ("executed", "executed"),
-            ("allowed", "allowed"),
-            ("missed", "missed"),
-            ("lost", "lost"),
-            ("won", "won"),
+        for key, label_fn in (
+            ("executed", lambda count: tr("tactics.summary.executed", count=count)),
+            ("allowed", lambda count: tr("tactics.summary.allowed", count=count)),
+            ("missed", lambda count: tr("tactics.summary.missed", count=count)),
+            ("lost", lambda count: tr("tactics.summary.lost", count=count)),
+            ("won", lambda count: tr("tactics.summary.won", count=count)),
         ):
             count = summary[key]
             if count:
-                parts.append(f"{count} {label}")
+                parts.append(label_fn(count))
         self.summary_label.setText(" · ".join(parts))
 
     def _render_section(

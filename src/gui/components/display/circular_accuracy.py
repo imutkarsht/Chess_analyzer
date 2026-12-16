@@ -10,6 +10,7 @@ from src.gui.components.display.label import Label
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextRole, TextTone
+from src.i18n import tr
 
 
 class CircularArcGauge(QWidget):
@@ -64,9 +65,9 @@ class CircularArcGauge(QWidget):
 class CircularAccuracyWidget(QWidget):
     """Centered accuracy gauge unit (Gauge + Side Title + ACPL)."""
 
-    def __init__(self, side="White", accuracy=0.0, acpl=None, parent=None):
+    def __init__(self, side: str | None = None, accuracy=0.0, acpl=None, parent=None):
         super().__init__(parent)
-        self.side = side
+        self.side = side if side is not None else tr("dialog.promotion.white")
         self.accuracy = accuracy
         self.acpl = acpl
 
@@ -85,7 +86,11 @@ class CircularAccuracyWidget(QWidget):
         layout.addWidget(self.side_label)
 
         # ACPL Label ("ACPL 18")
-        acpl_str = f"ACPL {self.acpl:.0f}" if self.acpl is not None else "ACPL -"
+        acpl_str = (
+            tr("report.acpl_value", value=f"{self.acpl:.0f}")
+            if self.acpl is not None
+            else tr("report.acpl_empty")
+        )
         self.acpl_label = Label(acpl_str, role=TextRole.MICRO, tone=TextTone.MUTED)
         self.acpl_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.acpl_label)
@@ -94,7 +99,11 @@ class CircularAccuracyWidget(QWidget):
         self.accuracy = accuracy
         self.acpl = acpl
         self.gauge.set_accuracy(accuracy)
-        acpl_str = f"ACPL {self.acpl:.0f}" if self.acpl is not None else "ACPL -"
+        acpl_str = (
+            tr("report.acpl_value", value=f"{self.acpl:.0f}")
+            if self.acpl is not None
+            else tr("report.acpl_empty")
+        )
         self.acpl_label.setText(acpl_str)
 
     def refresh_styles(self):

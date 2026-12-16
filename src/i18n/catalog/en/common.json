@@ -27,5 +27,22 @@
   "classification.miss.name": "Miss",
   "classification.mistake.name": "Mistake",
   "common.loading": "Loading...",
-  "common.vs": "vs"
+  "common.vs": "vs",
+  "game.termination.abandonment.generic": "Game abandoned",
+  "game.termination.abandonment.winner": "{winner} won - game abandoned",
+  "game.termination.agreed_draw": "Drawn by agreement",
+  "game.termination.checkmate.generic": "Game won by checkmate",
+  "game.termination.checkmate.winner": "{winner} won by checkmate",
+  "game.termination.fifty_moves": "Drawn by 50-move rule",
+  "game.termination.insufficient_material": "Drawn by insufficient material",
+  "game.termination.repetition": "Drawn by repetition",
+  "game.termination.resignation.generic": "Game won by resignation",
+  "game.termination.resignation.winner": "{winner} won by resignation",
+  "game.termination.rules_violation.generic": "Game won by rules violation",
+  "game.termination.rules_violation.winner": "{winner} won by rules violation",
+  "game.termination.stalemate": "Drawn by stalemate",
+  "game.termination.timeout.generic": "Game won on time",
+  "game.termination.timeout.winner": "{winner} won on time",
+  "game.termination.timeout_insufficient": "Drawn on time (insufficient material)",
+  "game.termination.unterminated": "Game unterminated"
 }

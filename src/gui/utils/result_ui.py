@@ -49,3 +49,59 @@ def result_display(result: str | None, termination_mode: str | None) -> str:
         if suffix
         else outcome
     )
+
+
+_TERMINATION_DRAW_FORMATTERS = {
+    "stalemate": lambda: tr("game.termination.stalemate"),
+    "insufficient_material": lambda: tr("game.termination.insufficient_material"),
+    "threefold_repetition": lambda: tr("game.termination.repetition"),
+    "fifty_moves": lambda: tr("game.termination.fifty_moves"),
+    "timeout_insufficient": lambda: tr("game.termination.timeout_insufficient"),
+    "agreed_draw": lambda: tr("game.termination.agreed_draw"),
+    "unterminated": lambda: tr("game.termination.unterminated"),
+}
+
+_TERMINATION_WINNER_FORMATTERS = {
+    "checkmate": (
+        lambda winner: tr("game.termination.checkmate.winner", winner=winner),
+        lambda: tr("game.termination.checkmate.generic"),
+    ),
+    "resignation": (
+        lambda winner: tr("game.termination.resignation.winner", winner=winner),
+        lambda: tr("game.termination.resignation.generic"),
+    ),
+    "abandonment": (
+        lambda winner: tr("game.termination.abandonment.winner", winner=winner),
+        lambda: tr("game.termination.abandonment.generic"),
+    ),
+    "timeout": (
+        lambda winner: tr("game.termination.timeout.winner", winner=winner),
+        lambda: tr("game.termination.timeout.generic"),
+    ),
+    "rules_violation": (
+        lambda winner: tr("game.termination.rules_violation.winner", winner=winner),
+        lambda: tr("game.termination.rules_violation.generic"),
+    ),
+}
+
+
+def format_termination_description(
+    mode: str | None,
+    result: str | None,
+    white: str | None = None,
+    black: str | None = None,
+    fallback: str | None = None,
+) -> str:
+    """Format a localized termination description from canonical mode and result."""
+    normalized_mode = (mode or "").strip().lower()
+    if normalized_mode in _TERMINATION_DRAW_FORMATTERS:
+        return _TERMINATION_DRAW_FORMATTERS[normalized_mode]()
+    if normalized_mode in _TERMINATION_WINNER_FORMATTERS:
+        with_winner, generic = _TERMINATION_WINNER_FORMATTERS[normalized_mode]
+        normalized_result = (result or "").strip()
+        if normalized_result == "1-0":
+            return with_winner(white or tr("dialog.promotion.white"))
+        if normalized_result == "0-1":
+            return with_winner(black or tr("dialog.promotion.black"))
+        return generic()
+    return fallback or ""
