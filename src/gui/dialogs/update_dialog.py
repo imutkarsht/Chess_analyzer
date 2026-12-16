@@ -441,7 +441,7 @@ class UpdateNotificationPanel(QWidget):
                     in_list = False
                 title = cls._inline_format(stripped[4:])
                 html_parts.append(
-                    f"<h4 style='color: {Styles.COLOR_ACCENT}; font-size: 13px; font-weight: 700; margin: 12px 0 4px 0;'>{title}</h4>"
+                    f"<h4 style='color: {Styles.COLOR_ACCENT}; font-size: {ThemeManager.scaled_px(13)}px; font-weight: 700; margin: 12px 0 4px 0;'>{title}</h4>"
                 )
                 continue
             elif stripped.startswith("## "):
@@ -450,7 +450,7 @@ class UpdateNotificationPanel(QWidget):
                     in_list = False
                 title = cls._inline_format(stripped[3:])
                 html_parts.append(
-                    f"<h3 style='color: {Styles.COLOR_TEXT_PRIMARY}; font-size: 14px; font-weight: 700; margin: 14px 0 6px 0;'>{title}</h3>"
+                    f"<h3 style='color: {Styles.COLOR_TEXT_PRIMARY}; font-size: {ThemeManager.scaled_px(14)}px; font-weight: 700; margin: 14px 0 6px 0;'>{title}</h3>"
                 )
                 continue
             elif stripped.startswith("# "):
@@ -459,10 +459,11 @@ class UpdateNotificationPanel(QWidget):
                     in_list = False
                 title = cls._inline_format(stripped[2:])
                 html_parts.append(
-                    f"<h2 style='color: {Styles.COLOR_TEXT_PRIMARY}; font-size: 15px; font-weight: 700; margin: 16px 0 8px 0;'>{title}</h2>"
+                    f"<h2 style='color: {Styles.COLOR_TEXT_PRIMARY}; font-size: {ThemeManager.scaled_px(15)}px; font-weight: 700; margin: 16px 0 8px 0;'>{title}</h2>"
                 )
                 continue
 
+            body_px = ThemeManager.scaled_px(12)
             if stripped.startswith(("- ", "* ", "• ")):
                 if not in_list:
                     html_parts.append(
@@ -471,7 +472,7 @@ class UpdateNotificationPanel(QWidget):
                     in_list = True
                 content = cls._inline_format(stripped[2:].strip())
                 html_parts.append(
-                    f"<li style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: 12px; line-height: 1.55; margin-bottom: 6px;'>{content}</li>"
+                    f"<li style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: {body_px}px; line-height: 1.55; margin-bottom: 6px;'>{content}</li>"
                 )
                 continue
 
@@ -481,15 +482,19 @@ class UpdateNotificationPanel(QWidget):
 
             content = cls._inline_format(stripped)
             html_parts.append(
-                f"<p style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: 12px; line-height: 1.55; margin: 4px 0 6px 0;'>{content}</p>"
+                f"<p style='color: {Styles.COLOR_TEXT_SECONDARY}; font-size: {body_px}px; line-height: 1.55; margin: 4px 0 6px 0;'>{content}</p>"
             )
 
         if in_list:
             html_parts.append("</ul>")
 
         body_html = "\n".join(html_parts)
+        custom_family = ThemeManager.font_family()
+        font_stack = (
+            f"'{custom_family}', " if custom_family else ""
+        ) + "'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
         return f"""
-        <div style="font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: {Styles.COLOR_TEXT_SECONDARY};">
+        <div style="font-family: {font_stack}; color: {Styles.COLOR_TEXT_SECONDARY};">
             {body_html}
         </div>
         """

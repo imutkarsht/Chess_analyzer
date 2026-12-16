@@ -43,6 +43,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.tactics_meta import classification_label
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 
 # The body is sized to its wrapped text: the tab has room to grow downwards, so
@@ -151,7 +152,8 @@ class CoachCardWidget(Card):
             on_click=self.ask_requested.emit,
             parent=self,
         )
-        self.btn_ask.setFixedHeight(_BUTTON_HEIGHT)
+        btn_h = ThemeManager.scaled_px(_BUTTON_HEIGHT)
+        self.btn_ask.setFixedHeight(btn_h)
 
         self.btn_best = Button(
             tr("coach.card.show_best"),
@@ -160,7 +162,7 @@ class CoachCardWidget(Card):
             on_click=self.best_move_requested.emit,
             parent=self,
         )
-        self.btn_best.setFixedHeight(_BUTTON_HEIGHT)
+        self.btn_best.setFixedHeight(btn_h)
 
         self.btn_line = Button(
             tr("coach.card.play_line"),
@@ -170,7 +172,7 @@ class CoachCardWidget(Card):
             on_click=self._emit_line,
             parent=self,
         )
-        self.btn_line.setFixedHeight(_BUTTON_HEIGHT)
+        self.btn_line.setFixedHeight(btn_h)
 
         # Phase is useful context but not worth a fourth header chip on a narrow
         # panel; keep it in the insight/tooltips and show only the three facts
@@ -426,6 +428,10 @@ class CoachCardWidget(Card):
 
     def refresh_styles(self) -> None:
         """Refresh data-driven bits; card chrome is owned by global QSS."""
+        btn_h = ThemeManager.scaled_px(_BUTTON_HEIGHT)
+        for btn in self._action_buttons:
+            btn.setFixedHeight(btn_h)
+        self.body_edit.refresh_styles()
         self._restyle_header()
         self._layout_rows()  # the styles decide the badge/button widths
         self._fit_body()  # ...and the body font decides the line height
@@ -456,7 +462,7 @@ class CoachCardWidget(Card):
     def _body_lines(self, lines: int) -> int:
         """Height of ``lines`` text lines at the body font size."""
         font = QFont(self.body_edit.font())
-        font.setPixelSize(_BODY_FONT_PX)
+        font.setPixelSize(ThemeManager.scaled_px(_BODY_FONT_PX))
         return QFontMetrics(font).lineSpacing() * lines + 4
 
     def _restyle_header(self) -> None:

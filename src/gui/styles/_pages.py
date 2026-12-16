@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from src.gui.theme import ThemeManager
+
 
 class _PagesMixin:
     CAPTURED_PIECES_STYLE = """
@@ -15,18 +17,23 @@ class _PagesMixin:
 
     @classmethod
     def get_captured_pieces_style(cls):
+        font_px = ThemeManager.scaled_px(16)
         return f"""
             QFrame {{
                 background: transparent;
                 border: none;
                 padding: 0px;
             }}
-            {cls.CAPTURED_PIECES_STYLE}
+            QLabel {{
+                font-size: {font_px}px;
+                font-weight: bold;
+                padding: 2px;
+            }}
         """
 
     @classmethod
     def get_digital_clock_style(cls, bg, fg, border, compact=True):
-        font_size = 16 if compact else 18
+        font_size = ThemeManager.scaled_px(16 if compact else 18)
         padding = "3px 8px" if compact else "4px 10px"
         radius = 6 if compact else 7
         return f"""

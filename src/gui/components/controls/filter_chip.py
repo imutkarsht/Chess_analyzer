@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QWidget
 
 from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 
 
@@ -39,7 +40,8 @@ class FilterChip(QFrame):
         super().__init__(parent)
         self.setObjectName("FilterChip")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.setFixedHeight(30)
+        self.setFixedHeight(ThemeManager.scaled_px(30))
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 1, 2, 1)
@@ -79,6 +81,12 @@ class FilterChip(QFrame):
             else tr("controls.filter_chip.remove_tooltip")
         )
         layout.addWidget(self.close_button)
+
+    def _on_theme_changed(self, *_args) -> None:
+        try:
+            self.setFixedHeight(ThemeManager.scaled_px(30))
+        except RuntimeError:
+            pass
         self.refresh_styles()
 
     def refresh_styles(self) -> None:

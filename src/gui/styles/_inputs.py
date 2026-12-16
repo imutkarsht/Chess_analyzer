@@ -13,12 +13,13 @@ class _InputMixin:
     def get_date_picker_input_qss(cls, *, font_size: int = 14) -> str:
         """Transparent editor that sits inside the painted date-picker field."""
         p = ThemeManager.palette()
+        font_px = ThemeManager.scaled_px(font_size)
         return f"""
             QLineEdit {{
                 background: transparent;
                 border: none;
                 color: {p.text_primary};
-                font-size: {font_size}px;
+                font-size: {font_px}px;
                 selection-background-color: {p.accent};
                 selection-color: {cls.COLOR_ON_ACCENT};
             }}

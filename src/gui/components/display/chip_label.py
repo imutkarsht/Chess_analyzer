@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QLabel, QWidget
 
+from src.gui.theme import ThemeManager
+
 
 class ChipLabel(QLabel):
     """A compact text chip with explicit foreground and background colours.
@@ -35,7 +37,14 @@ class ChipLabel(QLabel):
         self._padding = padding
         self._radius = radius
         self._margin_right = margin_right
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
         self.refresh_styles()
+
+    def _on_theme_changed(self, *_args) -> None:
+        try:
+            self.refresh_styles()
+        except RuntimeError:
+            pass
 
     def set_colors(self, foreground: str, background: str) -> None:
         self._foreground = foreground
@@ -53,7 +62,7 @@ class ChipLabel(QLabel):
             QLabel {{
                 color: {self._foreground};
                 background-color: {self._background};
-                font-size: {self._font_size}px;
+                font-size: {ThemeManager.scaled_px(self._font_size)}px;
                 font-weight: {self._weight};
                 padding: {self._padding};
                 border-radius: {self._radius}px;

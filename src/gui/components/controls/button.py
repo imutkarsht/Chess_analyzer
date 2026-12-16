@@ -259,7 +259,7 @@ class Button(QPushButton):
         if self._align:
             declarations.append(f"text-align: {self._align};")
         if self._font_size is not None:
-            declarations.append(f"font-size: {self._font_size}px;")
+            declarations.append(f"font-size: {ThemeManager.scaled_px(self._font_size)}px;")
         if self._font_weight is not None:
             declarations.append(f"font-weight: {self._font_weight};")
         if self._text_color:

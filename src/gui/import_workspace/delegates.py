@@ -15,6 +15,7 @@ from src.backend.models.import_candidates import GameCandidate
 from src.gui.board import MiniBoardConfig, render_mini_board_pixmap
 from src.gui.import_workspace.model import ROLE_ROW_CHECKED
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.gui.theme.typography import TextTone
 from src.i18n import tr
 
@@ -267,12 +268,12 @@ class StatusPillDelegate(ImportRowDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         font = QFont(option.font)
-        font.setPixelSize(11)
+        font.setPixelSize(ThemeManager.scaled_px(11))
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
         metrics = painter.fontMetrics()
         width = metrics.horizontalAdvance(text) + 18
-        height = 22
+        height = ThemeManager.scaled_px(22)
         rect = QRectF(
             option.rect.center().x() - width / 2,
             option.rect.center().y() - height / 2,
@@ -326,7 +327,7 @@ class BoardDelegate(ImportRowDelegate):
             painter.setPen(QPen(QColor(Styles.COLOR_BORDER), 1))
             painter.drawRoundedRect(rect, 5, 5)
             font = QFont(option.font)
-            font.setPixelSize(18)
+            font.setPixelSize(ThemeManager.scaled_px(18))
             painter.setFont(font)
             painter.setPen(QColor(Styles.COLOR_TEXT_MUTED))
             painter.drawText(

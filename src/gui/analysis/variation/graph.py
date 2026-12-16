@@ -32,6 +32,7 @@ from src.gui.components import (
 )
 from src.gui.icons import HAS_QTAWESOME, IconSpec
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.i18n import tr, trn
 from src.utils.format_utils import format_eval
 
@@ -622,7 +623,9 @@ class VariationGraph(QFrame):
             chip.delete_requested.connect(self.branch_delete_requested.emit)
             chip.installEventFilter(self.canvas)
             chip.btn_delete.installEventFilter(self.canvas)
-            metrics = QFontMetrics(QFont("SF Pro", 9))
+            chip_font = QFont(chip.lbl_name.font())
+            chip_font.setPixelSize(ThemeManager.scaled_px(9))
+            metrics = QFontMetrics(chip_font)
             width = min(46, max(42, metrics.horizontalAdvance(branch.name) + 30))
             chip.setFixedSize(width, CHIP_H)
             chip.lbl_name.setText(

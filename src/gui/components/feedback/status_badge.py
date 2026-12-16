@@ -150,7 +150,7 @@ class StatusBadge(QLabel):
                 background-color: {background};
                 color: {foreground};
                 {family}
-                font-size: {self._font_size}px;
+                font-size: {ThemeManager.scaled_px(self._font_size)}px;
                 font-weight: {self._weight};
                 {border_rule}
                 border-radius: {self._radius}px;

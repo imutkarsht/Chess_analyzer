@@ -30,6 +30,7 @@ from src.gui.components import (
     ToastManager,
 )
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.gui.views.settings import (
     AnalysisPresetSettings,
     ApiSettings,
@@ -428,7 +429,7 @@ class SettingsView(QWidget):
         labels, unlike a QSS font-size rule on the group box.
         """
         title_font = self.font()
-        title_font.setPixelSize(20)
+        title_font.setPixelSize(ThemeManager.scaled_px(20))
         title_font.setWeight(QFont.Weight.Bold)
         for card in self.findChildren(QGroupBox):
             if card.property("settingsCard"):
@@ -843,6 +844,7 @@ class SettingsView(QWidget):
         Cards keep their own hooks until every child control is migrated
         (tabs, profile preview, board swatches are still in progress).
         """
+        self._apply_settings_card_fonts()
         if hasattr(self, 'mode_toggle_btn') and self.mode_toggle_btn:
             self._update_mode_toggle_text(self.mode_toggle_btn)
 
