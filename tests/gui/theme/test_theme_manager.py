@@ -354,3 +354,55 @@ def test_scoped_host_defers_stylesheet_to_visible_widgets(qapp, qtbot):
         assert not ThemeManager.is_scoped_host(host)
         if previous_sheet:
             ThemeManager.apply_app_stylesheet()
+
+
+def test_text_scale_and_font_family_compile_cleanly_and_resize_controls(qapp, qtbot, monkeypatch):
+    """Text scale and UI font recompile QSS, adjust widget metrics, and restore exact 1.0."""
+    from src.gui.components import Label, Select, TextRole
+    from src.gui.theme.typography import clamp_text_scale, scale_px
+
+    assert scale_px(13, 1.0) == 13
+    assert scale_px(13, 1.5) == 20
+    assert scale_px(6, 0.5, minimum=8) == 8
+    assert clamp_text_scale("invalid") == 1.0
+
+    monkeypatch.setattr(ThemeManager, "apply_app_stylesheet", classmethod(lambda cls: None))
+    previous_scale = ThemeManager.text_scale()
+    previous_font = ThemeManager.font_family()
+    families = ThemeManager.available_ui_font_families()
+    assert all(not name.startswith(".") for name in families)
+
+    ThemeManager.set_text_scale(1.0)
+    ThemeManager.set_font_family("")
+    base_qss = ThemeManager.compiled_stylesheet()
+
+    select = Select(["Alpha", "Beta"])
+    label = Label("Sample", role=TextRole.BODY)
+    qtbot.addWidget(select)
+    qtbot.addWidget(label)
+    base_select_h = select.sizeHint().height()
+
+    try:
+        ThemeManager.set_text_scale(1.5)
+        scaled_qss = ThemeManager.compiled_stylesheet()
+        assert scaled_qss != base_qss
+        assert 'QLabel[role="body"] { font-size: 20px;' in scaled_qss
+        assert "min-height: 51px;" in scaled_qss
+        assert select.sizeHint().height() > base_select_h
+
+        if families:
+            chosen = families[0]
+            ThemeManager.set_font_family(chosen)
+            assert f'font-family: "{chosen}";' in ThemeManager.compiled_stylesheet()
+
+        # Unavailable font falls back to OS default without failing.
+        ThemeManager.set_font_family("NonExistentFontFamilyXYZ_12345")
+        fallback_qss = ThemeManager.compiled_stylesheet()
+        assert "NonExistentFontFamilyXYZ_12345" not in fallback_qss
+
+        ThemeManager.set_font_family("")
+        ThemeManager.set_text_scale(1.0)
+        assert ThemeManager.compiled_stylesheet() == base_qss
+    finally:
+        ThemeManager.set_font_family(previous_font, apply=False)
+        ThemeManager.set_text_scale(previous_scale, apply=True)

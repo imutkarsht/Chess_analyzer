@@ -556,3 +556,42 @@ def test_sound_volume_is_always_visible(qapp):
     assert widget.volume_input.parentWidget().isHidden() is False
     assert widget.sound_checkbox.parentWidget().isHidden() is False
     widget.deleteLater()
+
+
+def test_text_scale_and_font_family_controls_persist_and_sync(qapp, monkeypatch):
+    """Text scale and UI font selectors persist, update ThemeManager live, and stay synced."""
+    from src.gui.theme import ThemeManager
+
+    applied_scales: list[float] = []
+    applied_fonts: list[str] = []
+    monkeypatch.setattr(
+        ThemeManager, "set_text_scale", classmethod(lambda cls, s, apply=True: applied_scales.append(s))
+    )
+    monkeypatch.setattr(
+        ThemeManager, "set_font_family", classmethod(lambda cls, f, apply=True: applied_fonts.append(f))
+    )
+    monkeypatch.setattr(
+        ThemeManager,
+        "available_ui_font_families",
+        classmethod(lambda cls: ["Arial", "Helvetica"]),
+    )
+
+    config = make_config({"ui_text_scale": "100", "ui_font_family": ""})
+    widget = ThemeAccentSettings(config)
+    repaints: list[bool] = []
+    widget.theme_refreshed.connect(lambda: repaints.append(True))
+
+    widget.text_scale_combo.set_current_value("125")
+    widget.font_family_combo.set_current_value("Arial")
+
+    assert config.config["ui_text_scale"] == "125"
+    assert config.config["ui_font_family"] == "Arial"
+    assert applied_scales == [1.25]
+    assert applied_fonts == ["Arial"]
+    assert len(repaints) == 2
+
+    # Shortcut-driven runtime scale change updates the selector when ThemeManager updates.
+    monkeypatch.setattr(ThemeManager, "text_scale", classmethod(lambda cls: 1.4))
+    ThemeManager.instance().theme_changed.emit("dark")
+    assert widget.text_scale_combo.currentData() == "140"
+    widget.deleteLater()

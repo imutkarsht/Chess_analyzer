@@ -154,6 +154,18 @@ def test_elided_label_refreshes_on_text_change(qtbot, qapp):
     assert label.toolTip() == label.full_text
 
 
+def test_elided_label_minimum_width_does_not_force_overflow(qtbot):
+    """Elided labels report natural sizeHint but stay shrinkable via minimumSizeHint."""
+    label = ElidedLabel(
+        "Play or paste a line to view opening classification and explorer stats.",
+        role=TextRole.BODY,
+    )
+    qtbot.addWidget(label)
+
+    assert label.sizeHint().width() > label.minimumSizeHint().width()
+    assert label.minimumSizeHint().width() < 120
+
+
 def test_color_label_keeps_data_colours_out_of_the_tone_system(qtbot):
     label = ColorLabel("12", "#e67e22", role=TextRole.BODY, size=12, weight=700)
     qtbot.addWidget(label)

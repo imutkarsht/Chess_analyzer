@@ -296,3 +296,23 @@ class TestConfigManager:
             manager.set("analysis_depth", None)
 
             assert manager.get("analysis_depth") == 22
+
+    def test_ui_text_scale_and_font_defaults_and_validation(self, tmp_path):
+        """Text scale validates presets; UI font trims whitespace and falls back cleanly."""
+        with patch('src.utils.config.get_user_data_dir', return_value=str(tmp_path)):
+            from src.utils.config import ConfigManager
+
+            manager = ConfigManager()
+            assert manager.ui_text_scale == 100
+            assert manager.ui_font_family == ""
+
+            manager.set("ui_text_scale", "125")
+            manager.set("ui_font_family", "  Inter  ")
+            assert manager.ui_text_scale == 125
+            assert manager.ui_font_family == "Inter"
+
+            # Invalid preset keeps the last valid preset on set and defaults on read.
+            manager.set("ui_text_scale", "999")
+            assert manager.ui_text_scale == 125
+            manager.config["ui_text_scale"] = "999"
+            assert manager.ui_text_scale == 100
