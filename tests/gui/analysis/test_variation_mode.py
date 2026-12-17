@@ -108,3 +108,93 @@ def test_exit_keeps_the_tree_and_reentry_restores_it(qapp):
     assert mode.tree is tree
     assert len(mode.tree.branches) == 2
     assert board.board.fen() == AFTER_D4  # resumes at the last active node
+
+
+def test_variation_ignores_duplicate_move_made_for_active_node():
+    mode, board, _panel, _graph = _mode()
+    mode.enter(chess.STARTING_FEN, "e2e4", return_index=0)
+    assert mode.tree is not None
+    branch_count_before = mode.tree.branch_count()
+
+    # MainWindow._on_board_move_made may enter variation before VariationMode's
+    # own move_made slot fires in the same emission; duplicate FEN must no-op.
+    mode._on_move_made(board.board.fen())
+    assert mode.tree.branch_count() == branch_count_before
+    assert len(mode.sans) == 1
+
+
+def test_board_interactive_overlays_preserve_game_move_badge(qapp):
+    from types import SimpleNamespace
+
+    from src.gui.board import Board, BoardConfig
+
+    board = Board(BoardConfig(classification_overlay="game_move"))
+    game = SimpleNamespace(
+        metadata=SimpleNamespace(chess960=False),
+        moves=[
+            SimpleNamespace(
+                uci="e2e4",
+                fen_before=chess.STARTING_FEN,
+                classification="Best",
+                eval_after_cp=20.0,
+                eval_after_mate=None,
+            )
+        ],
+    )
+    board.load_game(game)
+    board.set_position(0)
+    board.set_interactive(True)
+    # Selecting a square draws legal dots without removing the game move badge.
+    board.legal_destinations = [chess.D5, chess.E5]
+    board.draw_interactive_overlays()
+    assert board.overlay_layout.count() >= 2
+
+    # Once dimmed in variation mode, main-game classification badge stays hidden.
+    board.set_dimmed(True)
+    board.legal_destinations = []
+    board.draw_interactive_overlays()
+    assert board.overlay_layout.count() == 0
+    board.deleteLater()
+
+
+def test_analysis_board_move_routing_advances_or_forks_variation(qapp):
+    from types import SimpleNamespace
+
+    from src.gui.main_window.window import MainWindow
+
+    calls = []
+
+    def _enter_var(fen, uci):
+        host.variation.is_active = True
+        calls.append(("variation", fen, uci))
+
+    host = SimpleNamespace(
+        variation=SimpleNamespace(is_active=False),
+        current_game=SimpleNamespace(moves=[SimpleNamespace(uci="e2e4"), SimpleNamespace(uci="e7e5")]),
+        analysis_controller=SimpleNamespace(_full_analysis_running=False),
+        board_widget=SimpleNamespace(board=chess.Board(), current_move_index=-1),
+        on_move_selected=lambda idx, silent=False: calls.append(("select", idx, silent)),
+        _on_variation_requested=_enter_var,
+        _set_status=lambda msg, kind="info": calls.append(("status", msg, kind)),
+    )
+
+    # 1. Playing the next main-line move (e2e4) advances sequence without forking.
+    host.board_widget.board.push_uci("e2e4")
+    MainWindow._on_board_move_made(host, host.board_widget.board.fen())
+    assert calls[-1] == ("select", 0, True)
+
+    # 2. Playing a different legal move (d2d4 instead of e7e5 after 1. e4) enters variations.
+    host.board_widget.board = chess.Board()
+    host.board_widget.board.push_uci("e2e4")
+    pre_fen = host.board_widget.board.fen()
+    host.board_widget.board.push_uci("c7c5")
+    host.board_widget.current_move_index = 0
+    MainWindow._on_board_move_made(host, host.board_widget.board.fen())
+    assert calls[-1] == ("variation", pre_fen, "c7c5")
+
+    # 3. Full analysis running rejects the move cleanly and restores position.
+    host.analysis_controller._full_analysis_running = True
+    host.variation.is_active = False
+    MainWindow._on_board_move_made(host, host.board_widget.board.fen())
+    assert calls[-2][0] == "status"
+    assert calls[-1] == ("select", 0, True)

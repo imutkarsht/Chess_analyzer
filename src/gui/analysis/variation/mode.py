@@ -273,6 +273,10 @@ class VariationMode(QObject):
     def _on_move_made(self, fen: str) -> None:
         if not self._active or self.tree is None:
             return
+        if canonical_fen(fen, self._chess960) == canonical_fen(
+            self.tree.active_node.fen, self._chess960
+        ):
+            return
         board = self.board_widget.board
         if not board.move_stack:
             return

@@ -3,9 +3,30 @@
 
 from __future__ import annotations
 
+from src.backend.analysis.metrics.filters import resolve_user_side
 from src.backend.analysis.metrics.models import Outcome, outcome_for
 from src.gui.theme.typography import TextTone
 from src.i18n import tr
+from src.utils.config import ConfigManager
+
+
+def game_result_tone(
+    result: str | None,
+    white_name: str = "",
+    black_name: str = "",
+    usernames: set[str] | None = None,
+) -> TextTone:
+    """Resolve a game result to a POV tone using saved usernames, or ACCENT."""
+    clean = (result or "").strip()
+    saved = set(ConfigManager().player_usernames) if usernames is None else usernames
+    side = resolve_user_side(white_name, black_name, saved)
+    if side is None or clean in ("", "*"):
+        return TextTone.ACCENT
+    if clean in ("1/2-1/2", "½-½", "0.5-0.5"):
+        return TextTone.RESULT_DRAW
+    if clean not in ("1-0", "0-1"):
+        return TextTone.ACCENT
+    return result_tone(clean, side)
 
 
 def result_tone(result: str | None, user_color: str | None) -> TextTone:
@@ -105,3 +126,39 @@ def format_termination_description(
             return with_winner(black or tr("dialog.promotion.black"))
         return generic()
     return fallback or ""
+
+
+def game_outcome_summary(game) -> str:
+    """Return a concise localized outcome line like ``Player won by checkmate``."""
+    meta = game.metadata
+    white = (meta.white or "").strip()
+    black = (meta.black or "").strip()
+    result = (meta.result or "").strip()
+
+    term_mode = getattr(meta, "termination_mode", None)
+    term_desc = getattr(meta, "termination_description", None)
+    if not term_desc or term_desc.lower() == "normal":
+        from src.backend.domain.termination import detect_termination
+
+        variant = (meta.headers.get("Variant", "") if getattr(meta, "headers", None) else "").lower()
+        is_960 = "chess960" in variant or "fischer" in variant
+        term_mode, term_desc = detect_termination(
+            headers={
+                "Result": result or "*",
+                "White": white or "White",
+                "Black": black or "Black",
+                "Termination": getattr(meta, "termination", "") or "",
+            },
+            moves=getattr(game, "moves", []) or [],
+            starting_fen=getattr(meta, "starting_fen", None),
+            chess960=is_960,
+        )
+
+    fallback = term_desc if term_desc and term_desc.lower() != "normal" else result_text(result)
+    return format_termination_description(
+        term_mode,
+        result,
+        white or None,
+        black or None,
+        fallback=fallback,
+    )

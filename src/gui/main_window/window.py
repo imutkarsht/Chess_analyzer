@@ -859,11 +859,14 @@ class MainWindow(
 
         center_layout.addWidget(self.historic_info_bar)
 
-        # Wire board move_made to historic move detector
+        # Wire board move_made to historic move detector & analysis variation entry
         self.board_widget.move_made.connect(self._on_board_move_made)
         # Free-board audio: the board resolves each user-driven move (and
         # rejected attempts) to a sound event name.
         self.board_widget.sound_event.connect(self._on_board_sound_event)
+        self.analysis_controller.running_changed.connect(
+            lambda _running: self._sync_board_interactivity()
+        )
 
         splitter.addWidget(self.center_widget)
 
@@ -1013,15 +1016,49 @@ class MainWindow(
         self.switch_page(1)
         self.explorer_view.load_fen(self.board_widget.board.fen())
 
+    def _sync_board_interactivity(self) -> None:
+        """Keep the board playable in review/variations unless full analysis is active."""
+        if not hasattr(self, "board_widget"):
+            return
+        if self.current_game is None or (
+            hasattr(self, "variation") and self.variation.is_active
+        ):
+            self.board_widget.set_interactive(True)
+            return
+        self.board_widget.set_interactive(
+            not bool(getattr(self.analysis_controller, "_full_analysis_running", False))
+        )
+
     def _on_board_sound_event(self, event: str) -> None:
         """Play the sound event resolved by the board for a user move."""
         self.resource_manager.play_sound(event)
 
     def _on_board_move_made(self, new_fen: str):
-        """Called every time the user makes a move on the interactive landing board.
-        Checks whether the move matches the historic famous move and celebrates if so.
-        """
+        """Handle moves made directly on the board across all main-window modes."""
+        if hasattr(self, "variation") and self.variation.is_active:
+            return
         if self.current_game:
+            board = self.board_widget.board
+            if not board.move_stack:
+                return
+            played_move = board.peek()
+            idx = self.board_widget.current_move_index
+            if getattr(self.analysis_controller, "_full_analysis_running", False):
+                self._set_status(tr("status.variation.finish_analysis_explore"), "warning")
+                self.on_move_selected(idx, silent=True)
+                return
+
+            moves = self.current_game.moves
+            next_idx = idx + 1
+            if 0 <= next_idx < len(moves) and moves[next_idx].uci == played_move.uci():
+                self.on_move_selected(next_idx, silent=True)
+                return
+
+            pre_board = board.copy()
+            pre_board.pop()
+            self._on_variation_requested(pre_board.fen(), played_move.uci())
+            if not self.variation.is_active:
+                self.on_move_selected(idx, silent=True)
             return
         pos = getattr(self, "_current_historic", None)
         if pos is None or getattr(self, "_historic_move_found", False):

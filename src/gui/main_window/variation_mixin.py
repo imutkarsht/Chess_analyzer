@@ -5,6 +5,7 @@ from PyQt6.QtCore import QTimer
 
 from src.backend.analysis.chess_utils import canonical_fen
 from src.constants import COACH_LINE_INTERVAL_MS
+from src.gui.analysis.captured import side_turn_is_white
 from src.i18n import tr
 from src.utils.logger import logger
 
@@ -112,6 +113,8 @@ class VariationMixin:
         self._update_explore_controls()
         # Silent: returning from a variation should not replay move sounds.
         self.on_move_selected(index, silent=True)
+        if hasattr(self, "_sync_board_interactivity"):
+            self._sync_board_interactivity()
 
     def _update_explore_controls(self) -> None:
         """Board navigation is redundant inside Explore and wastes vertical space."""
@@ -120,7 +123,7 @@ class VariationMixin:
         self._update_game_info_placement()
 
     def _update_game_info_placement(self) -> None:
-        """Show game info above the board in normal mode, in the header while exploring."""
+        """Show game outcome above the board in normal mode, in the header while exploring."""
         has_game = getattr(self, "current_game", None) is not None
         exploring = bool(
             getattr(self, "variation", None) is not None and self.variation.is_active
@@ -136,6 +139,9 @@ class VariationMixin:
         if hasattr(self, "captured_white") and hasattr(self, "captured_black"):
             self.captured_white.update_captured(fen)
             self.captured_black.update_captured(fen)
+            white_turn = side_turn_is_white(fen)
+            self.captured_white.set_active_turn(white_turn)
+            self.captured_black.set_active_turn(not white_turn)
 
     def _on_variation_tree_changed(self) -> None:
         self._refresh_variation_badges()
