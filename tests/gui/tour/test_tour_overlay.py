@@ -351,6 +351,8 @@ def test_bubble_receives_stylesheet_under_scoped_host(host, qtbot) -> None:
     target.setGeometry(40, 40, 120, 60)
     target.show()
 
+    app = QApplication.instance()
+    previous_sheet = app.styleSheet() if app is not None else ""
     ThemeManager.register_scoped_host(host)
     Motion.set_enabled(True)
     try:
@@ -359,6 +361,12 @@ def test_bubble_receives_stylesheet_under_scoped_host(host, qtbot) -> None:
         assert len(overlay.bubble.styleSheet()) > 50
         assert overlay.bubble._opacity.parent() is overlay.bubble
     finally:
+        overlay.hide()
         Motion.set_enabled(None)
         ThemeManager.unregister_scoped_host(host)
-        ThemeManager.apply_app_stylesheet()
+        if app is not None:
+            app.processEvents()
+            if previous_sheet:
+                ThemeManager.apply_app_stylesheet()
+            elif app.styleSheet():
+                app.setStyleSheet("")
