@@ -4,6 +4,7 @@
 
 ### Features
 
+- **Opening Explorer variations & reset**: diverging from an earlier move in Explorer now opens the shared Variation graph below the board instead of truncating subsequent moves, with clickable branch badges on the Explorer move list, live opening book/engine/captured-piece updates inside branches, shared variation keyboard navigation, and a compact **Reset** button next to Moves to return to the initial board.
 - **Playable analysis board moves**: legal moves can now be played directly on the Analysis board (disabled while full-game analysis runs). Playing the next main-line move steps forward in the game; playing any other legal move enters Variation Mode automatically while preserving move classification badges.
 - **UI text scaling, font selector, and cleaner Settings layout**: adjust interface text size across presets (`90%`, `100%`, `115%`, `125%`, `140%`, `155%`) or choose any installed **UI font** (with **System default** fallback) under Settings → Appearance → Display & Text (`Ctrl+=` / `Ctrl++`, `Ctrl+-`, `Ctrl+0` zoom shortcuts). Split Appearance into **Appearance** (Display & Text, Theme & Accent, Window & Layout, Dashboard Layout) and **Board & Sound** (Board & Pieces, Sound & Feedback), moving Language out of Keyboard into Display & Text.
 - **Extended sound system**: new **Stone** and **Soft** sound packs alongside Classic Wood, per-category sound controls with cue previews under Settings → Board & Sound, and folder-based import of custom sound packs.
