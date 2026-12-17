@@ -4,6 +4,7 @@
 
 ### Features
 
+- **Playable analysis board moves**: legal moves can now be played directly on the Analysis board (disabled while full-game analysis runs). Playing the next main-line move steps forward in the game; playing any other legal move enters Variation Mode automatically while preserving move classification badges.
 - **UI text scaling, font selector, and cleaner Settings layout**: adjust interface text size across presets (`90%`, `100%`, `115%`, `125%`, `140%`, `155%`) or choose any installed **UI font** (with **System default** fallback) under Settings → Appearance → Display & Text (`Ctrl+=` / `Ctrl++`, `Ctrl+-`, `Ctrl+0` zoom shortcuts). Split Appearance into **Appearance** (Display & Text, Theme & Accent, Window & Layout, Dashboard Layout) and **Board & Sound** (Board & Pieces, Sound & Feedback), moving Language out of Keyboard into Display & Text.
 - **Extended sound system**: new **Stone** and **Soft** sound packs alongside Classic Wood, per-category sound controls with cue previews under Settings → Board & Sound, and folder-based import of custom sound packs.
 - **Board surface textures**: choose between `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` textures over any board color theme with a live **Texture strength** (`0–100%`) slider under Settings → Board & Sound; applies live across analysis/explorer boards, mini boards, previews, and share reports.
@@ -15,6 +16,7 @@
 
 ### Improvements
 
+- **Captured-pieces and player bars polish**: replaced Unicode captured-piece glyphs with crisp miniature SVGs from the active piece theme rendered directly on the bar with contrast shadows and top-right accent count badges, paired with a standalone material advantage pill, player name/rating and White/Black swatches, active-turn clock highlights, and a non-redundant outcome + result header above the board.
 - **Source-faithful piece rendering**: pieces render directly from their original SVGs into bounded square pixmaps, preserving viewBox scaling, gradients, relative sizes, and high-DPI sharpness. Mini boards now use the selected piece theme and render at the device pixel ratio.
 - **Responsive theme gallery**: board and piece galleries now use a responsive four-column grid with bounded height, internal scrolling, a pinned Import button, and the live preview beside the gallery.
 - **Centralized card system (`Card`, `CardGroup`, `CardList`)**: unified dashboard metric cards, history/drill-down rows, batch cards, engine lines, coach cards, tactic rows, tour bubbles, theme gallery cards, analysis presets, and piece-theme cards onto one central `Card` primitive and `CardGroup` selection coordinator with consistent animated hover and selection styling.
