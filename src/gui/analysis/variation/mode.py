@@ -16,6 +16,24 @@ from src.utils.format_utils import format_eval
 from src.utils.logger import logger
 
 
+def variation_root_label(
+    index: int,
+    san: str | None = None,
+    *,
+    move_number: int | None = None,
+    is_white: bool | None = None,
+) -> str:
+    """Format a compact branch origin label such as ``1. e4`` or ``1… c5``."""
+    if index < 0:
+        return "Start"
+    if not san:
+        return "this position"
+    num = (index // 2 + 1) if move_number is None else move_number
+    white_turn = (index % 2 == 0) if is_white is None else is_white
+    prefix = f"{num}. " if white_turn else f"{num}… "
+    return prefix + san
+
+
 class VariationMode(QObject):
     """Owns the board's analysis state while a variation tree is open."""
 
@@ -25,11 +43,21 @@ class VariationMode(QObject):
     tree_changed = pyqtSignal()  # branch structure/count changed
     message = pyqtSignal(str, str)  # text, kind
 
-    def __init__(self, board_widget, move_list_panel, graph, parent=None):
+    def __init__(
+        self,
+        board_widget,
+        engine_host,
+        graph,
+        parent=None,
+        *,
+        interactive_on_exit: bool = False,
+    ):
         super().__init__(parent)
         self.board_widget = board_widget
-        self.move_list_panel = move_list_panel
+        self.engine_host = engine_host
+        self.move_list_panel = engine_host
         self.graph = graph
+        self._interactive_on_exit = bool(interactive_on_exit)
 
         self.return_index = -1
         self.tree: VariationTree | None = None
@@ -52,7 +80,7 @@ class VariationMode(QObject):
         graph.branch_rename_requested.connect(self.rename_branch)
 
         board_widget.move_made.connect(self._on_move_made)
-        move_list_panel.lines_updated.connect(self._on_lines_updated)
+        engine_host.lines_updated.connect(self._on_lines_updated)
 
     # ------------------------------------------------------------------ properties
     @property
@@ -83,6 +111,15 @@ class VariationMode(QObject):
         return {
             fen: tree.branch_count() for fen, tree in self._trees.items() if tree.branch_count() > 0
         }
+
+    def index_counts_for_fens(self, positions: dict[int, str]) -> dict[int, int]:
+        """Map move indices whose canonical FEN owns branches to branch counts."""
+        counts: dict[int, int] = {}
+        for fen, branch_count in self.tree_counts().items():
+            for index, position_fen in positions.items():
+                if position_fen == fen:
+                    counts[index] = max(counts.get(index, 0), branch_count)
+        return counts
 
     # ------------------------------------------------------------------ entry / exit
     def enter(
@@ -170,10 +207,10 @@ class VariationMode(QObject):
         self._active = False
         self.graph.setVisible(False)
         self.graph.clear()
-        self.move_list_panel.end_variation()
+        self.engine_host.end_variation()
         self.board_widget.set_best_move(None)
         self.board_widget.set_dimmed(False)
-        self.board_widget.set_interactive(False)
+        self.board_widget.set_interactive(self._interactive_on_exit)
         self._best_uci = None
         self._best_san = None
         self.tree = None
@@ -334,7 +371,7 @@ class VariationMode(QObject):
         self._best_san = None
         self.graph.set_context(self._context_text())
         self.graph.set_state(self.tree, node, self.tree.active_branch)
-        self.move_list_panel.begin_variation(node.fen, self.board_widget.board.turn == chess.WHITE)
+        self.engine_host.begin_variation(node.fen, self.board_widget.board.turn == chess.WHITE)
         self.position_changed.emit(node.fen)
 
     def _refresh_graph(self) -> None:

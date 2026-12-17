@@ -137,3 +137,33 @@ def test_row_number_click_selects_first_move_of_row(qapp):
     view._on_table_clicked(0, 0)
 
     assert selected == [0]
+
+
+def test_explorer_branch_glyph_click_opens_variation_without_selecting(qtbot):
+    from src.gui.analysis.moves.view import _PlainBranchDelegate
+
+    view = MoveListView(variant="explorer")
+    qtbot.addWidget(view)
+    view.resize(340, 220)
+    view.set_entries([MoveListEntry("e4"), MoveListEntry("e5")])
+    view.set_variation_counts({0: 2})
+    view.show()
+
+    selected = []
+    variations = []
+    view.move_selected.connect(selected.append)
+    view.variation_requested.connect(variations.append)
+
+    item = view.table.item(0, 1)
+    cell_rect = view.table.visualItemRect(item)
+    branch_center = _PlainBranchDelegate.icon_rect(cell_rect).center()
+
+    qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=branch_center)
+    assert variations == [0]
+    assert selected == []
+
+    # Clicking the move text (outside the branch glyph) selects the move normally.
+    text_pos = cell_rect.topLeft() + (branch_center - cell_rect.topLeft()) * 0.2
+    qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=text_pos)
+    assert selected == [0]
+    assert variations == [0]

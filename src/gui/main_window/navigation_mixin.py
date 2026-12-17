@@ -393,17 +393,26 @@ class NavigationMixin:
     def _editing_text() -> bool:
         return isinstance(QApplication.focusWidget(), TEXT_INPUT_TYPES)
 
+    def _active_variation(self):
+        if getattr(self, "stack", None) is not None and self.stack.currentIndex() == PAGE_EXPLORER:
+            variation = getattr(getattr(self, "explorer_view", None), "variation", None)
+        else:
+            variation = getattr(self, "variation", None)
+        if variation is not None and variation.is_active:
+            return variation
+        return None
+
     def _cycle_variation_branch(self, direction: int) -> None:
         if self._editing_text():
             return
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             variation.cycle_sibling(direction)
 
     def _on_escape(self):
         """Esc leaves a variation, or the Explorer page; otherwise it is ignored."""
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             variation.exit()
             return
         if getattr(self, "stack", None) is not None and self.stack.currentIndex() == PAGE_EXPLORER:
@@ -437,8 +446,8 @@ class NavigationMixin:
             QTimer.singleShot(0, lambda: self.game_loading_controller.open_load_dialog(initial_source=1, initial_text=text))
 
     def _nav_prev(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.undo()
             return
@@ -454,8 +463,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_next(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.forward()
             return
@@ -471,8 +480,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_last(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.go_to_end()
             return
@@ -488,8 +497,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_first(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.go_to_start()
             return
