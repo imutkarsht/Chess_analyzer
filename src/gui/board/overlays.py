@@ -52,8 +52,11 @@ class BoardOverlaysMixin:
                     dot, r, col, alignment=Qt.AlignmentFlag.AlignCenter
                 )
 
-        if self._show_classification and self.config.classification_overlay == "last_move":
-            self._draw_last_move_badge()
+        if self._show_classification:
+            if self.config.classification_overlay == "last_move":
+                self._draw_last_move_badge()
+            elif not self.dimmed and self.config.classification_overlay == "game_move":
+                self._draw_game_move_badge(self.current_move_index)
 
     def _draw_last_move_badge(self) -> None:
         if not self.last_move_classification or not self.board.move_stack:
@@ -76,7 +79,10 @@ class BoardOverlaysMixin:
     def draw_overlays(self, move_index: int) -> None:
         """Draw the classification badge for the replayed move at ``move_index``."""
         self._clear_overlays()
+        self._draw_game_move_badge(move_index)
 
+    def _draw_game_move_badge(self, move_index: int) -> None:
+        """Place the move classification badge on the target square if visible."""
         if not self._show_classification:
             return
         if self.dimmed:

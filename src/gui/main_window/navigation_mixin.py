@@ -16,6 +16,7 @@ from src.constants import (
     REPLAY_INTERVAL_MS,
     UI_TEXT_SCALE_PRESETS,
 )
+from src.gui.analysis.captured import side_turn_is_white
 from src.gui.components import TEXT_INPUT_TYPES, Select
 from src.gui.theme import ThemeManager
 from src.gui.utils.clock import compute_clock_times
@@ -571,6 +572,10 @@ class NavigationMixin:
 
         self.captured_white.update_captured(fen)
         self.captured_black.update_captured(fen)
+        turn_fen = fen if fen is not None else (moves[0].fen_before if moves else None)
+        white_turn = side_turn_is_white(turn_fen)
+        self.captured_white.set_active_turn(white_turn)
+        self.captured_black.set_active_turn(not white_turn)
         white_time, black_time = compute_clock_times(
             moves,
             index,
@@ -588,6 +593,8 @@ class NavigationMixin:
             self._on_manual_navigation()
 
         self.board_widget.set_position(index)
+        if hasattr(self, "_sync_board_interactivity"):
+            self._sync_board_interactivity()
         self.move_list_panel.select_move(index)
         self.move_changed.emit(index)
 

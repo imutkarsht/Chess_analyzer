@@ -2,8 +2,10 @@
 
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
-NORMAL_ROW_H = 44
-COMPACT_ROW_H = 36
+from src.gui.theme import ThemeManager
+
+NORMAL_ROW_H = 48
+COMPACT_ROW_H = 38
 ROW_GAP = 4
 
 
@@ -31,12 +33,18 @@ class BoardPanel(QWidget):
             widget.setParent(self)
             widget.show()
         self.board_widget.board_side_changed.connect(self._on_board_side_changed)
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, *_args) -> None:
+        try:
+            self._layout_children()
+        except RuntimeError:
+            pass
 
     def set_compact(self, compact: bool) -> None:
         if compact == self._compact:
             return
         self._compact = compact
-        self.row_height = COMPACT_ROW_H if compact else NORMAL_ROW_H
         self.white_row.set_compact(compact)
         self.black_row.set_compact(compact)
         self._layout_children()
@@ -63,7 +71,8 @@ class BoardPanel(QWidget):
         try:
             width = max(0, self.width())
             height = max(0, self.height())
-            row_h = self.row_height
+            row_h = ThemeManager.scaled_px(COMPACT_ROW_H if self._compact else NORMAL_ROW_H)
+            self.row_height = row_h
             board_height = max(0, height - 2 * (row_h + ROW_GAP))
             if width <= 0 or board_height <= 0:
                 return
