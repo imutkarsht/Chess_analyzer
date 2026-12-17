@@ -35,6 +35,8 @@
   "explorer.action.copy_pgn_tooltip": "Copy the explored moves as PGN",
   "explorer.action.flip_board": "Flip Board",
   "explorer.action.flip_board_tooltip": "Flip the board orientation (F)",
+  "explorer.action.reset": "Reset",
+  "explorer.action.reset_tooltip": "Reset Explorer to the starting position",
   "explorer.book.all_enabled": "All enabled",
   "explorer.book.book_label": "Book",
   "explorer.book.collapse_tooltip": "Collapse the opening book",

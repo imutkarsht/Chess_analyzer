@@ -176,6 +176,9 @@ class ExplorerEngineMixin:
         the eval bar flip when Black was to move).
         """
         self.lines_widget.set_lines(lines)
+        if hasattr(self, "lines_updated"):
+            lines_fen = getattr(self.session, "current_fen", None) or self.board_widget.board.fen()
+            self.lines_updated.emit(lines, lines_fen)
         if not lines:
             self.board_widget.set_best_move(None)
             return

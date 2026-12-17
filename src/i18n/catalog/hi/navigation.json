@@ -35,6 +35,8 @@
   "explorer.action.copy_pgn_tooltip": "खेली गई चालों को PGN के रूप में कॉपी करें",
   "explorer.action.flip_board": "बोर्ड पलटें",
   "explorer.action.flip_board_tooltip": "बोर्ड का मुख पलटें (F)",
+  "explorer.action.reset": "रीसेट",
+  "explorer.action.reset_tooltip": "एक्सप्लोरर को शुरुआती बोर्ड स्थिति पर रीसेट करें",
   "explorer.book.all_enabled": "सभी सक्रिय पुस्तकें",
   "explorer.book.book_label": "पुस्तक",
   "explorer.book.collapse_tooltip": "ओपनिंग पुस्तक समेटें",

@@ -142,8 +142,11 @@ class MainWindow(
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
 
-        # Initialize ThemeManager
+        # Initialize ThemeManager and opt into shell + active-page scoped
+        # stylesheets before restoring saved theme/building views so startup
+        # never stamps and tears down a global QApplication stylesheet.
         self._theme_manager = ThemeManager(parent=self)
+        ThemeManager.register_scoped_host(self)
 
         # Applies the saved theme + accent; signature bundles (Dracula) keep
         # their own accent instead of the stored one.
@@ -151,10 +154,6 @@ class MainWindow(
 
         self._theme_manager.theme_changed.connect(self._on_theme_changed)
         self._theme_manager.accent_changed.connect(self._on_accent_changed)
-
-        # Opt into shell + active-page scoped stylesheets before building the
-        # stacked views so live theme switches skip hidden tabs.
-        ThemeManager.register_scoped_host(self)
 
         # UI Setup
         self.setup_ui()

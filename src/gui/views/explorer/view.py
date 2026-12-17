@@ -13,10 +13,10 @@ from datetime import date
 
 import chess
 import chess.pgn
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from src.backend.analysis.chess_utils import requires_chess960
+from src.backend.analysis.chess_utils import canonical_fen, requires_chess960
 from src.backend.analysis.engine import resolve_engine_path
 from src.backend.analysis.opening_db import OpeningDB
 from src.backend.analysis.polyglot_library import (
@@ -24,6 +24,7 @@ from src.backend.analysis.polyglot_library import (
     descriptors_from_config,
 )
 from src.gui.analysis.moves.view import MoveListEntry
+from src.gui.analysis.variation import VariationMode, variation_root_label
 from src.gui.engine_lines import LiveEngineSession
 from src.gui.styles import Styles
 from src.gui.views.explorer.book_mixin import ExplorerBookMixin
@@ -43,6 +44,8 @@ class ExplorerView(
     ExplorerEngineMixin,
     QWidget,
 ):
+    lines_updated = pyqtSignal(list, str)
+
     def __init__(self, config_manager, parent=None):
         super().__init__(parent)
         self.config_manager = config_manager
@@ -76,6 +79,19 @@ class ExplorerView(
 
         self._init_opening_sources()
         self.setup_ui()
+        self.variation = VariationMode(
+            self.board_widget,
+            self,
+            self.variation_graph,
+            parent=self,
+            interactive_on_exit=True,
+        )
+        self.variation.entered.connect(self._on_variation_entered)
+        self.variation.exited.connect(self._on_variation_exited)
+        self.variation.position_changed.connect(self._on_variation_position_changed)
+        self.variation.tree_changed.connect(self._refresh_variation_badges)
+        self.move_list_view.variation_requested.connect(self._open_variation_tree_for_index)
+        self._sync_reset_button()
         self.classifier = ExplorerClassifier(
             engine_path,
             self.config_manager,
@@ -216,14 +232,25 @@ class ExplorerView(
 
         self.board = test_board
         self.move_history = []
+        variation = getattr(self, "variation", None)
+        if variation is not None:
+            variation.reset_session()
+            self._set_variation_ui(False)
         self.move_list_view.clear_entries()
         self.classifier.reset()
 
         self.board_widget.load_fen(fen, chess960=self.is_chess960)
+        self.board_widget.set_best_move(None)
+        self.board_widget.set_last_move_classification(None)
         self.update_opening_db(fen)
 
         self._refresh_engine(fen)
         self._update_material()
+        self._sync_reset_button()
+
+    def reset_to_initial(self) -> None:
+        """Reset Explorer moves, variations, and board back to the starting position."""
+        self.load_fen(chess.STARTING_FEN)
 
     def load_board_state(
         self,
@@ -282,6 +309,10 @@ class ExplorerView(
 
         self.board = chess.Board(self.starting_fen, chess960=self.is_chess960)
         self.move_history = []
+        variation = getattr(self, "variation", None)
+        if variation is not None:
+            variation.reset_session()
+            self._set_variation_ui(False)
         self.move_list_view.clear_entries()
         self.classifier.reset()
 
@@ -344,16 +375,36 @@ class ExplorerView(
         self.update_opening_db(fen)
         self._update_material()
         self._refresh_engine(fen)
+        sync_reset = getattr(self, "_sync_reset_button", None)
+        if sync_reset is not None:
+            sync_reset()
 
         if self.classify_enabled:
             self._enqueue_classifications()
 
     def on_move_made(self, fen):
         self._update_material()
+        variation = getattr(self, "variation", None)
+        if variation is not None and variation.is_active:
+            return
         if not self.board_widget.board.move_stack:
             return
 
         move = self.board_widget.board.peek()
+        current_idx = self.move_list_view.current_index
+        if variation is not None and 0 <= current_idx + 1 < len(self.move_history):
+            next_move = self.move_history[current_idx + 1][0]
+            if move.uci() == next_move.uci():
+                self.on_move_list_clicked(current_idx + 1)
+                return
+
+            pre_board = self.board_widget.board.copy()
+            pre_board.pop()
+            self._enter_explorer_variation(
+                pre_board.fen(), move.uci(), return_index=current_idx
+            )
+            return
+
         try:
             san = self.board.san(move)
         except (AssertionError, ValueError):
@@ -387,10 +438,17 @@ class ExplorerView(
 
         self._refresh_engine(fen_after)
         self.update_opening_db(fen_after)
+        self._sync_reset_button()
 
     def on_move_list_clicked(self, index):
         if index < -1 or index >= len(self.move_history):
             return
+
+        variation = getattr(self, "variation", None)
+        if variation is not None and variation.is_active:
+            variation.exit(notify=False)
+            self._set_variation_ui(False)
+            self._rebuild_board(self.move_list_view.current_index)
 
         current_idx = self.move_list_view.current_index
         is_step_forward = index == current_idx + 1
@@ -426,8 +484,111 @@ class ExplorerView(
         )
 
         fen = self.board.fen()
+        update_material = getattr(self, "_update_material", None)
+        if update_material is not None:
+            update_material()
         self._refresh_engine(fen)
         self.update_opening_db(fen)
+
+    def _rebuild_board(self, index: int) -> None:
+        """Restore ``self.board`` to main-line position at ``index``."""
+        self.board = chess.Board(self.starting_fen, chess960=self.is_chess960)
+        for i in range(max(-1, min(index, len(self.move_history) - 1)) + 1):
+            self.board.push(self.move_history[i][0])
+
+    # ------------------------------------------------------------------
+    # Variations (shared VariationMode / VariationGraph)
+    # ------------------------------------------------------------------
+
+    def begin_variation(self, fen: str, _is_white: bool) -> None:
+        """Variation engine-host hook: request live engine lines for ``fen``."""
+        self._refresh_engine(fen)
+
+    def end_variation(self) -> None:
+        """Variation engine-host hook: stop in-flight variation engine searches."""
+        self.session.clear(emit=False)
+
+    def _set_variation_ui(self, active: bool) -> None:
+        if hasattr(self, "move_controls"):
+            self.move_controls.setVisible(not active)
+        self._sync_reset_button()
+
+    def _sync_reset_button(self) -> None:
+        btn = getattr(self, "btn_reset_board", None)
+        if btn is None:
+            return
+        variation = getattr(self, "variation", None)
+        in_variation = variation is not None and variation.is_active
+        btn.setEnabled(
+            bool(self.move_history)
+            or self.starting_fen != chess.STARTING_FEN
+            or in_variation
+        )
+
+    def _variation_root_label(self, index: int) -> str:
+        if 0 <= index < len(self.move_history):
+            return variation_root_label(index, self.move_history[index][3])
+        return variation_root_label(index)
+
+    def _enter_explorer_variation(
+        self, fen: str, uci: str, *, return_index: int
+    ) -> None:
+        started = self.variation.enter(
+            fen,
+            uci,
+            return_index=return_index,
+            chess960=self.is_chess960,
+            auto_play=True,
+            root_label=self._variation_root_label(return_index),
+        )
+        if not started:
+            self.on_move_list_clicked(return_index)
+            return
+        self._refresh_variation_badges()
+
+    def _open_variation_tree_for_index(self, index: int) -> None:
+        if not 0 <= index < len(self.move_history):
+            return
+        fen = self.move_history[index][2]
+        if self.variation.is_active:
+            self.variation.exit(notify=False)
+            self._set_variation_ui(False)
+            self._rebuild_board(index)
+        started = self.variation.open_tree(
+            fen,
+            return_index=index,
+            chess960=self.is_chess960,
+            root_label=self._variation_root_label(index),
+        )
+        if started:
+            self._refresh_variation_badges()
+
+    def _on_variation_entered(self) -> None:
+        self._set_variation_ui(True)
+
+    def _on_variation_exited(self, index: int) -> None:
+        self._set_variation_ui(False)
+        self._rebuild_board(self.move_list_view.current_index)
+        self.on_move_list_clicked(index)
+
+    def _on_variation_position_changed(self, fen: str) -> None:
+        try:
+            self.board = chess.Board(fen, chess960=self.is_chess960)
+        except ValueError:
+            pass
+        self._update_material()
+        self.update_opening_db(fen)
+
+    def _refresh_variation_badges(self) -> None:
+        if not hasattr(self, "move_list_view") or not hasattr(self, "variation"):
+            return
+        positions = {
+            index: canonical_fen(entry[2], self.is_chess960)
+            for index, entry in enumerate(self.move_history)
+        }
+        self.move_list_view.set_variation_counts(
+            self.variation.index_counts_for_fens(positions)
+        )
 
     def _ensure_board_before_move(self, index: int) -> bool:
         """Make sure a forward navigation starts from the authored FEN."""
@@ -471,6 +632,10 @@ class ExplorerView(
     # ------------------------------------------------------------------
 
     def _play_move(self, move, label: str) -> None:
+        variation = getattr(self, "variation", None)
+        if variation is not None and variation.is_active:
+            variation.play_uci(move.uci())
+            return
         try:
             self.board_widget.attempt_move(
                 move.from_square, move.to_square, promotion=move.promotion
