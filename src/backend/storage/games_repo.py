@@ -16,7 +16,13 @@ from src.backend.analysis.tactics.enrichment import (
     has_current_tactics,
 )
 from src.backend.storage.db_connection import get_db_connection
-from src.backend.storage.game_identity import game_identity_key
+from src.backend.storage.game_identity import (
+    game_content_identity,
+    game_date_value,
+    game_end_time,
+    game_identity_key,
+    same_game_content,
+)
 from src.backend.storage.game_query import (
     _BATCHABLE_STATUS_SQL,
     GameCursor,
@@ -483,6 +489,154 @@ class GamesRepo:
         row = self._prepare_game_dict_row(d)
         return self._row_to_legacy_tuple(row)
 
+    # ── Content-based duplicate protection ──────────────────────────────────
+
+    @staticmethod
+    def _content_record(row: dict[str, Any]) -> dict[str, Any]:
+        pgn = str(row.get("pgn") or "")
+        white = row.get("white") or ""
+        black = row.get("black") or ""
+        result = str(row.get("result") or "").strip()
+        return {
+            "id": str(row.get("id") or ""),
+            "white": white,
+            "black": black,
+            "result": result,
+            "date": row.get("date") or "",
+            "pgn": pgn,
+            "summary_json": row.get("summary_json"),
+            "ai_summary": row.get("ai_summary"),
+            "timestamp": row.get("timestamp"),
+            "is_favorite": row.get("is_favorite", 0),
+            "content": game_content_identity(white, black, result, pgn),
+            "end_time": game_end_time(pgn),
+            "game_date": game_date_value(pgn, str(row.get("date") or "")),
+        }
+
+    @staticmethod
+    def _content_candidates(
+        conn: sqlite3.Connection,
+        cache: dict[tuple[str, str, str], list[dict[str, Any]]],
+        record: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        key = (record["content"][0], record["content"][1], record["result"])
+        if key in cache:
+            return cache[key]
+        raw_rows = conn.execute(
+            "SELECT id, white, black, result, date, pgn, summary_json, "
+            "ai_summary, timestamp, is_favorite FROM games "
+            "WHERE LOWER(white) = ? AND LOWER(black) = ? AND TRIM(result) = ?",
+            key,
+        ).fetchall()
+        columns = (
+            "id",
+            "white",
+            "black",
+            "result",
+            "date",
+            "pgn",
+            "summary_json",
+            "ai_summary",
+            "timestamp",
+            "is_favorite",
+        )
+        candidates = [
+            GamesRepo._content_record(dict(zip(columns, raw, strict=True)))
+            for raw in raw_rows
+        ]
+        cache[key] = candidates
+        return candidates
+
+    @staticmethod
+    def _existing_row_by_id(
+        conn: sqlite3.Connection, game_id: str
+    ) -> dict[str, Any] | None:
+        raw = conn.execute(
+            "SELECT id, white, black, result, date, pgn, summary_json, "
+            "ai_summary, timestamp, is_favorite FROM games WHERE id = ?",
+            (game_id,),
+        ).fetchone()
+        if raw is None:
+            return None
+        columns = (
+            "id",
+            "white",
+            "black",
+            "result",
+            "date",
+            "pgn",
+            "summary_json",
+            "ai_summary",
+            "timestamp",
+            "is_favorite",
+        )
+        return GamesRepo._content_record(dict(zip(columns, raw, strict=True)))
+
+    @staticmethod
+    def _find_content_match(
+        candidates: list[dict[str, Any]], record: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        if not record["pgn"].strip():
+            return None
+        for candidate in candidates:
+            if same_game_content(
+                candidate["content"],
+                candidate["end_time"],
+                candidate["game_date"],
+                record["content"],
+                record["end_time"],
+                record["game_date"],
+            ):
+                return candidate
+        return None
+
+    @staticmethod
+    def _cache_record(
+        candidates: list[dict[str, Any]], record: dict[str, Any]
+    ) -> None:
+        candidates[:] = [c for c in candidates if c["id"] != record["id"]]
+        candidates.append(record)
+
+    @staticmethod
+    def _analysis_state(row: dict[str, Any]) -> tuple[str, int]:
+        summary: dict[str, Any] = {}
+        raw = row.get("summary_json")
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    summary = parsed
+            except (TypeError, ValueError):
+                pass
+        status = str(summary.get("analysis_status") or "")
+        try:
+            analyzed_moves = int(summary.get("analyzed_moves") or 0)
+        except (TypeError, ValueError):
+            analyzed_moves = 0
+        return status, analyzed_moves
+
+    @classmethod
+    def _is_unanalyzed(cls, row: dict[str, Any]) -> bool:
+        status, analyzed_moves = cls._analysis_state(row)
+        return status == "not_started" or analyzed_moves == 0
+
+    @classmethod
+    def _has_analysis(cls, row: dict[str, Any]) -> bool:
+        status, analyzed_moves = cls._analysis_state(row)
+        return status in ("completed", "paused") or analyzed_moves > 0
+
+    @staticmethod
+    def _merge_into_existing(
+        existing: dict[str, Any], new_row: dict[str, Any]
+    ) -> dict[str, Any]:
+        merged = dict(new_row)
+        merged["id"] = existing["id"]
+        if existing.get("is_favorite"):
+            merged["is_favorite"] = 1
+        if not merged.get("ai_summary") and existing.get("ai_summary"):
+            merged["ai_summary"] = existing.get("ai_summary")
+        return merged
+
     def save_games_bulk(self, items: list[Any], force_overwrite: bool = False) -> int:
         """
         Saves multiple game analyses or game dictionaries to the database
@@ -509,50 +663,56 @@ class GamesRepo:
         if not param_rows:
             return 0
 
-        # Guard against wiping existing analyzed/paused games with unanalyzed copies
-        if not force_overwrite:
-            filtered_rows: list[dict[str, Any]] = []
-            for row in param_rows:
-                row_summary = {}
-                if row.get("summary_json"):
-                    try:
-                        row_summary = json.loads(row["summary_json"])
-                    except Exception:
-                        pass
-                if (
-                    row_summary.get("analysis_status") == "not_started"
-                    or row_summary.get("analyzed_moves", 0) == 0
-                ):
-                    existing = self.get_game(row["id"])
-                    if existing:
-                        ex_summary = {}
-                        if existing.get("summary_json"):
-                            try:
-                                ex_summary = json.loads(existing["summary_json"])
-                            except Exception:
-                                pass
+        try:
+            with self._get_connection() as conn:
+                cache: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+                final_rows: dict[str, dict[str, Any]] = {}
+                for row in param_rows:
+                    record = self._content_record(row)
+                    candidates = self._content_candidates(conn, cache, record)
+                    match = self._find_content_match(candidates, record)
+                    if match is not None:
                         if (
-                            ex_summary.get("analysis_status") in ("completed", "paused")
-                            or ex_summary.get("analyzed_moves", 0) > 0
+                            not force_overwrite
+                            and self._is_unanalyzed(row)
+                            and self._has_analysis(match)
                         ):
                             logger.info(
-                                "Preserving existing %s analysis for game %s; skipping unanalyzed overwrite",
-                                ex_summary.get("analysis_status", "analyzed"),
-                                row["id"],
+                                "Preserving existing analysis for game %s; skipping duplicate unanalyzed row",
+                                match["id"],
                             )
                             continue
-                filtered_rows.append(row)
-            param_rows = filtered_rows
+                        merged = self._merge_into_existing(match, row)
+                        final_rows[str(merged["id"])] = merged
+                        self._cache_record(
+                            candidates, self._content_record(merged)
+                        )
+                        continue
+                    if (
+                        match is None
+                        and not force_overwrite
+                        and self._is_unanalyzed(row)
+                    ):
+                        existing = self._existing_row_by_id(
+                            conn, str(row["id"])
+                        )
+                        if existing is not None and self._has_analysis(existing):
+                            logger.info(
+                                "Preserving existing analysis for game %s; skipping unanalyzed overwrite",
+                                existing["id"],
+                            )
+                            continue
+                    final_rows[str(row["id"])] = row
+                    self._cache_record(candidates, record)
 
-        if not param_rows:
-            return 0
+                rows_to_write = list(final_rows.values())
+                if not rows_to_write:
+                    return 0
 
-        # Re-saving a game (analysis, reanalysis, metadata refresh) must never
-        # clear a favorite the user toggled on a separate path.
-        try:
-            ids = [str(row["id"]) for row in param_rows if row.get("id")]
-            existing_favorites: set[str] = set()
-            with self._get_connection() as conn:
+                # Re-saving a game must never clear a favorite toggled separately;
+                # also covers re-saves whose PGN changed enough to miss content match.
+                ids = [str(row["id"]) for row in rows_to_write]
+                existing_favorites: set[str] = set()
                 for start in range(0, len(ids), 500):
                     chunk = ids[start : start + 500]
                     placeholders = ", ".join("?" for _ in chunk)
@@ -564,19 +724,14 @@ class GamesRepo:
                             chunk,
                         ).fetchall()
                     )
-            for row in param_rows:
-                if str(row.get("id")) in existing_favorites:
-                    row["is_favorite"] = 1
-        except Exception as e:
-            logger.debug("Could not preserve existing favorites: %s", e)
+                for row in rows_to_write:
+                    if str(row.get("id")) in existing_favorites:
+                        row["is_favorite"] = 1
 
-        try:
-            with self._get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.executemany(INSERT_GAME_SQL, param_rows)
+                conn.executemany(INSERT_GAME_SQL, rows_to_write)
                 conn.commit()
-            logger.info("Successfully bulk-saved %d games to history.", len(param_rows))
-            return len(param_rows)
+            logger.info("Successfully bulk-saved %d games to history.", len(rows_to_write))
+            return len(rows_to_write)
         except Exception as e:
             logger.error("Failed to execute save_games_bulk: %s", e)
             return 0
@@ -584,9 +739,9 @@ class GamesRepo:
     def save_game_rows_bulk(self, rows: list[dict[str, Any]]) -> int:
         """Insert CSV rows without overwriting any existing game.
 
-        Returns the number of inserted rows. ``INSERT OR IGNORE`` lets the
-        caller stream chunks without pre-loading every known game id and
-        without one existence check per row.
+        Returns the number of inserted rows. ``INSERT OR IGNORE`` skips known
+        ids, while the content guard catches the same game imported with a
+        different PGN header/date spelling.
         """
         if not rows:
             return 0
@@ -600,8 +755,18 @@ class GamesRepo:
             return 0
 
         with self._get_connection() as conn:
+            cache: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+            new_rows: list[dict[str, Any]] = []
+            for row in prepared:
+                record = self._content_record(row)
+                candidates = self._content_candidates(conn, cache, record)
+                if self._find_content_match(candidates, record) is not None:
+                    continue
+                new_rows.append(row)
+                self._cache_record(candidates, record)
             before = conn.total_changes
-            conn.executemany(INSERT_GAME_IGNORE_SQL, prepared)
+            if new_rows:
+                conn.executemany(INSERT_GAME_IGNORE_SQL, new_rows)
             conn.commit()
             return conn.total_changes - before
 
@@ -618,8 +783,18 @@ class GamesRepo:
             for game in games
         ]
         with self._get_connection() as conn:
+            cache: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+            new_rows: list[dict[str, Any]] = []
+            for row in rows:
+                record = self._content_record(row)
+                candidates = self._content_candidates(conn, cache, record)
+                if self._find_content_match(candidates, record) is not None:
+                    continue
+                new_rows.append(row)
+                self._cache_record(candidates, record)
             before = conn.total_changes
-            conn.executemany(INSERT_GAME_IGNORE_SQL, rows)
+            if new_rows:
+                conn.executemany(INSERT_GAME_IGNORE_SQL, new_rows)
             conn.commit()
             inserted = conn.total_changes - before
         return inserted, len(rows) - inserted
@@ -660,14 +835,20 @@ class GamesRepo:
             logger.error("Failed to fetch game IDs: %s", e)
             return set()
 
-    def get_game_identity_keys(self) -> set[tuple[str, str, str, str]]:
-        """Return cheap date/players/result keys for 'already in history'."""
+    def get_game_identity_keys(self) -> set[tuple]:
+        """Return keys for 'already in history', including move-content keys."""
         try:
             with self._get_connection() as conn:
                 rows = conn.execute(
-                    "SELECT date, white, black, result FROM games"
+                    "SELECT date, white, black, result, pgn FROM games"
                 ).fetchall()
-            return {game_identity_key(*row) for row in rows}
+            keys: set[tuple] = {game_identity_key(*row[:4]) for row in rows}
+            for _date, white, black, result, pgn in rows:
+                if pgn:
+                    keys.add(
+                        game_content_identity(white, black, result, pgn)
+                    )
+            return keys
         except Exception as e:
             logger.error("Failed to fetch game identity keys: %s", e)
             return set()
