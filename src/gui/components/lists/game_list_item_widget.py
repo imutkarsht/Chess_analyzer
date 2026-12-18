@@ -42,6 +42,7 @@ class GameListItemWidget(QWidget):
     action_requested = pyqtSignal(
         object, str
     )  # emits (game, action: "reanalyze" | "resume" | "analyze")
+    favorite_toggled = pyqtSignal(str, bool)  # emits (game_id, is_favorite)
 
     # Standard starting FEN
 
@@ -64,6 +65,8 @@ class GameListItemWidget(QWidget):
         self._status_badge = None
         self._action_button = None
         self._delete_button = None
+        self._favorite_button = None
+        self._is_favorite = bool(getattr(game, "is_favorite", False))
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(
@@ -234,9 +237,10 @@ class GameListItemWidget(QWidget):
             )
             card_layout.addWidget(moves_lbl)
 
-        # 7. Status Badge & Action Button
+        # 7. Status Badge, Favorite & Action Button
         status_lbl, action_btn = self._create_status_and_action_widgets(btn_size=22)
         card_layout.addWidget(status_lbl)
+        card_layout.addWidget(self._create_favorite_button(btn_size=22))
         card_layout.addWidget(action_btn)
 
         # 8. Delete button
@@ -312,9 +316,10 @@ class GameListItemWidget(QWidget):
         )
         header_layout.addWidget(result_label)
 
-        # Status Badge & Action Button
+        # Status Badge, Favorite & Action Button
         status_lbl, action_btn = self._create_status_and_action_widgets(btn_size=26)
         header_layout.addWidget(status_lbl)
+        header_layout.addWidget(self._create_favorite_button(btn_size=26))
         header_layout.addWidget(action_btn)
 
         # Delete button on card
@@ -504,6 +509,47 @@ class GameListItemWidget(QWidget):
         self._status_badge = status_lbl
         return status_lbl, action_btn
 
+    def _create_favorite_button(self, btn_size: int = 22):
+        favorite_btn = Button(
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            icon_position="only",
+        )
+        favorite_btn.setFixedSize(btn_size, btn_size)
+        favorite_btn.clicked.connect(self._toggle_favorite)
+        self._favorite_button = favorite_btn
+        self._update_favorite_button()
+        return favorite_btn
+
+    def _update_favorite_button(self) -> None:
+        if self._favorite_button is None:
+            return
+        if self._is_favorite:
+            tooltip = tr("history.card.favorite.remove_tooltip")
+            color = Styles.COLOR_STAR_ACTIVE
+        else:
+            tooltip = tr("history.card.favorite.add_tooltip")
+            color = Styles.COLOR_STAR_INACTIVE
+        self._favorite_button.setToolTip(tooltip)
+        self._favorite_button.setAccessibleName(tooltip)
+        self._favorite_button.set_icon_spec(IconSpec("star", color=color))
+
+    def _toggle_favorite(self) -> None:
+        game_id = getattr(self._game, "game_id", None)
+        if not game_id:
+            return
+        self._is_favorite = not self._is_favorite
+        self._update_favorite_button()
+        self.favorite_toggled.emit(str(game_id), self._is_favorite)
+
+    def set_favorite(self, favorite: bool) -> None:
+        """Update the star state without emitting a toggle signal."""
+        favorite = bool(favorite)
+        if favorite == self._is_favorite:
+            return
+        self._is_favorite = favorite
+        self._update_favorite_button()
+
     def set_selection_mode(self, enabled: bool, selected: bool = False) -> None:
         """Show a visual checkbox and hide card actions while bulk-selecting."""
         self._selection_mode = bool(enabled)
@@ -532,6 +578,8 @@ class GameListItemWidget(QWidget):
             self._action_button.setVisible(not enabled)
         if self._delete_button is not None:
             self._delete_button.setVisible(not enabled)
+        if self._favorite_button is not None:
+            self._favorite_button.setVisible(not enabled)
         self.setToolTip(tr("history.card.select_tooltip") if enabled else "")
 
     def set_selected(self, selected: bool) -> None:

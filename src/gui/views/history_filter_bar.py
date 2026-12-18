@@ -17,6 +17,7 @@ from src.backend.storage.game_query import (
     ANALYSIS_ANALYZED,
     ANALYSIS_PAUSED,
     ANALYSIS_UNANALYZED,
+    FAVORITE_ONLY,
     OWNERSHIP_MINE,
     OWNERSHIP_OTHER,
     RESULT_DRAW,
@@ -269,6 +270,18 @@ class HistoryFilterBar(QWidget):
         )
         self.ownership_filter.setAccessibleName(tr("history.filter.ownership_a11y"))
 
+        self.favorite_filter = SegmentedControl(
+            [
+                (tr("history.filter.favorite.all"), ""),
+                (tr("history.filter.favorite.only"), FAVORITE_ONLY),
+            ],
+            value="",
+            size=ButtonSize.MD,
+            expand_items=True,
+        )
+        self.favorite_filter.valueChanged.connect(self._on_filter_changed)
+        self.favorite_filter.setAccessibleName(tr("history.filter.favorite_a11y"))
+
         grid.addWidget(
             self._field(tr("history.filter.label.result"), self.result_filter), 0, 0
         )
@@ -283,6 +296,9 @@ class HistoryFilterBar(QWidget):
         )
         grid.addWidget(
             self._field(tr("history.filter.label.analysis"), self.analysis_filter), 2, 0, 1, 2
+        )
+        grid.addWidget(
+            self._field(tr("history.filter.label.show"), self.favorite_filter), 3, 0, 1, 2
         )
         layout.addLayout(grid)
 
@@ -346,6 +362,7 @@ class HistoryFilterBar(QWidget):
         self.source_filter.set_current_index(0, emit=False)
         self.analysis_filter.set_value("", emit=False)
         self.ownership_filter.set_value("", emit=False)
+        self.favorite_filter.set_value("", emit=False)
         self._sync_summary()
         if emit:
             self.filters_changed.emit()
@@ -401,6 +418,10 @@ class HistoryFilterBar(QWidget):
             self.ownership_filter.button(
                 self.ownership_filter.value()
             ).setFocus()
+        elif key == "favorite":
+            self.favorite_filter.button(
+                self.favorite_filter.value()
+            ).setFocus()
 
     def _remove_filter(self, key: str) -> None:
         if key == "result":
@@ -413,6 +434,8 @@ class HistoryFilterBar(QWidget):
             self.analysis_filter.set_value("", emit=False)
         elif key == "ownership":
             self.ownership_filter.set_value("", emit=False)
+        elif key == "favorite":
+            self.favorite_filter.set_value("", emit=False)
         self._on_filter_changed()
 
     # ------------------------------------------------------------------
@@ -487,6 +510,15 @@ class HistoryFilterBar(QWidget):
             }
             label, color = labels[ownership]
             tokens.append(("ownership", tr("history.filter.label.games"), label, color))
+        if self.favorite_filter.value() == FAVORITE_ONLY:
+            tokens.append(
+                (
+                    "favorite",
+                    tr("history.filter.label.show"),
+                    tr("history.filter.favorite.only"),
+                    Styles.COLOR_STAR_ACTIVE,
+                )
+            )
         return tokens
 
     def _sync_summary(self) -> None:

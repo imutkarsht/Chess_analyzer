@@ -460,6 +460,7 @@
   "toast.history.clear_blocked_by_batch": "Pause or cancel the running batch before deleting all games.",
   "toast.history.delete_blocked_by_batch": "This game is being analyzed in the batch. Pause or cancel first.",
   "toast.history.delete_failed": "Could not delete game: {error}",
+  "toast.history.favorite_failed": "Could not update favorite.",
   "toast.import.csv_done": "Imported: {imported}, Skipped: {skipped}",
   "toast.import.failed": "Import failed: {error}",
   "toast.import.loading": "Importing games…",

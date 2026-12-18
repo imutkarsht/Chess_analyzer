@@ -77,6 +77,7 @@ def _ensure_tables_and_columns(cursor: sqlite3.Cursor) -> None:
         ("move_count", "INTEGER NOT NULL DEFAULT 0"),
         ("last_fen", "TEXT"),
         ("analysis_status", "TEXT"),
+        ("is_favorite", "INTEGER NOT NULL DEFAULT 0"),
     ]
 
     cursor.execute("PRAGMA table_info(games)")
@@ -443,6 +444,11 @@ def _create_performance_indexes(cursor: sqlite3.Cursor) -> None:
             "CREATE INDEX IF NOT EXISTS idx_games_analysis_status "
             "ON games(analysis_status)",
         ),
+        (
+            "idx_games_favorite_timestamp",
+            "CREATE INDEX IF NOT EXISTS idx_games_favorite_timestamp "
+            "ON games(is_favorite, timestamp DESC, id DESC)",
+        ),
     ]
     for idx_name, idx_sql in indexes:
         try:
@@ -761,14 +767,15 @@ def init_db(db_path: str) -> None:
 
             if current_version < CURRENT_SCHEMA_VERSION:
                 _create_pre_migration_backup(conn, db_path)
-                # Version 10 owns the legacy schema normalization. Future
-                # versions (for example a TACTICS_VERSION bump) only run the
-                # one-time data backfills below instead of re-parsing every PGN.
-                if current_version < 10:
+                # Version 10 owns the legacy schema normalization; version 11
+                # adds the persisted favorite column/index without re-running
+                # the expensive legacy data backfills on a v10 database.
+                if current_version < 11:
                     _ensure_tables_and_columns(cursor)
-                    _backfill_termination_mode(cursor)
-                    _backfill_list_metadata(cursor)
-                    _deduplicate_lichess_games(cursor)
+                    if current_version < 10:
+                        _backfill_termination_mode(cursor)
+                        _backfill_list_metadata(cursor)
+                        _deduplicate_lichess_games(cursor)
                     _create_performance_indexes(cursor)
                 _backfill_legacy_tactics(cursor)
                 _backfill_analysis_status(cursor)

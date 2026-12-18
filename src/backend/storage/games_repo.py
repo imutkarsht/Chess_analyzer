@@ -17,7 +17,17 @@ from src.backend.analysis.tactics.enrichment import (
 )
 from src.backend.storage.db_connection import get_db_connection
 from src.backend.storage.game_identity import game_identity_key
-from src.backend.storage.game_query import GameQuery, build_filters, build_order_by
+from src.backend.storage.game_query import (
+    _BATCHABLE_STATUS_SQL,
+    GameCursor,
+    GamePage,
+    GameQuery,
+    _page_comparison_sql,
+    build_filters,
+    build_order_by,
+    sort_fields,
+    sort_key_from_row,
+)
 from src.backend.storage.models import GameAnalysis
 from src.backend.storage.pgn_parser import (
     move_count_from_pgn,
@@ -303,6 +313,7 @@ class GamesRepo:
                 else game_analysis.metadata.last_fen
             ),
             "analysis_status": game_analysis.status,
+            "is_favorite": int(bool(getattr(game_analysis, "is_favorite", False))),
             "pgn": pgn_content,
             "summary_json": summary_json,
             "moves_json": moves_json,
@@ -459,6 +470,7 @@ class GamesRepo:
             "analysis_status": _normalize_analysis_status(
                 summary_dict, moves_data
             ),
+            "is_favorite": _to_int(d.get("is_favorite")) and 1 or 0,
             "pgn": pgn,
             "summary_json": summary_json,
             "moves_json": moves_json,
@@ -533,6 +545,29 @@ class GamesRepo:
 
         if not param_rows:
             return 0
+
+        # Re-saving a game (analysis, reanalysis, metadata refresh) must never
+        # clear a favorite the user toggled on a separate path.
+        try:
+            ids = [str(row["id"]) for row in param_rows if row.get("id")]
+            existing_favorites: set[str] = set()
+            with self._get_connection() as conn:
+                for start in range(0, len(ids), 500):
+                    chunk = ids[start : start + 500]
+                    placeholders = ", ".join("?" for _ in chunk)
+                    existing_favorites.update(
+                        row[0]
+                        for row in conn.execute(
+                            "SELECT id FROM games WHERE is_favorite = 1 "
+                            f"AND id IN ({placeholders})",
+                            chunk,
+                        ).fetchall()
+                    )
+            for row in param_rows:
+                if str(row.get("id")) in existing_favorites:
+                    row["is_favorite"] = 1
+        except Exception as e:
+            logger.debug("Could not preserve existing favorites: %s", e)
 
         try:
             with self._get_connection() as conn:
@@ -713,6 +748,261 @@ class GamesRepo:
             games = [dict(row) for row in cursor.fetchall()]
         return games
 
+    @staticmethod
+    def _cursor_where(
+        query: GameQuery,
+        cursor: GameCursor,
+        *,
+        before: bool,
+    ) -> tuple[str, dict[str, Any]]:
+        where, params = build_filters(query)
+        predicate, cursor_params = _page_comparison_sql(
+            query, cursor, before=before
+        )
+        combined = f"({predicate})"
+        if where:
+            combined = f"{where} AND ({predicate})"
+        else:
+            combined = f" WHERE ({predicate})"
+        params.update(cursor_params)
+        return combined, params
+
+    @staticmethod
+    def _reverse_order_by(query: GameQuery) -> str:
+        return ", ".join(
+            f"{column} {'ASC' if direction == 'DESC' else 'DESC'}"
+            for column, direction in sort_fields(query)
+        )
+
+    def _fetch_cursor_rows(
+        self,
+        conn: sqlite3.Connection,
+        query: GameQuery,
+        *,
+        cursor: GameCursor | None,
+        before: bool,
+        limit: int,
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {}
+        if cursor is None:
+            where, params = build_filters(query)
+            order = (
+                self._reverse_order_by(query)
+                if before
+                else build_order_by(query)
+            )
+        else:
+            where, params = self._cursor_where(query, cursor, before=before)
+            order = (
+                self._reverse_order_by(query)
+                if before
+                else build_order_by(query)
+            )
+        sql = (
+            f"SELECT {_LIGHT_GAME_COLS_SQL} FROM games{where} "
+            f"ORDER BY {order} LIMIT :page_limit"
+        )
+        params["page_limit"] = max(1, int(limit))
+        rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
+        if before:
+            rows.reverse()
+        return rows
+
+    def fetch_history_page(
+        self,
+        query: GameQuery,
+        *,
+        cursor: GameCursor | None = None,
+        mode: str = "first",
+        anchor_id: str | None = None,
+        include_total: bool = False,
+        include_aux_total: bool = False,
+    ) -> GamePage:
+        """Fetch one stable keyset page, optionally around an anchor row.
+
+        ``first`` starts at the first row, ``after`` loads older rows,
+        ``before`` loads newer rows for scrolling back up, and ``around``
+        rebuilds a window containing a known game so refresh never jumps to
+        the top of the archive. Counts and rows share one read transaction.
+        """
+        if mode not in {"first", "after", "before", "around"}:
+            mode = "first"
+        if cursor is not None and not cursor.matches(query):
+            mode = "first"
+            cursor = None
+        if mode == "around" and not anchor_id:
+            mode = "first"
+
+        limit = max(1, int(query.limit))
+        with self._get_connection() as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            try:
+                total = None
+                aux_total = None
+                if include_total:
+                    where, params = build_filters(query)
+                    row = conn.execute(
+                        f"SELECT COUNT(*) FROM games{where}", params
+                    ).fetchone()
+                    total = int(row[0]) if row else 0
+                if include_aux_total:
+                    aux_row = conn.execute(
+                        "SELECT COUNT(*) FROM games WHERE "
+                        "COALESCE(analysis_status, '') IN "
+                        f"({_BATCHABLE_STATUS_SQL})"
+                    ).fetchone()
+                    aux_total = int(aux_row[0]) if aux_row else 0
+
+                if mode == "around" and anchor_id:
+                    where, params = build_filters(query)
+                    anchor_where = " WHERE id = :anchor_id"
+                    if where:
+                        anchor_where += f" AND ({where.removeprefix(' WHERE ')})"
+                    anchor_params = dict(params)
+                    anchor_params["anchor_id"] = anchor_id
+                    anchor_row = conn.execute(
+                        f"SELECT {_LIGHT_GAME_COLS_SQL} FROM games"
+                        f"{anchor_where}",
+                        anchor_params,
+                    ).fetchone()
+                    if anchor_row is None:
+                        return self._finish_first_page(
+                            conn,
+                            query,
+                            limit,
+                            total,
+                            aux_total,
+                            anchor_found=False,
+                        )
+
+                    anchor = dict(anchor_row)
+                    anchor_cursor = sort_key_from_row(query, anchor)
+                    older_raw = self._fetch_cursor_rows(
+                        conn,
+                        query,
+                        cursor=anchor_cursor,
+                        before=False,
+                        limit=limit + 1,
+                    )
+                    has_older = len(older_raw) > limit
+                    older = older_raw[:limit]
+
+                    newer_raw = self._fetch_cursor_rows(
+                        conn,
+                        query,
+                        cursor=anchor_cursor,
+                        before=True,
+                        limit=limit + 1,
+                    )
+                    has_newer = len(newer_raw) > limit
+                    newer = newer_raw[1:] if has_newer else newer_raw
+
+                    rows = [*newer, anchor, *older]
+                    return GamePage(
+                        rows=tuple(rows),
+                        total=total,
+                        aux_total=aux_total,
+                        first_cursor=sort_key_from_row(query, rows[0]),
+                        next_cursor=(
+                            sort_key_from_row(query, rows[-1])
+                            if older
+                            else anchor_cursor
+                        ),
+                        has_older=has_older,
+                        has_newer=has_newer,
+                        anchor_found=True,
+                    )
+
+                if mode == "before" and cursor is not None:
+                    raw = self._fetch_cursor_rows(
+                        conn,
+                        query,
+                        cursor=cursor,
+                        before=True,
+                        limit=limit + 1,
+                    )
+                    has_newer = len(raw) > limit
+                    rows = raw[1:] if has_newer else raw
+                    return GamePage(
+                        rows=tuple(rows),
+                        total=total,
+                        aux_total=aux_total,
+                        first_cursor=(
+                            sort_key_from_row(query, rows[0]) if rows else None
+                        ),
+                        next_cursor=(
+                            sort_key_from_row(query, rows[-1]) if rows else None
+                        ),
+                        has_older=False,
+                        has_newer=has_newer,
+                    )
+
+                if mode == "after" and cursor is not None:
+                    raw = self._fetch_cursor_rows(
+                        conn,
+                        query,
+                        cursor=cursor,
+                        before=False,
+                        limit=limit + 1,
+                    )
+                    has_older = len(raw) > limit
+                    rows = raw[:limit]
+                    return GamePage(
+                        rows=tuple(rows),
+                        total=total,
+                        aux_total=aux_total,
+                        first_cursor=(
+                            sort_key_from_row(query, rows[0]) if rows else None
+                        ),
+                        next_cursor=(
+                            sort_key_from_row(query, rows[-1]) if rows else None
+                        ),
+                        has_older=has_older,
+                        has_newer=False,
+                    )
+
+                return self._finish_first_page(
+                    conn,
+                    query,
+                    limit,
+                    total,
+                    aux_total,
+                    anchor_found=False,
+                )
+            finally:
+                conn.rollback()
+
+    def _finish_first_page(
+        self,
+        conn: sqlite3.Connection,
+        query: GameQuery,
+        limit: int,
+        total: int | None,
+        aux_total: int | None,
+        *,
+        anchor_found: bool,
+    ) -> GamePage:
+        raw = self._fetch_cursor_rows(
+            conn,
+            query,
+            cursor=None,
+            before=False,
+            limit=limit + 1,
+        )
+        has_older = len(raw) > limit
+        rows = raw[:limit]
+        return GamePage(
+            rows=tuple(rows),
+            total=total,
+            aux_total=aux_total,
+            first_cursor=sort_key_from_row(query, rows[0]) if rows else None,
+            next_cursor=sort_key_from_row(query, rows[-1]) if rows else None,
+            has_older=has_older,
+            has_newer=False,
+            anchor_found=anchor_found,
+        )
+
     def iter_games_for_export(
         self, query: GameQuery, batch_size: int = 100
     ) -> Iterator[dict[str, Any]]:
@@ -879,6 +1169,21 @@ class GamesRepo:
             logger.error("Failed to fetch stats games: %s", e)
         return games
 
+    def set_favorite(self, game_id: str, favorite: bool) -> bool:
+        """Persist one game's favorite toggle without rewriting the full row."""
+        try:
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    "UPDATE games SET is_favorite = ? WHERE id = ?",
+                    (1 if favorite else 0, str(game_id)),
+                )
+                conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:
+            logger.error("Failed to update favorite for %s: %s", game_id, e)
+            return False
+
     def delete_game(self, game_id: str) -> None:
         """Delete a game and prune it from the persisted analysis queue."""
         try:
@@ -1007,6 +1312,7 @@ class GamesRepo:
             summary=summary,
             moves=moves,
             ai_summary=g_dict.get("ai_summary") or None,
+            is_favorite=bool(g_dict.get("is_favorite", 0)),
         )
 
     _row_to_game_analysis = row_to_game_analysis

@@ -38,11 +38,16 @@ def _row(game_id: str, status: str, timestamp: int) -> dict:
     }
 
 
+def _wait_idle(view, qtbot):
+    qtbot.waitUntil(lambda: not view.is_loading, timeout=5000)
+
+
 def _view_with_manager(qtbot, manager):
     view = HistoryView()
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
     return view
 
 
@@ -67,9 +72,11 @@ def test_batch_button_visibility_and_bulk_mode_only_shows_batchable_games(
     assert view.btn_batch.isHidden()
     manager.save_games_bulk([_row("fresh_2", "not_started", 300)])
     view.load_history()
+    _wait_idle(view, qtbot)
     assert not view.btn_batch.isHidden()
 
     view.btn_batch.click()
+    _wait_idle(view, qtbot)
     assert view._bulk_mode is True
     assert view.filter_bar.analysis_filter.isEnabled() is False
     assert view.game_list.total_count == 2
@@ -78,6 +85,7 @@ def test_batch_button_visibility_and_bulk_mode_only_shows_batchable_games(
     assert view.btn_batch.isEnabled() is False
 
     view._exit_batch_mode()
+    _wait_idle(view, qtbot)
     assert view._bulk_mode is False
     assert view.filter_bar.analysis_filter.isEnabled() is True
     assert view.game_list.total_count == 3
@@ -86,33 +94,42 @@ def test_batch_button_visibility_and_bulk_mode_only_shows_batchable_games(
 def test_selection_survives_sort_and_paging_and_clears_on_search(qtbot, qapp, tmp_path):
     manager = GameHistoryManager(str(tmp_path / "selection.db"))
     manager.save_games_bulk(
-        [_row(f"g{index}", "not_started", 1000 + index) for index in range(20)]
+        [_row(f"g{index}", "not_started", 1000 + index) for index in range(45)]
     )
     view = _view_with_manager(qtbot, manager)
     view.btn_batch.click()
-    assert len(view.games) == 15
-    assert view.game_list.total_count == 20
+    _wait_idle(view, qtbot)
+    assert len(view.games) == 30
+    assert view.game_list.total_count == 45
 
     _click_row(view, 0)
     assert view.batch_selection_bar.count_label.text() == "1 selected"
     assert view.btn_batch.text() == "Analyze 1 game"
 
     view.sort_dropdown.set_current_value("oldest")
+    _wait_idle(view, qtbot)
     assert len(view._selected_games) == 1
     assert view.batch_selection_bar.count_label.text() == "1 selected"
 
+    loaded = len(view.games)
     view._load_more()
-    assert view.game_list.total_count == 20
+    qtbot.waitUntil(lambda: len(view.games) > loaded, timeout=5000)
+    assert view.game_list.total_count == 45
     assert len(view._selected_games) == 1
 
     view.search_input.setText("no-such-game")
     assert len(view._selected_games) == 0
     assert view.btn_batch.isEnabled() is False
+    view._filter_debounce.flush()
+    _wait_idle(view, qtbot)
 
     view.search_input.setText("")
+    view._filter_debounce.flush()
+    _wait_idle(view, qtbot)
     _click_row(view, 0)
     assert len(view._selected_games) == 1
     view.source_filter.set_current_value("lichess")
+    _wait_idle(view, qtbot)
     assert len(view._selected_games) == 0
     assert view.btn_batch.isEnabled() is False
 
@@ -138,6 +155,7 @@ def test_select_page_confirmation_counts_and_delete_guards(
     )
     view = _view_with_manager(qtbot, manager)
     view.btn_batch.click()
+    _wait_idle(view, qtbot)
 
     view.batch_selection_bar.btn_select_page.click()
     assert len(view._selected_games) == 2
@@ -159,6 +177,7 @@ def test_select_page_confirmation_counts_and_delete_guards(
     assert "0 already complete will be skipped" in messages[0]
 
     view.on_batch_started(manager.get_analysis_batch())
+    _wait_idle(view, qtbot)
     view.set_batch_active(
         "paused",
         "White paused vs Black paused",
