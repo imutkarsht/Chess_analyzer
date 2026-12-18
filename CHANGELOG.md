@@ -4,6 +4,8 @@
 
 ### Features
 
+- **History tags**: organize games with up to three autosaved custom tags per game, shown as individual colored chips. Add tags inline with Enter/comma, delete them with inline confirmation, click any card chip to filter by that tag, filter directly in the Filter games panel (including All selected / Any selected matching), and search with `tag:name`, quoted `tag:"two words"`, and `-tag:name` syntax. Adding a fourth tag saves it to the tag list with clear feedback without applying it to the game.
+- **History favorites**: star/unstar games directly from History cards, filter the list to favorites only, and preserve favorite state across analysis re-saves, imports, and duplicate merges.
 - **Opening Explorer variations & reset**: diverging from an earlier move in Explorer now opens the shared Variation graph below the board instead of truncating subsequent moves, with clickable branch badges on the Explorer move list, live opening book/engine/captured-piece updates inside branches, shared variation keyboard navigation, and a compact **Reset** button next to Moves to return to the initial board.
 - **Playable analysis board moves**: legal moves can now be played directly on the Analysis board (disabled while full-game analysis runs). Playing the next main-line move steps forward in the game; playing any other legal move enters Variation Mode automatically while preserving move classification badges.
 - **UI text scaling, font selector, and cleaner Settings layout**: adjust interface text size across presets (`90%`, `100%`, `115%`, `125%`, `140%`, `155%`) or choose any installed **UI font** (with **System default** fallback) under Settings → Appearance → Display & Text (`Ctrl+=` / `Ctrl++`, `Ctrl+-`, `Ctrl+0` zoom shortcuts). Split Appearance into **Appearance** (Display & Text, Theme & Accent, Window & Layout, Dashboard Layout) and **Board & Sound** (Board & Pieces, Sound & Feedback), moving Language out of Keyboard into Display & Text.
@@ -17,6 +19,8 @@
 
 ### Improvements
 
+- **History performance and paging**: History now loads 30-game pages asynchronously with keyset cursors, preserves scroll position during refresh and deep-history navigation, supports around-anchor browsing, updates rows in place, and materializes only visible cards for large libraries.
+- **Cleaner compact History cards**: tags render as compact individual clickable micro-chips tucked under the opening name so the opening keeps its full width. Card tag clicks filter by that tag without opening or loading the game.
 - **Captured-pieces and player bars polish**: replaced Unicode captured-piece glyphs with crisp miniature SVGs from the active piece theme rendered directly on the bar with contrast shadows and top-right accent count badges, paired with a standalone material advantage pill, player name/rating and White/Black swatches, active-turn clock highlights, and a non-redundant outcome + result header above the board.
 - **Source-faithful piece rendering**: pieces render directly from their original SVGs into bounded square pixmaps, preserving viewBox scaling, gradients, relative sizes, and high-DPI sharpness. Mini boards now use the selected piece theme and render at the device pixel ratio.
 - **Responsive theme gallery**: board and piece galleries now use a responsive four-column grid with bounded height, internal scrolling, a pinned Import button, and the live preview beside the gallery.
@@ -25,6 +29,7 @@
 
 ### Bug Fixes
 
+- **Duplicate-free History**: game identity now uses normalized mainline content (players, result, starting position, and moves) instead of raw PGN bytes, so the same Chess.com game imported with full API headers, minimal PGN headers, clock comments, or local-vs-UTC dates updates the existing row instead of creating a duplicate. Existing duplicates are merged automatically on startup while keeping the analyzed copy, favorite flag, AI summary, batch references, and tags; the import picker’s “already in history” check now recognizes these PGN/date variants too.
 - **Prevent scaled-text window overflow on startup**: capped `ElidedLabel`'s minimum width and switched Explorer's header opening badge to `ElidedLabel`, so long opening text or enlarged text scales (`125%`–`155%`) no longer push `MainWindow` wider than the screen on launch.
 - **Stable Explorer move classification**: classification now runs in a dedicated background worker with the same depth, time cap, and Multi-PV settings as full analysis. It never moves the board, continues across navigation and new moves, resumes after leaving the page, retries orphaned pending entries, and shuts down cleanly on exit.
 - **Polyglot book matching correctness**: book checks now use the position before the move, ignore zero-weight entries, sort weighted candidates, support multiple enabled books and Chess960 boards, and expose candidate weights on book results.
