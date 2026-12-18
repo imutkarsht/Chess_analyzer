@@ -273,17 +273,29 @@ class Board(
 
     def set_position(self, move_index):
         """Set the board to the position AFTER the move at ``move_index``."""
+        previous_index = self.current_move_index
         self.current_move_index = move_index
         cp = 0.0
         mate = None
         moving_pieces: list[tuple[int, int, chess.Piece]] = []
+        forward_step = (
+            bool(self.game_moves)
+            and move_index == previous_index + 1
+            and 0 <= move_index < len(self.game_moves)
+        )
+        backward_step = (
+            bool(self.game_moves)
+            and move_index == previous_index - 1
+            and 0 <= previous_index < len(self.game_moves)
+        )
 
         if self.game_moves and move_index >= 0:
             idx = min(move_index, len(self.game_moves) - 1)
             move = self.game_moves[idx]
             chess_move = chess.Move.from_uci(move.uci)
             self.board = chess.Board(move.fen_before, chess960=self.is_chess960)
-            moving_pieces = self._moving_pieces(chess_move)
+            if forward_step:
+                moving_pieces = self._moving_pieces(chess_move)
             self.board.push_uci(move.uci)
             if move_index == idx:
                 if move.eval_after_mate is not None:
@@ -298,6 +310,13 @@ class Board(
                 else chess.Board(chess960=self.is_chess960)
             )
             self.last_move_uci = None
+
+        if backward_step:
+            undone_move = chess.Move.from_uci(self.game_moves[previous_index].uci)
+            moving_pieces = [
+                (to_sq, from_sq, piece)
+                for from_sq, to_sq, piece in self._moving_pieces(undone_move)
+            ]
 
         if moving_pieces:
             self.update_board()
@@ -375,7 +394,10 @@ class Board(
         self.board.pop()
         self.selected_square = None
         self.legal_destinations = []
-        moving_pieces = self._moving_pieces(move)
+        moving_pieces = [
+            (to_sq, from_sq, piece)
+            for from_sq, to_sq, piece in self._moving_pieces(move)
+        ]
         self.update_board()
         self.draw_interactive_overlays()
         self._start_piece_transition(moving_pieces)
