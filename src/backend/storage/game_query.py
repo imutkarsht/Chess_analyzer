@@ -33,6 +33,8 @@ OWNERSHIP_MINE = "mine"
 OWNERSHIP_OTHER = "other"
 OWNERSHIP_FILTERS = frozenset({OWNERSHIP_MINE, OWNERSHIP_OTHER})
 FAVORITE_ONLY = "favorites"
+TAG_MATCH_ALL = "all"
+TAG_MATCH_ANY = "any"
 
 _BATCHABLE_STATUS_SQL = ", ".join(
     f"'{status}'" for status in BATCHABLE_GAME_STATUSES
@@ -179,6 +181,8 @@ class GameQuery:
     source: str = ""
     batchable_only: bool = False
     favorite_only: bool = False
+    tag_names: tuple[str, ...] = ()
+    tag_match: str = TAG_MATCH_ALL
     sort: str = DEFAULT_SORT
     usernames: tuple[str, ...] = ()
     limit: int = 25
@@ -193,19 +197,118 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _split_search_tokens(search: str) -> list[str]:
+    """Split on whitespace while keeping quoted phrases together."""
+    tokens: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    for char in search:
+        if quote is not None:
+            if char == quote:
+                quote = None
+            else:
+                buffer.append(char)
+            continue
+        if char in {'"', "'"}:
+            quote = char
+            continue
+        if char.isspace():
+            if buffer:
+                tokens.append("".join(buffer))
+                buffer = []
+            continue
+        buffer.append(char)
+    if buffer:
+        tokens.append("".join(buffer))
+    return tokens
+
+
+def parse_tag_search(
+    search: str,
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """Extract ``tag:`` and ``-tag:`` terms from a search string."""
+    raw = search or ""
+    tokens = _split_search_tokens(raw)
+    has_tag_term = any(
+        token.lower().startswith(("tag:", "-tag:")) for token in tokens
+    )
+    if not has_tag_term:
+        return raw.strip().lower(), (), ()
+    included: list[str] = []
+    excluded: list[str] = []
+    free: list[str] = []
+    for token in tokens:
+        lowered = token.lower()
+        if lowered.startswith("-tag:"):
+            name = " ".join(token[5:].strip().lstrip("#").split())
+            if name:
+                excluded.append(name)
+        elif lowered.startswith("tag:"):
+            name = " ".join(token[4:].strip().lstrip("#").split())
+            if name:
+                included.append(name)
+        elif token.strip():
+            free.append(token.strip())
+    return " ".join(free).strip().lower(), tuple(included), tuple(excluded)
+
+
+def _dedupe_tag_names(names) -> tuple[str, ...]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for raw in names:
+        name = " ".join(str(raw or "").strip().lstrip("#").split())
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(name)
+    return tuple(result)
+
+
+def _tag_exists_clause(param: str) -> str:
+    return (
+        "EXISTS (SELECT 1 FROM game_tags gt JOIN tags t ON t.id = gt.tag_id "
+        f"WHERE gt.game_id = games.id AND t.name = :{param} COLLATE NOCASE)"
+    )
+
+
 def build_filters(query: GameQuery) -> tuple[str, dict[str, object]]:
     """Return the ``WHERE`` fragment (with leading space) and its parameters."""
     clauses: list[str] = []
     params: dict[str, object] = {}
 
-    search = (query.search or "").strip().lower()
+    search, search_tags, search_excluded = parse_tag_search(query.search or "")
     if search:
         params["q"] = f"%{_escape_like(search)}%"
-        clauses.append(
-            "("
-            + " OR ".join(f"LOWER({col}) LIKE :q ESCAPE '\\'" for col in SEARCH_COLUMNS)
-            + ")"
+        text_columns = " OR ".join(
+            f"LOWER({col}) LIKE :q ESCAPE '\\'" for col in SEARCH_COLUMNS
         )
+        tag_match = (
+            "EXISTS (SELECT 1 FROM game_tags gt JOIN tags t ON t.id = gt.tag_id "
+            "WHERE gt.game_id = games.id "
+            "AND LOWER(t.name) LIKE :q ESCAPE '\\')"
+        )
+        clauses.append(f"({text_columns} OR {tag_match})")
+
+    excluded = _dedupe_tag_names(search_excluded)
+    for index, tag in enumerate(excluded):
+        param = f"tag_excluded{index}"
+        params[param] = tag
+        clauses.append(f"NOT {_tag_exists_clause(param)}")
+
+    included = _dedupe_tag_names([*query.tag_names, *search_tags])
+    if included:
+        tag_clauses: list[str] = []
+        for index, tag in enumerate(included):
+            param = f"tag_included{index}"
+            params[param] = tag
+            tag_clauses.append(_tag_exists_clause(param))
+        if (query.tag_match or "").strip().lower() == TAG_MATCH_ANY:
+            clauses.append("(" + " OR ".join(tag_clauses) + ")")
+        else:
+            clauses.extend(tag_clauses)
 
     if query.speed:
         clauses.append("LOWER(speed_category) = :speed")

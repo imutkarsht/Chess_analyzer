@@ -29,6 +29,7 @@ from src.backend.storage.schema_constants import (
     GAME_CSV_COLUMNS,
     LIGHT_GAME_COLUMNS,
 )
+from src.backend.storage.tags_repo import TagDeleteResult, TagsRepo
 from src.utils.logger import logger
 from src.utils.path_utils import get_user_data_dir
 
@@ -60,6 +61,7 @@ class GameHistoryManager:
         self._api_cache_repo = ApiCacheRepo(self.db_path)
         self._explorer_cache_repo = ExplorerCacheRepo(self.db_path)
         self._profile_cache_repo = ProfileCacheRepo(self.db_path)
+        self._tags_repo = TagsRepo(self.db_path)
 
         self._init_db()
 
@@ -259,6 +261,22 @@ class GameHistoryManager:
     def set_favorite(self, game_id: str, favorite: bool) -> bool:
         """Persist one game's favorite toggle."""
         return self._games_repo.set_favorite(game_id, favorite)
+
+    def list_tags(self) -> list[dict[str, Any]]:
+        """Return all tags with usage counts."""
+        return self._tags_repo.list_tags()
+
+    def create_tag(self, name: str) -> str:
+        """Create a reusable tag without assigning it to a game."""
+        return self._tags_repo.create_tag(name)
+
+    def set_game_tags(self, game_id: str, tag_names) -> bool:
+        """Replace all tags on one game; unknown names are created."""
+        return self._tags_repo.set_game_tags(game_id, tag_names)
+
+    def delete_tag(self, name: str) -> TagDeleteResult:
+        """Delete one tag and all of its game associations."""
+        return self._tags_repo.delete_tag(name)
 
     def delete_game(self, game_id: str) -> None:
         """Deletes a game from history."""

@@ -20,13 +20,15 @@ from src.backend.models.analysis_batch import (
     BATCHABLE_GAME_STATUSES,
 )
 from src.backend.storage.game_history import GAME_CSV_COLUMNS, GameHistoryManager
-from src.backend.storage.game_query import FAVORITE_ONLY, GameQuery
+from src.backend.storage.game_query import FAVORITE_ONLY, TAG_MATCH_ALL, GameQuery
+from src.backend.storage.tags_repo import MAX_TAGS_PER_GAME
 from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
     GameListWidget,
     Label,
+    OverlayManager,
     TextRole,
     ToastHandle,
     ToastManager,
@@ -44,6 +46,7 @@ from src.gui.views.history_batch import (
     UpNextEntry,
 )
 from src.gui.views.history_filter_bar import HistoryFilterBar
+from src.gui.views.history_tags import TagPickerPanel
 from src.i18n import tr, trn
 from src.utils.format_utils import format_clock
 from src.utils.logger import logger
@@ -281,6 +284,10 @@ class HistoryView(QWidget):
         self.game_list.game_action_requested.connect(self._on_game_action_requested)
         self.game_list.game_delete_requested.connect(self._on_game_delete_requested)
         self.game_list.favorite_toggled.connect(self._on_favorite_toggled)
+        self.game_list.tags_requested.connect(self._on_tags_requested)
+        self.game_list.tag_filter_requested.connect(
+            self._on_tag_filter_requested
+        )
         self.game_list.batch_selection_toggled.connect(self._on_batch_selection_toggled)
         self.game_list.load_more_requested.connect(self._load_more)
         self.game_list.load_newer_requested.connect(self._load_newer)
@@ -864,6 +871,7 @@ class HistoryView(QWidget):
 
     def load_history(self):
         """Reload the current query from the first page, keeping the reader's place."""
+        self.filter_bar.set_available_tags(self._tag_entries())
         self._reload(preserve_position=True)
 
     def apply_filters(self, clear_selection: bool = True):
@@ -905,6 +913,8 @@ class HistoryView(QWidget):
             source=self.source_filter.current_value() or "",
             batchable_only=self._bulk_mode,
             favorite_only=self.favorite_filter.value() == FAVORITE_ONLY,
+            tag_names=self.filter_bar.tag_names(),
+            tag_match=self.filter_bar.tag_match(),
             sort=self.sort_dropdown.current_value() or "newest",
             usernames=tuple(self.usernames),
             limit=self._page_size(),
@@ -1224,6 +1234,162 @@ class HistoryView(QWidget):
                 and self._has_older
             ):
                 self._load_more()
+
+    def _tag_entries(self) -> list[dict]:
+        try:
+            return list(self.history_manager.list_tags())
+        except Exception as exc:
+            logger.debug("Failed to load tags: %s", exc)
+            return []
+
+    def _query_uses_tags(self) -> bool:
+        query = self._active_query
+        return bool(query and (query.tag_names or query.search))
+
+    def _on_tag_filter_requested(self, tag: str) -> None:
+        self.filter_bar.set_tag_filter((tag,), TAG_MATCH_ALL, emit=True)
+
+    def _open_tag_picker(self, panel: TagPickerPanel, title: str, description: str):
+        manager = OverlayManager.for_window(self)
+        card = manager.create_card(
+            title=title,
+            description=description,
+            max_width=520,
+        )
+        card.set_content(panel)
+        card.close_requested.connect(panel.flush_pending)
+        card.add_cleanup(panel.flush_pending)
+        card.set_initial_focus(panel.input)
+        manager.open(card)
+        return card
+
+    def _on_tags_requested(self, game_id: str) -> None:
+        game = next(
+            (
+                candidate
+                for candidate in self.game_list.games
+                if getattr(candidate, "game_id", None) == game_id
+            ),
+            None,
+        )
+        if game is None:
+            return
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel = TagPickerPanel(
+            entries,
+            getattr(game, "tags", ()),
+        )
+        panel.tags_changed.connect(
+            lambda tags, panel=panel, game_id=game_id: self._save_game_tags(
+                game_id, panel, tags
+            )
+        )
+        panel.delete_requested.connect(
+            lambda name, panel=panel: self._delete_tag(name, panel)
+        )
+        panel.tag_create_requested.connect(
+            lambda name, panel=panel: self._create_tag_for_panel(name, panel)
+        )
+        panel.limit_reached.connect(lambda _name: self._show_tag_limit_toast())
+        self._open_tag_picker(
+            panel,
+            tr("history.tags.dialog_title"),
+            tr("history.tags.dialog_description"),
+        )
+
+    def _show_tag_limit_toast(self) -> None:
+        ToastManager.warning(
+            self, tr("toast.history.tag_limit", count=MAX_TAGS_PER_GAME)
+        )
+
+    def _create_tag_for_panel(self, name: str, panel: TagPickerPanel) -> None:
+        try:
+            created = self.history_manager.create_tag(name)
+        except Exception as exc:
+            logger.error("Failed to create tag %s: %s", name, exc)
+            created = ""
+        if not created:
+            ToastManager.error(self, tr("toast.history.tags_failed"))
+            return
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel.set_state(entries, panel.selected_tags())
+
+    def _save_game_tags(
+        self, game_id: str, panel: TagPickerPanel, tags
+    ) -> None:
+        clean_tags = tuple(str(tag) for tag in (tags or ()))
+        try:
+            updated = self.history_manager.set_game_tags(game_id, clean_tags)
+        except Exception as exc:
+            logger.error("Failed to update tags for %s: %s", game_id, exc)
+            updated = False
+        if not updated:
+            ToastManager.error(self, tr("toast.history.tags_failed"))
+            self._refresh_panel_from_db(game_id, panel)
+            return
+        if self._query_uses_tags():
+            self._row_refresh_debounce.call(
+                lambda: self._reload(preserve_position=True)
+            )
+        else:
+            self.game_list.set_row_tags(game_id, clean_tags)
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel.set_state(entries, clean_tags)
+
+    def _refresh_panel_from_db(self, game_id: str, panel: TagPickerPanel) -> None:
+        try:
+            row = self.history_manager.fetch_game_row(game_id)
+        except Exception as exc:
+            logger.debug("Failed to reload tags for %s: %s", game_id, exc)
+            row = None
+        tags = tuple(row.get("tags", ())) if row else ()
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel.set_state(entries, tags)
+
+    def _delete_tag(self, name: str, panel: TagPickerPanel | None = None) -> None:
+        try:
+            result = self.history_manager.delete_tag(name)
+        except Exception as exc:
+            logger.error("Failed to delete tag %s: %s", name, exc)
+            result = None
+        if result is None or not result.deleted:
+            ToastManager.error(self, tr("toast.history.tags_failed"))
+            if panel is not None:
+                panel.set_state(self._tag_entries(), panel.selected_tags())
+            return
+        target = result.name.casefold()
+        for game in list(self.game_list.games):
+            existing = getattr(game, "tags", ()) or ()
+            if not any(str(tag).casefold() == target for tag in existing):
+                continue
+            remaining = tuple(
+                tag for tag in existing if str(tag).casefold() != target
+            )
+            self.game_list.set_row_tags(str(game.game_id), remaining)
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        filter_names = self.filter_bar.tag_names()
+        if any(tag.casefold() == target for tag in filter_names):
+            self.filter_bar.set_tag_filter(
+                tuple(tag for tag in filter_names if tag.casefold() != target),
+                self.filter_bar.tag_match(),
+                emit=True,
+            )
+        if panel is not None:
+            remaining_selected = tuple(
+                tag
+                for tag in panel.selected_tags()
+                if str(tag).casefold() != target
+            )
+            panel.set_state(entries, remaining_selected)
+        if self._query_uses_tags():
+            self._row_refresh_debounce.call(
+                lambda: self._reload(preserve_position=True)
+            )
 
     def _on_game_deleted(self, game_id: str):
         """Keep paging and batch selection state in sync after a delete."""

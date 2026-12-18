@@ -9,6 +9,7 @@ import threading
 import chess
 import chess.pgn
 import pytest
+from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtWidgets import QLabel, QPushButton
 
 from src.backend.storage.game_history import GAME_CSV_COLUMNS, GameHistoryManager
@@ -23,7 +24,9 @@ from src.backend.storage.game_query import (
 )
 from src.backend.storage.models import GameAnalysis, GameMetadata, MoveAnalysis
 from src.gui.board import MiniBoardWidget
+from src.gui.components import ChipLabel, OverlayManager
 from src.gui.components.lists.game_list_item_widget import GameListItemWidget
+from src.gui.views.history_tags import TagPickerPanel
 from src.gui.views.history_view import (
     HistoryView,
 )
@@ -1142,6 +1145,167 @@ def test_game_list_item_favorite_button_toggles(qtbot, mode):
     assert widget._favorite_button.toolTip() == "Remove from favorites"
     widget.set_favorite(False)
     assert widget._favorite_button.toolTip() == "Add to favorites"
+
+
+def test_tag_picker_comma_creation_and_inline_delete(qtbot):
+    panel = TagPickerPanel(
+        [
+            {"name": "winner", "usage_count": 2},
+            {"name": "unused", "usage_count": 0},
+        ],
+        [],
+    )
+    qtbot.addWidget(panel)
+    changes = []
+    deleted = []
+    created = []
+    limits = []
+    panel.tags_changed.connect(changes.append)
+    panel.delete_requested.connect(deleted.append)
+    panel.tag_create_requested.connect(created.append)
+    panel.limit_reached.connect(limits.append)
+
+    def _panel_chip(tag: str) -> ChipLabel:
+        return next(
+            chip
+            for chip in panel.findChildren(ChipLabel)
+            if f"#{tag}" in chip.text()
+        )
+
+    def _click_body(chip: ChipLabel) -> None:
+        qtbot.mouseClick(
+            chip,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(6, chip.height() // 2),
+        )
+
+    def _click_close(chip: ChipLabel) -> None:
+        qtbot.mouseClick(
+            chip,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(chip.width() - 4, chip.height() // 2),
+        )
+
+    panel.input.setText("alpha, beta,")
+    assert panel.input.text() == ""
+    assert changes[-1] == ("alpha", "beta")
+    panel.input.setText("gamma")
+    panel.flush_pending()
+    assert panel.selected_tags() == ("alpha", "beta", "gamma")
+    assert panel.limit_label is not None
+    assert not panel.limit_label.isHidden()
+
+    panel.input.setText("delta, epsilon,")
+    assert panel.selected_tags() == ("alpha", "beta", "gamma")
+    assert created == ["delta", "epsilon"]
+    assert not panel.status_label.isHidden()
+    assert "delta" in panel.status_label.text()
+    assert "epsilon" in panel.status_label.text()
+    assert limits == ["delta"]
+
+    limits.clear()
+    _click_body(_panel_chip("delta"))
+    assert panel.selected_tags() == ("alpha", "beta", "gamma")
+    assert limits == ["delta"]
+    assert "delta" in panel.status_label.text()
+    assert "3" in panel.status_label.text()
+
+    _click_close(_panel_chip("winner"))
+    assert deleted == []
+    delete_btn = next(
+        button
+        for button in panel.findChildren(QPushButton)
+        if button.text() == "Delete"
+    )
+    delete_btn.click()
+    assert deleted == ["winner"]
+
+    _click_close(_panel_chip("unused"))
+    assert deleted == ["winner", "unused"]
+
+
+def test_history_card_tag_chip_filters_and_opens_minimal_overlay(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "tag-card.db"))
+    _seed_games(manager, 4)
+    first_id = manager.fetch_history_page(GameQuery(limit=10)).rows[0]["id"]
+    manager.set_game_tags(first_id, ["winner", "champion"])
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1000, 700)
+    view.show()
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+
+    assert set(view.game_list.games[0].tags) == {"winner", "champion"}
+    card = view.game_list.list_widget.itemWidget(
+        view.game_list.list_widget.item(0)
+    )
+    assert card is not None
+    assert card._tag_button.toolTip() == "Edit tags"
+    chips = [
+        chip
+        for chip in card.findChildren(ChipLabel)
+        if chip.text() in {"champion", "winner"}
+    ]
+    assert [chip.text() for chip in chips] == ["champion", "winner"]
+    visible_tag = chips[0].text().lstrip("#")
+    selected_games = []
+    view.game_selected.connect(selected_games.append)
+
+    qtbot.mouseClick(chips[0], Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(
+        lambda: view.filter_bar.tag_names() == (visible_tag,), timeout=2000
+    )
+    _wait_idle(view, qtbot)
+    assert selected_games == []
+    assert view.game_list.total_count == 1
+    assert [game.game_id for game in view.game_list.games] == [first_id]
+
+    card = view.game_list.list_widget.itemWidget(
+        view.game_list.list_widget.item(0)
+    )
+    card._tag_button.click()
+    overlay = OverlayManager.for_window(view)
+    qtbot.waitUntil(lambda: overlay.top_card is not None, timeout=2000)
+    overlay_card = overlay.top_card
+    assert overlay_card is not None
+    assert overlay_card.footer.isHidden()
+    assert isinstance(overlay_card.content, TagPickerPanel)
+    overlay.close_top()
+
+
+def test_history_tags_autosave_and_delete_updates_rows_and_filter(
+    tmp_path, qtbot
+):
+    manager = GameHistoryManager(str(tmp_path / "tag-edit.db"))
+    _seed_games(manager, 4)
+    game_id = manager.fetch_history_page(GameQuery(limit=10)).rows[0]["id"]
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+
+    panel = TagPickerPanel(view._tag_entries(), [])
+    view._save_game_tags(game_id, panel, ("winner", "champion"))
+    assert set(manager.get_game(game_id)["tags"]) == {"winner", "champion"}
+    assert set(view.game_list.games[0].tags) == {"winner", "champion"}
+
+    view.filter_bar.set_tag_filter(("winner",), "all", emit=True)
+    _wait_idle(view, qtbot)
+    assert view.game_list.total_count == 1
+
+    panel.set_state(view._tag_entries(), view.filter_bar.tag_names())
+    view._delete_tag("winner", panel)
+    _wait_idle(view, qtbot)
+
+    assert manager.get_game(game_id)["tags"] == ("champion",)
+    assert view.filter_bar.tag_names() == ()
+    assert view.game_list.total_count == 4
+    current = next(game for game in view.game_list.games if game.game_id == game_id)
+    assert current.tags == ("champion",)
+    assert panel.selected_tags() == ()
 
 
 def test_history_card_favorite_toggle_and_filter(tmp_path, qtbot):

@@ -143,6 +143,7 @@ class GameAnalysis:
     ai_summary: str | None = None
     pgn_content: str | None = None
     is_favorite: bool = False
+    tags: tuple[str, ...] = ()
 
     @property
     def analyzed_moves_count(self) -> int:

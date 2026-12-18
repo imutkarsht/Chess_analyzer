@@ -723,6 +723,35 @@ def _needs_analysis_status_backfill(cursor: sqlite3.Cursor) -> bool:
     return cursor.fetchone() is not None
 
 
+def _init_tag_tables(cursor: sqlite3.Cursor) -> None:
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tags (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            created_at REAL NOT NULL DEFAULT 0
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS game_tags (
+            game_id TEXT NOT NULL,
+            tag_id INTEGER NOT NULL,
+            PRIMARY KEY (game_id, tag_id)
+        )
+        """
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_game_tags_tag_game "
+        "ON game_tags(tag_id, game_id)"
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_game_tags_game_tag "
+        "ON game_tags(game_id, tag_id)"
+    )
+
+
 def _quick_check(cursor: sqlite3.Cursor) -> None:
     """Run an integrity check after a schema change, not on every open."""
     try:
@@ -786,6 +815,7 @@ def init_db(db_path: str) -> None:
 
             _init_cache_tables(cursor)
             _init_batch_tables(cursor)
+            _init_tag_tables(cursor)
             conn.commit()
     except Exception as e:
         logger.error("Failed to initialize game history DB: %s", e)

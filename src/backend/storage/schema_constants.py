@@ -82,9 +82,8 @@ _API_CACHE_COLS_SQL: str = ", ".join(API_CACHE_COLUMNS)
 _API_CACHE_PLACEHOLDERS_SQL: str = ", ".join(["?"] * len(API_CACHE_COLUMNS))
 INSERT_API_CACHE_SQL: str = f"INSERT OR REPLACE INTO api_game_cache ({_API_CACHE_COLS_SQL}) VALUES ({_API_CACHE_PLACEHOLDERS_SQL})"
 
-# v11 adds the persisted favorite flag and its lookup index. The tables are
-# still created unconditionally during init so older databases heal even when
-# their version stamp is missing.
+# v11 adds the persisted favorite flag and its lookup index. Tag tables are
+# created unconditionally during init so no dedicated schema bump is needed.
 CURRENT_SCHEMA_VERSION: int = 11
 EXPLORER_CACHE_TTL_SECONDS: float = DEFAULT_EXPLORER_CACHE_TTL_HOURS * 3600.0
 

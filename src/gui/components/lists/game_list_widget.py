@@ -37,6 +37,8 @@ class GameListWidget(QWidget):
     game_action_requested = pyqtSignal(object, str)
     game_delete_requested = pyqtSignal(str)
     favorite_toggled = pyqtSignal(str, bool)
+    tags_requested = pyqtSignal(str)
+    tag_filter_requested = pyqtSignal(str)
     batch_selection_toggled = pyqtSignal(object, bool)
     load_more_requested = pyqtSignal()
     load_newer_requested = pyqtSignal()
@@ -324,6 +326,17 @@ class GameListWidget(QWidget):
             widget = self.list_widget.itemWidget(item) if item is not None else None
             if widget is not None and hasattr(widget, "set_favorite"):
                 widget.set_favorite(favorite)
+            return True
+        return False
+
+    def set_row_tags(self, game_id: str, tags) -> bool:
+        """Update one row's tags and rebuild only that card if materialized."""
+        clean = tuple(str(tag) for tag in (tags or ()))
+        for existing in self._all_games:
+            if getattr(existing, "game_id", None) != game_id:
+                continue
+            existing.tags = clean
+            self.update_row(game_id, existing)
             return True
         return False
 
@@ -676,6 +689,8 @@ class GameListWidget(QWidget):
         widget.delete_requested.connect(self._on_delete_requested)
         widget.action_requested.connect(self.game_action_requested.emit)
         widget.favorite_toggled.connect(self.favorite_toggled.emit)
+        widget.tags_requested.connect(self.tags_requested.emit)
+        widget.tag_filter_requested.connect(self.tag_filter_requested.emit)
         return widget
 
     def _rebuild(self, preserve_scroll: bool = False):

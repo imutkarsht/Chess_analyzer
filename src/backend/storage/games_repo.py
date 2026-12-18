@@ -39,6 +39,7 @@ from src.backend.storage.schema_constants import (
     INSERT_GAME_SQL,
     LIGHT_GAME_COLUMNS,
 )
+from src.backend.storage.tags_repo import attach_tags
 from src.utils.logger import logger
 
 _STATS_BASE_COLS_SQL: str = ", ".join(
@@ -746,6 +747,7 @@ class GamesRepo:
             cursor = conn.cursor()
             cursor.execute(sql, payload)
             games = [dict(row) for row in cursor.fetchall()]
+            attach_tags(conn, games)
         return games
 
     @staticmethod
@@ -899,6 +901,7 @@ class GamesRepo:
                     newer = newer_raw[1:] if has_newer else newer_raw
 
                     rows = [*newer, anchor, *older]
+                    attach_tags(conn, rows)
                     return GamePage(
                         rows=tuple(rows),
                         total=total,
@@ -924,6 +927,7 @@ class GamesRepo:
                     )
                     has_newer = len(raw) > limit
                     rows = raw[1:] if has_newer else raw
+                    attach_tags(conn, rows)
                     return GamePage(
                         rows=tuple(rows),
                         total=total,
@@ -948,6 +952,7 @@ class GamesRepo:
                     )
                     has_older = len(raw) > limit
                     rows = raw[:limit]
+                    attach_tags(conn, rows)
                     return GamePage(
                         rows=tuple(rows),
                         total=total,
@@ -992,6 +997,7 @@ class GamesRepo:
         )
         has_older = len(raw) > limit
         rows = raw[:limit]
+        attach_tags(conn, rows)
         return GamePage(
             rows=tuple(rows),
             total=total,
@@ -1027,7 +1033,11 @@ class GamesRepo:
                 (game_id,),
             )
             row = cursor.fetchone()
-        return dict(row) if row else None
+            if row is None:
+                return None
+            result = dict(row)
+            attach_tags(conn, [result])
+            return result
 
     def fetch_game_rows_by_ids(self, game_ids: list[str]) -> list[dict[str, Any]]:
         """Return light rows for ``game_ids`` in the caller's order.
@@ -1047,7 +1057,9 @@ class GamesRepo:
                 f"WHERE id IN ({placeholders})",
                 ordered,
             )
-            by_id = {dict(row)["id"]: dict(row) for row in cursor.fetchall()}
+            rows = [dict(row) for row in cursor.fetchall()]
+            attach_tags(conn, rows)
+            by_id = {row["id"]: row for row in rows}
         return [by_id[game_id] for game_id in ordered if game_id in by_id]
 
     def get_games_for_users(
@@ -1191,6 +1203,9 @@ class GamesRepo:
                 cursor = conn.cursor()
                 cursor.execute("DELETE FROM games WHERE id = ?", (game_id,))
                 cursor.execute(
+                    "DELETE FROM game_tags WHERE game_id = ?", (game_id,)
+                )
+                cursor.execute(
                     "DELETE FROM analysis_batch_items WHERE game_id = ?", (game_id,)
                 )
                 conn.commit()
@@ -1208,7 +1223,9 @@ class GamesRepo:
                 row = cursor.fetchone()
 
                 if row:
-                    return dict(row)
+                    result = dict(row)
+                    attach_tags(conn, [result])
+                    return result
             return None
         except Exception as e:
             logger.error("Failed to get game %s: %s", game_id, e)
@@ -1313,6 +1330,7 @@ class GamesRepo:
             moves=moves,
             ai_summary=g_dict.get("ai_summary") or None,
             is_favorite=bool(g_dict.get("is_favorite", 0)),
+            tags=tuple(g_dict.get("tags", ()) or ()),
         )
 
     _row_to_game_analysis = row_to_game_analysis
@@ -1335,6 +1353,8 @@ class GamesRepo:
                 cursor = conn.cursor()
                 cursor.execute("DELETE FROM analysis_batch_items")
                 cursor.execute("DELETE FROM analysis_batches")
+                cursor.execute("DELETE FROM game_tags")
+                cursor.execute("DELETE FROM tags")
                 cursor.execute("DELETE FROM games")
                 conn.commit()
                 cursor.execute("VACUUM")

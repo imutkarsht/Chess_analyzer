@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QLabel, QWidget
 
 from src.gui.theme import ThemeManager
@@ -16,6 +17,9 @@ class ChipLabel(QLabel):
     do not construct styled labels inline.
     """
 
+    clicked = pyqtSignal()
+    closed = pyqtSignal()
+
     def __init__(
         self,
         text: str = "",
@@ -27,6 +31,8 @@ class ChipLabel(QLabel):
         padding: str = "0px",
         radius: int = 4,
         margin_right: int = 0,
+        clickable: bool = False,
+        closeable: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(text, parent)
@@ -37,8 +43,39 @@ class ChipLabel(QLabel):
         self._padding = padding
         self._radius = radius
         self._margin_right = margin_right
+        self._clickable = bool(clickable)
+        self._closeable = bool(closeable)
+        if self._clickable or self._closeable:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation, True)
         ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
         self.refresh_styles()
+
+    def _in_close_zone(self, pos) -> bool:
+        if not self._closeable:
+            return False
+        reserve = max(18, self.fontMetrics().horizontalAdvance(" ×") + 8)
+        return pos.x() >= self.width() - reserve
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if (
+            self._clickable or self._closeable
+        ) and event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if (self._clickable or self._closeable) and event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            if self.rect().contains(pos):
+                if self._in_close_zone(pos):
+                    self.closed.emit()
+                elif self._clickable:
+                    self.clicked.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def _on_theme_changed(self, *_args) -> None:
         try:

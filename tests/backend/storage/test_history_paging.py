@@ -248,6 +248,68 @@ def test_v10_database_migrates_favorite_column(tmp_path):
     assert migrated.get_game("g1")["is_favorite"] == 1
 
 
+def test_tags_round_trip_cap_and_delete(manager):
+    manager.save_games_bulk([_row(i) for i in range(4)])
+    assert manager.create_tag("unused") == "unused"
+    assert manager.create_tag("UNUSED") == "unused"
+    assert manager.set_game_tags("g1", ["Opening Prep, Sicilian"]) is True
+    assert manager.set_game_tags("g2", ["sicilian", "blunder"]) is True
+    assert manager.set_game_tags("g3", ["one", "two", "three", "four"]) is True
+    assert manager.set_game_tags("missing", ["x"]) is False
+
+    assert manager.get_game("g1")["tags"] == ("Opening Prep", "Sicilian")
+    assert set(manager.get_game("g3")["tags"]) == {"one", "two", "three"}
+    page = manager.fetch_history_page(GameQuery(limit=10))
+    assert next(row for row in page.rows if row["id"] == "g1")["tags"] == (
+        "Opening Prep",
+        "Sicilian",
+    )
+    tags = {row["name"]: row["usage_count"] for row in manager.list_tags()}
+    assert tags["Sicilian"] == 2
+    assert tags["unused"] == 0
+
+    deleted = manager.delete_tag("sicilian")
+    assert (deleted.deleted, deleted.name) == (True, "Sicilian")
+    assert manager.get_game("g1")["tags"] == ("Opening Prep",)
+    assert manager.get_game("g2")["tags"] == ("blunder",)
+    assert manager.delete_tag("sicilian").deleted is False
+
+    manager.delete_game("g2")
+    assert manager.get_game("g2") is None
+    tags = {row["name"]: row["usage_count"] for row in manager.list_tags()}
+    assert tags["blunder"] == 0
+
+
+def test_tag_filters_and_search_syntax(manager):
+    manager.save_games_bulk([_row(i) for i in range(6)])
+    manager.set_game_tags("g1", ["sicilian", "blunder"])
+    manager.set_game_tags("g2", ["sicilian", "opening prep"])
+    manager.set_game_tags("g3", ["endgame"])
+
+    all_page = manager.fetch_history_page(
+        GameQuery(tag_names=("sicilian", "blunder"), tag_match="all", limit=10),
+        include_total=True,
+    )
+    assert [row["id"] for row in all_page.rows] == ["g1"]
+
+    any_page = manager.fetch_history_page(
+        GameQuery(tag_names=("blunder", "endgame"), tag_match="any", limit=10),
+        include_total=True,
+    )
+    assert {row["id"] for row in any_page.rows} == {"g1", "g3"}
+
+    search_page = manager.fetch_history_page(
+        GameQuery(search='tag:"opening prep" -tag:blunder', limit=10),
+        include_total=True,
+    )
+    assert [row["id"] for row in search_page.rows] == ["g2"]
+
+    general = manager.fetch_history_page(
+        GameQuery(search="endgame", limit=10), include_total=True
+    )
+    assert [row["id"] for row in general.rows] == ["g3"]
+
+
 def test_null_timestamps_still_paginate_in_every_sort(manager):
     rows = [
         _row(i, timestamp=None if i % 3 == 0 else 100 + i // 2)
