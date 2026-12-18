@@ -1,6 +1,7 @@
+from collections.abc import Callable
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -16,15 +17,18 @@ from src.backend.models.analysis_batch import (
     BATCH_COMPLETED,
     BATCH_FAILED,
     BATCH_PAUSED,
+    BATCHABLE_GAME_STATUSES,
 )
 from src.backend.storage.game_history import GAME_CSV_COLUMNS, GameHistoryManager
-from src.backend.storage.game_query import GameQuery
+from src.backend.storage.game_query import FAVORITE_ONLY, TAG_MATCH_ALL, GameQuery
+from src.backend.storage.tags_repo import MAX_TAGS_PER_GAME
 from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
     GameListWidget,
     Label,
+    OverlayManager,
     TextRole,
     ToastHandle,
     ToastManager,
@@ -42,10 +46,16 @@ from src.gui.views.history_batch import (
     UpNextEntry,
 )
 from src.gui.views.history_filter_bar import HistoryFilterBar
+from src.gui.views.history_tags import TagPickerPanel
 from src.i18n import tr, trn
 from src.utils.format_utils import format_clock
 from src.utils.logger import logger
-from src.workers.history import AnnotatedPGNExportWorker, CsvImportWorker
+from src.workers.history import (
+    AnnotatedPGNExportWorker,
+    CsvImportWorker,
+    HistoryPageWorker,
+    HistoryRowWorker,
+)
 
 
 class HistoryView(QWidget):
@@ -66,7 +76,6 @@ class HistoryView(QWidget):
         super().__init__()
         self.config_manager = config_manager
         self.history_manager = GameHistoryManager()
-        self.games = []
         self._import_worker: CsvImportWorker | None = None
         self._export_worker: AnnotatedPGNExportWorker | None = None
         self._export_toast: ToastHandle | None = None
@@ -94,17 +103,23 @@ class HistoryView(QWidget):
         self._pre_bulk_analysis_filter = ""
         self.usernames: list[str] = []
         self._total = 0
-        self._offset = 0
         self._loading_more = False
+        self._loading_newer = False
+        self._has_older = False
+        self._has_newer = False
         self._needs_refresh = True
-        # Load the second page while the reader is still looking at the first,
-        # so scrolling rarely waits on the database or on row construction.
-        self._prefetch_timer = QTimer(self)
-        self._prefetch_timer.setSingleShot(True)
-        self._prefetch_timer.setInterval(250)
-        self._prefetch_timer.timeout.connect(self._prefetch_next_page)
-        # Every keystroke used to rebuild all 10 row widgets; coalesce instead.
+        self._revision = 0
+        self._request_seq = 0
+        self._active_page_request: dict | None = None
+        self._active_page_worker: HistoryPageWorker | None = None
+        self._active_query: GameQuery | None = None
+        self._first_cursor = None
+        self._next_cursor = None
+        self._row_request_seq = 0
+        self._row_workers: dict[int, HistoryRowWorker] = {}
+        # Every keystroke triggers a query; coalesce instead.
         self._filter_debounce = Debouncer(self, interval=150)
+        self._row_refresh_debounce = Debouncer(self, interval=200)
 
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.layout = QVBoxLayout(self)
@@ -268,8 +283,14 @@ class HistoryView(QWidget):
         self.game_list.game_selected.connect(self.on_game_selected)
         self.game_list.game_action_requested.connect(self._on_game_action_requested)
         self.game_list.game_delete_requested.connect(self._on_game_delete_requested)
+        self.game_list.favorite_toggled.connect(self._on_favorite_toggled)
+        self.game_list.tags_requested.connect(self._on_tags_requested)
+        self.game_list.tag_filter_requested.connect(
+            self._on_tag_filter_requested
+        )
         self.game_list.batch_selection_toggled.connect(self._on_batch_selection_toggled)
         self.game_list.load_more_requested.connect(self._load_more)
+        self.game_list.load_newer_requested.connect(self._load_newer)
         # Keep the list usable when both Filter games and BatchQueueCard are open;
         # the outer scroll area absorbs vertical overflow without shrinking rows
         # or forcing MainWindow taller than the display.
@@ -300,8 +321,22 @@ class HistoryView(QWidget):
             self._on_icon_style_changed
         )
 
-        # Load initial data
-        self.load_history()
+        # Data loads asynchronously when History becomes visible, so startup
+        # never blocks on a synchronous History query.
+
+    @property
+    def games(self):
+        """Light game rows currently loaded in the History list."""
+        return self.game_list.games
+
+    @games.setter
+    def games(self, value):
+        self.game_list.set_games(value)
+
+    @property
+    def is_loading(self) -> bool:
+        """Whether a page query is currently in flight."""
+        return self._active_page_request is not None
 
     def _alias_filter_controls(self) -> None:
         """Keep the established HistoryView control names for callers/tests."""
@@ -311,6 +346,7 @@ class HistoryView(QWidget):
         self.source_filter = self.filter_bar.source_filter
         self.analysis_filter = self.filter_bar.analysis_filter
         self.ownership_filter = self.filter_bar.ownership_filter
+        self.favorite_filter = self.filter_bar.favorite_filter
         self.sort_dropdown = self.filter_bar.sort_dropdown
         self.btn_filters = self.filter_bar.btn_filters
         self.filter_panel = self.filter_bar.panel
@@ -429,13 +465,7 @@ class HistoryView(QWidget):
         )
 
     def _refresh_batch_availability(self) -> None:
-        try:
-            self._batchable_count = int(
-                self.history_manager.count_games(GameQuery(batchable_only=True))
-            )
-        except Exception as e:
-            logger.debug(f"Failed to count batchable games: {e}")
-            self._batchable_count = 0
+        """Refresh the batch button from the latest off-thread count."""
         self._update_batch_button()
 
     def _update_batch_button(self) -> None:
@@ -841,6 +871,7 @@ class HistoryView(QWidget):
 
     def load_history(self):
         """Reload the current query from the first page, keeping the reader's place."""
+        self.filter_bar.set_available_tags(self._tag_entries())
         self._reload(preserve_position=True)
 
     def apply_filters(self, clear_selection: bool = True):
@@ -860,10 +891,8 @@ class HistoryView(QWidget):
 
     # ── Query + paging ────────────────────────────────────────────────────────
 
-    _DETAILED_PAGE_SIZE = 10
-    _COMPACT_PAGE_SIZE = 15
-    _MAX_RESTORE_PAGES = 4
-    _MAX_RETAINED_GAMES = 300
+    _DETAILED_PAGE_SIZE = 30
+    _COMPACT_PAGE_SIZE = 30
 
     def _page_size(self) -> int:
         """Cards are taller than rows, so the page size follows the view mode."""
@@ -883,6 +912,9 @@ class HistoryView(QWidget):
             speed=self.type_filter.current_value() or "",
             source=self.source_filter.current_value() or "",
             batchable_only=self._bulk_mode,
+            favorite_only=self.favorite_filter.value() == FAVORITE_ONLY,
+            tag_names=self.filter_bar.tag_names(),
+            tag_match=self.filter_bar.tag_match(),
             sort=self.sort_dropdown.current_value() or "newest",
             usernames=tuple(self.usernames),
             limit=self._page_size(),
@@ -897,54 +929,153 @@ class HistoryView(QWidget):
         lichess = self.config_manager.lichess_username
         self.usernames = [u for u in [chesscom, lichess] if u]
 
-    def _fetch_page(self, query: GameQuery) -> list:
-        """Fetch one page of hydrated rows for the list."""
-        rows = self.history_manager.fetch_games_page(query)
-        return [self.history_manager.row_to_game_analysis(row) for row in rows]
+    def _start_page_load(
+        self,
+        query: GameQuery,
+        *,
+        kind: str,
+        mode: str,
+        cursor=None,
+        anchor_id: str | None = None,
+        include_total: bool = False,
+        include_aux_total: bool = False,
+        anchor: tuple[str, int] | None = None,
+        retry: Callable[[], None] | None = None,
+    ) -> None:
+        """Start one revision-tagged page request off the GUI thread."""
+        if self._active_page_worker is not None:
+            self._active_page_worker.cancel()
+        self._request_seq += 1
+        request_id = self._request_seq
+        worker = HistoryPageWorker(
+            self.history_manager,
+            query,
+            request_id=request_id,
+            cursor=cursor,
+            mode=mode,
+            anchor_id=anchor_id,
+            include_total=include_total,
+            include_aux_total=include_aux_total,
+        )
+        self._active_page_request = {
+            "id": request_id,
+            "revision": self._revision,
+            "kind": kind,
+            "anchor": anchor,
+            "retry": retry,
+        }
+        self._active_page_worker = worker
+        worker.page_loaded.connect(self._on_page_loaded)
+        worker.page_failed.connect(self._on_page_failed)
+        worker.finished.connect(
+            lambda w=worker, rid=request_id: self._cleanup_page_worker(w, rid)
+        )
+        register_worker(worker)
+        worker.start()
+
+    def _cleanup_page_worker(
+        self, worker: HistoryPageWorker, request_id: int
+    ) -> None:
+        if self._active_page_worker is worker:
+            self._active_page_worker = None
+        remove_worker(worker)
+        logger.debug("History page worker %s finished", request_id)
 
     def _reload(self, preserve_position: bool):
-        self._prefetch_timer.stop()
-        try:
-            self._refresh_usernames()
-            query = self._current_query()
-            top_id = self.game_list.top_game_id() if preserve_position else None
+        """Reload the current query asynchronously, preserving the scroll anchor."""
+        self._filter_debounce.cancel()
+        self._refresh_usernames()
+        query = self._current_query()
+        anchor = self.game_list.top_anchor() if preserve_position else None
+        self._revision += 1
+        self._active_query = query
+        self._loading_more = False
+        self._loading_newer = False
+        self._has_older = False
+        self._has_newer = False
+        self._first_cursor = None
+        self._next_cursor = None
+        self.game_list.finish_loading()
+        mode = "around" if anchor is not None else "first"
+        self._start_page_load(
+            query,
+            kind="initial",
+            mode=mode,
+            anchor_id=anchor[0] if anchor is not None else None,
+            include_total=True,
+            include_aux_total=True,
+            anchor=anchor if mode == "around" else None,
+            retry=lambda preserve=preserve_position: self._reload(preserve),
+        )
 
-            total = self.history_manager.count_games(query)
+    def _on_page_loaded(self, request_id: int, page) -> None:
+        request = self._active_page_request
+        if request is None or request["id"] != request_id:
+            return
+        self._active_page_request = None
+        if request["revision"] != self._revision:
+            return
+        kind = request["kind"]
+        self.game_list.finish_loading()
+        self._loading_more = False
+        self._loading_newer = False
+
+        if kind == "initial":
+            total = int(page.total or 0)
             self._total = total
             self.filter_bar.set_result_count(total)
-            self._offset = 0
+            self._first_cursor = page.first_cursor
+            self._next_cursor = page.next_cursor
+            self._has_older = bool(page.has_older)
+            self._has_newer = bool(page.has_newer)
+            if page.aux_total is not None:
+                self._batchable_count = int(page.aux_total)
+            games = list(page.rows)
             self.game_list.reset(total, self.usernames)
-
-            games = self._fetch_page(query)
-            self._offset = len(games)
-            self.games = games[-self._MAX_RETAINED_GAMES :]
+            self.game_list.set_has_older(self._has_older)
+            self.game_list.set_has_newer(self._has_newer)
             self.game_list.append_rows(games)
-
-            if top_id:
-                # Re-create enough pages to find the row the reader was on, so
-                # returning from a game does not throw them back to the top.
-                pages = 1
-                while (
-                    not self.game_list.scroll_to_game(top_id)
-                    and self._offset < total
-                    and pages < self._MAX_RESTORE_PAGES
-                ):
-                    extra = self._fetch_page(query.with_offset(self._offset))
-                    if not extra:
-                        break
-                    self._offset += len(extra)
-                    self.games.extend(extra)
-                    self.games = self.games[-self._MAX_RETAINED_GAMES :]
-                    self.game_list.append_rows(extra)
-                    pages += 1
+            anchor = request.get("anchor")
+            if anchor is not None and page.anchor_found:
+                self.game_list.restore_anchor(anchor)
             self._update_empty_state()
-            self._refresh_batch_availability()
             self._update_selection_bar_page()
-            self._schedule_prefetch()
+            self._refresh_batch_availability()
             self._needs_refresh = False
             self.history_loaded.emit()
-        except Exception as e:
-            logger.error(f"Failed to load history: {e}")
+        elif kind == "older":
+            self._next_cursor = page.next_cursor
+            self._has_older = bool(page.has_older)
+            games = list(page.rows)
+            if games:
+                self.game_list.append_rows(games)
+            else:
+                self.game_list.finish_loading()
+            self.game_list.set_has_older(self._has_older)
+            self._update_selection_bar_page()
+        elif kind == "newer":
+            self._first_cursor = page.first_cursor
+            self._has_newer = bool(page.has_newer)
+            games = list(page.rows)
+            if games:
+                self.game_list.prepend_rows(games)
+            else:
+                self.game_list.finish_loading()
+            self.game_list.set_has_newer(self._has_newer)
+
+    def _on_page_failed(self, request_id: int, error: str) -> None:
+        request = self._active_page_request
+        if request is None or request["id"] != request_id:
+            return
+        self._active_page_request = None
+        if request["revision"] != self._revision:
+            return
+        logger.error("Failed to load history: %s", error)
+        self.game_list.finish_loading()
+        self._loading_more = False
+        self._loading_newer = False
+        if request["kind"] == "initial":
+            self._needs_refresh = True
 
     def _update_empty_state(self) -> None:
         if self._total > 0:
@@ -975,39 +1106,64 @@ class HistoryView(QWidget):
                 tr("empty.history.no_games_yet")
             )
 
-    def _schedule_prefetch(self):
-        """Warm the next page while the first one is still being read."""
-        if self.isVisible() and self._offset < self._total and self._offset <= self._page_size():
-            self._prefetch_timer.start()
-
-    def _prefetch_next_page(self):
-        if self._offset >= self._total or self._loading_more:
-            return
-        self._load_more()
+    def _page_request_blocks_paging(self) -> bool:
+        return (
+            self._active_page_request is not None
+            and self._active_page_request.get("kind") == "initial"
+        )
 
     def _load_more(self):
-        """Append the next page when the list nears its end."""
-        if self._loading_more or self._offset >= self._total:
+        """Append the next cursor page when the list nears its end."""
+        if (
+            self._loading_more
+            or self._loading_newer
+            or self._page_request_blocks_paging()
+        ):
             return
+        loaded = len(self.game_list.games)
+        if not self._has_older or loaded >= self._total:
+            self.game_list.finish_loading()
+            return
+        if self._next_cursor is None:
+            self._has_older = False
+            self.game_list.set_has_older(False)
+            self.game_list.finish_loading()
+            return
+        query = self._active_query or self._current_query()
         self._loading_more = True
-        try:
-            query = self._current_query().with_offset(self._offset)
-            games = self._fetch_page(query)
-            if not games:
-                self._total = self._offset
-                self.game_list.set_total(self._total)
-                self.filter_bar.set_result_count(self._total)
-                self._update_empty_state()
-                return
-            self._offset += len(games)
-            self.games.extend(games)
-            self.games = self.games[-self._MAX_RETAINED_GAMES :]
-            self.game_list.append_rows(games)
-            self._update_selection_bar_page()
-        except Exception as e:
-            logger.error(f"Failed to load more history: {e}")
-        finally:
-            self._loading_more = False
+        self._start_page_load(
+            query,
+            kind="older",
+            mode="after",
+            cursor=self._next_cursor,
+            retry=self._load_more,
+        )
+
+    def _load_newer(self):
+        """Prepend the next newer cursor page when scrolling back to the top."""
+        if (
+            self._loading_newer
+            or self._loading_more
+            or self._page_request_blocks_paging()
+        ):
+            return
+        if not self._has_newer:
+            self.game_list.finish_loading()
+            return
+        if self._first_cursor is None:
+            self._has_newer = False
+            self.game_list.set_has_newer(False)
+            self.game_list.finish_loading()
+            return
+        query = self._active_query or self._current_query()
+        self._loading_newer = True
+        self._start_page_load(
+            query,
+            kind="newer",
+            mode="before",
+            cursor=self._first_cursor,
+            retry=self._load_newer,
+        )
 
     def _on_game_delete_requested(self, game_id: str) -> None:
         if self._batch_active_game_id == game_id:
@@ -1031,20 +1187,236 @@ class HistoryView(QWidget):
             return
         self._on_game_deleted(game_id)
 
+    @staticmethod
+    def _is_batchable_game(game) -> bool:
+        if game is None:
+            return False
+        status = str(getattr(game, "status", "") or "").strip().lower()
+        if not status:
+            summary = getattr(game, "summary", None)
+            if isinstance(summary, dict):
+                status = str(summary.get("analysis_status") or "").strip().lower()
+        return status in BATCHABLE_GAME_STATUSES
+
+    def _on_favorite_toggled(self, game_id: str, favorite: bool) -> None:
+        """Persist the star toggle and keep the active filter result coherent."""
+        favorite = bool(favorite)
+        try:
+            updated = self.history_manager.set_favorite(game_id, favorite)
+        except Exception as exc:
+            logger.error("Failed to update favorite for %s: %s", game_id, exc)
+            updated = False
+        if not updated:
+            ToastManager.error(self, tr("toast.history.favorite_failed"))
+            self.game_list.set_row_favorite(game_id, not favorite)
+            return
+        self.game_list.set_row_favorite(game_id, favorite)
+        if (
+            self._active_query is not None
+            and self._active_query.favorite_only
+            and not favorite
+        ):
+            removed = self.game_list.remove_row(game_id)
+            if removed:
+                self._total = self.game_list.total_count
+            else:
+                self._total = max(0, self._total - 1)
+                self.game_list.set_total(self._total)
+            self.filter_bar.set_result_count(self._total)
+            self._selected_games.pop(game_id, None)
+            self.game_list.set_selected_ids(set(self._selected_games))
+            self.batch_selection_bar.set_count(len(self._selected_games))
+            self._update_empty_state()
+            self._update_selection_bar_page()
+            if (
+                removed
+                and len(self.game_list.games) < self._total
+                and self._has_older
+            ):
+                self._load_more()
+
+    def _tag_entries(self) -> list[dict]:
+        try:
+            return list(self.history_manager.list_tags())
+        except Exception as exc:
+            logger.debug("Failed to load tags: %s", exc)
+            return []
+
+    def _query_uses_tags(self) -> bool:
+        query = self._active_query
+        return bool(query and (query.tag_names or query.search))
+
+    def _on_tag_filter_requested(self, tag: str) -> None:
+        self.filter_bar.set_tag_filter((tag,), TAG_MATCH_ALL, emit=True)
+
+    def _open_tag_picker(self, panel: TagPickerPanel, title: str, description: str):
+        manager = OverlayManager.for_window(self)
+        card = manager.create_card(
+            title=title,
+            description=description,
+            max_width=520,
+        )
+        card.set_content(panel)
+        card.close_requested.connect(panel.flush_pending)
+        card.add_cleanup(panel.flush_pending)
+        card.set_initial_focus(panel.input)
+        manager.open(card)
+        return card
+
+    def _on_tags_requested(self, game_id: str) -> None:
+        game = next(
+            (
+                candidate
+                for candidate in self.game_list.games
+                if getattr(candidate, "game_id", None) == game_id
+            ),
+            None,
+        )
+        if game is None:
+            return
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel = TagPickerPanel(
+            entries,
+            getattr(game, "tags", ()),
+        )
+        panel.tags_changed.connect(
+            lambda tags, panel=panel, game_id=game_id: self._save_game_tags(
+                game_id, panel, tags
+            )
+        )
+        panel.delete_requested.connect(
+            lambda name, panel=panel: self._delete_tag(name, panel)
+        )
+        panel.tag_create_requested.connect(
+            lambda name, panel=panel: self._create_tag_for_panel(name, panel)
+        )
+        panel.limit_reached.connect(lambda _name: self._show_tag_limit_toast())
+        self._open_tag_picker(
+            panel,
+            tr("history.tags.dialog_title"),
+            tr("history.tags.dialog_description"),
+        )
+
+    def _show_tag_limit_toast(self) -> None:
+        ToastManager.warning(
+            self, tr("toast.history.tag_limit", count=MAX_TAGS_PER_GAME)
+        )
+
+    def _create_tag_for_panel(self, name: str, panel: TagPickerPanel) -> None:
+        try:
+            created = self.history_manager.create_tag(name)
+        except Exception as exc:
+            logger.error("Failed to create tag %s: %s", name, exc)
+            created = ""
+        if not created:
+            ToastManager.error(self, tr("toast.history.tags_failed"))
+            return
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel.set_state(entries, panel.selected_tags())
+
+    def _save_game_tags(
+        self, game_id: str, panel: TagPickerPanel, tags
+    ) -> None:
+        clean_tags = tuple(str(tag) for tag in (tags or ()))
+        try:
+            updated = self.history_manager.set_game_tags(game_id, clean_tags)
+        except Exception as exc:
+            logger.error("Failed to update tags for %s: %s", game_id, exc)
+            updated = False
+        if not updated:
+            ToastManager.error(self, tr("toast.history.tags_failed"))
+            self._refresh_panel_from_db(game_id, panel)
+            return
+        if self._query_uses_tags():
+            self._row_refresh_debounce.call(
+                lambda: self._reload(preserve_position=True)
+            )
+        else:
+            self.game_list.set_row_tags(game_id, clean_tags)
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel.set_state(entries, clean_tags)
+
+    def _refresh_panel_from_db(self, game_id: str, panel: TagPickerPanel) -> None:
+        try:
+            row = self.history_manager.fetch_game_row(game_id)
+        except Exception as exc:
+            logger.debug("Failed to reload tags for %s: %s", game_id, exc)
+            row = None
+        tags = tuple(row.get("tags", ())) if row else ()
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        panel.set_state(entries, tags)
+
+    def _delete_tag(self, name: str, panel: TagPickerPanel | None = None) -> None:
+        try:
+            result = self.history_manager.delete_tag(name)
+        except Exception as exc:
+            logger.error("Failed to delete tag %s: %s", name, exc)
+            result = None
+        if result is None or not result.deleted:
+            ToastManager.error(self, tr("toast.history.tags_failed"))
+            if panel is not None:
+                panel.set_state(self._tag_entries(), panel.selected_tags())
+            return
+        target = result.name.casefold()
+        for game in list(self.game_list.games):
+            existing = getattr(game, "tags", ()) or ()
+            if not any(str(tag).casefold() == target for tag in existing):
+                continue
+            remaining = tuple(
+                tag for tag in existing if str(tag).casefold() != target
+            )
+            self.game_list.set_row_tags(str(game.game_id), remaining)
+        entries = self._tag_entries()
+        self.filter_bar.set_available_tags(entries)
+        filter_names = self.filter_bar.tag_names()
+        if any(tag.casefold() == target for tag in filter_names):
+            self.filter_bar.set_tag_filter(
+                tuple(tag for tag in filter_names if tag.casefold() != target),
+                self.filter_bar.tag_match(),
+                emit=True,
+            )
+        if panel is not None:
+            remaining_selected = tuple(
+                tag
+                for tag in panel.selected_tags()
+                if str(tag).casefold() != target
+            )
+            panel.set_state(entries, remaining_selected)
+        if self._query_uses_tags():
+            self._row_refresh_debounce.call(
+                lambda: self._reload(preserve_position=True)
+            )
+
     def _on_game_deleted(self, game_id: str):
         """Keep paging and batch selection state in sync after a delete."""
-        self._offset = max(0, self._offset - 1)
-        self._total = max(0, self._total - 1)
+        deleted_game = next(
+            (
+                game
+                for game in self.game_list.games
+                if getattr(game, "game_id", None) == game_id
+            ),
+            None,
+        )
+        removed = self.game_list.remove_row(game_id)
+        if removed:
+            self._total = self.game_list.total_count
+            if self._is_batchable_game(deleted_game):
+                self._batchable_count = max(0, self._batchable_count - 1)
+        else:
+            self._total = max(0, self._total - 1)
+            self.game_list.set_total(self._total)
         self.filter_bar.set_result_count(self._total)
-        self.games = [g for g in self.games if getattr(g, "game_id", None) != game_id]
-        self.game_list.remove_row(game_id)
         self._selected_games.pop(game_id, None)
         self._batch_queued_ids.discard(game_id)
         self.game_list.set_selected_ids(set(self._selected_games))
         self.batch_selection_bar.set_count(len(self._selected_games))
         self._refresh_batch_availability()
         self.game_deleted.emit(game_id)
-        if self._offset < self._total:
+        if removed and len(self.game_list.games) < self._total and self._has_older:
             self._load_more()
         else:
             self._update_empty_state()
@@ -1056,19 +1428,65 @@ class HistoryView(QWidget):
             logger.debug(f"Failed to refresh batch queue after delete: {e}")
 
     def refresh_game(self, game_id: str | None):
-        """Refresh one rendered row after its analysis changed."""
+        """Fetch one changed row off-thread and patch or refresh its membership."""
         if not game_id:
             return
-        try:
-            row = self.history_manager.fetch_game_row(game_id)
-            if row:
-                self.game_list.update_row(game_id, self.history_manager.row_to_game_analysis(row))
-        except Exception as e:
-            logger.debug(f"Failed to refresh history row {game_id}: {e}")
-        if not self._batch_running:
-            self._refresh_batch_availability()
-        if self.analysis_filter.value():
+        self._row_request_seq += 1
+        request_id = self._row_request_seq
+        worker = HistoryRowWorker(
+            self.history_manager,
+            str(game_id),
+            request_id=request_id,
+            include_aux_total=not self._batch_running,
+        )
+        self._row_workers[request_id] = worker
+        worker.row_loaded.connect(self._on_row_loaded)
+        worker.row_failed.connect(self._on_row_failed)
+        worker.finished.connect(
+            lambda w=worker, rid=request_id: self._cleanup_row_worker(w, rid)
+        )
+        register_worker(worker)
+        worker.start()
+
+    def _cleanup_row_worker(
+        self, worker: HistoryRowWorker, request_id: int
+    ) -> None:
+        self._row_workers.pop(request_id, None)
+        remove_worker(worker)
+
+    def _on_row_loaded(
+        self,
+        request_id: int,
+        game_id: str,
+        game,
+        aux_total,
+    ) -> None:
+        if aux_total is not None:
+            self._batchable_count = int(aux_total)
+            self._update_batch_button()
+        if game is None:
+            return
+        loaded = self.game_list.update_row(game_id, game)
+        if not loaded:
             self.mark_dirty()
+            return
+        query = self._active_query
+        membership_sensitive = bool(
+            query
+            and (
+                query.analysis_status
+                or query.batchable_only
+                or query.favorite_only
+                or query.sort in {"most_moves", "fewest_moves"}
+            )
+        )
+        if membership_sensitive:
+            self._row_refresh_debounce.call(
+                lambda: self._reload(preserve_position=True)
+            )
+
+    def _on_row_failed(self, request_id: int, game_id: str, error: str) -> None:
+        logger.debug("Failed to refresh history row %s: %s", game_id, error)
 
 
     def on_game_selected(self, game):

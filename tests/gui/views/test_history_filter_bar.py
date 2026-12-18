@@ -79,6 +79,7 @@ def test_clear_filters_clears_search_and_filters_but_keeps_sort(qtbot):
     bar.search_input.setText("ruy")
     bar.source_filter.set_current_value("lichess")
     bar.analysis_filter.set_value("paused", emit=True)
+    bar.favorite_filter.set_value("favorites", emit=True)
     bar.sort_dropdown.set_current_value("oldest")
     changes = []
     bar.filters_changed.connect(lambda: changes.append(True))
@@ -88,5 +89,21 @@ def test_clear_filters_clears_search_and_filters_but_keeps_sort(qtbot):
     assert bar.search_input.text() == ""
     assert bar.source_filter.current_value() == ""
     assert bar.analysis_filter.value() == ""
+    assert bar.favorite_filter.value() == ""
     assert bar.sort_dropdown.current_value() == "oldest"
     assert changes == [True]
+
+
+def test_favorite_filter_has_a_removeable_token(qtbot):
+    bar = _bar(qtbot)
+    bar.favorite_filter.set_value("favorites", emit=True)
+
+    chips = [
+        chip for chip in bar.findChildren(FilterChip) if not chip.isHidden()
+    ]
+    assert [chip.body.text() for chip in chips] == ["Show: Favorites only"]
+    assert bar.panel_filters_active() is True
+
+    bar.reset_filters()
+    assert bar.favorite_filter.value() == ""
+    assert bar.panel_filters_active() is False

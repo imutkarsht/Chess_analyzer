@@ -317,7 +317,7 @@ def test_first_analysis_journey_handles_load_overlay_fetch_states_and_analysis(
 
 
 def test_first_analysis_journey_multi_game_import_transitions_to_history(
-    tour_window, qapp, sample_pgn_chesscom, sample_game
+    tour_window, qapp, qtbot, sample_pgn_chesscom, sample_game
 ) -> None:
     from src.backend.models.import_candidates import GameBatch, GameCandidate
 
@@ -383,6 +383,11 @@ def test_first_analysis_journey_multi_game_import_transitions_to_history(
     # Simulate Add selected completing (with saved game in history).
     win.history_manager.save_game(sample_game, sample_game.pgn_content)
     win.history_view.import_view.games_added.emit(1, 0)
+    qtbot.waitUntil(
+        lambda: win.tour_manager.current_step is not None
+        and win.tour_manager.current_step.id == "journey.history_open",
+        timeout=5000,
+    )
     assert win.tour_manager.active is True
     assert win.tour_manager.current_step.id == "journey.history_open"
     assert win.tour_overlay.bubble.next_btn.isVisible() is False

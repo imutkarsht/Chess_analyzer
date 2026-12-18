@@ -80,7 +80,7 @@ class BlockingAnalyzer:
         }
         self.manager.save_game(game, game.pgn_content, force_overwrite=True)
         self.started.set()
-        self.cancel_seen.wait(5)
+        self.cancel_seen.wait()
 
     def cancel(self):
         self.cancel_seen.set()
@@ -143,11 +143,15 @@ def test_worker_does_not_resurrect_removed_or_reordered_items(qtbot, qapp, tmp_p
     analyzer = RemovingAnalyzer(manager)
     worker = BatchAnalysisWorker(analyzer, _batch(manager, "g1", "g2", "g3"), manager)
 
-    with qtbot.waitSignal(worker.game_started, timeout=3000):
-        worker.start()
-    with qtbot.waitSignal(worker.batch_paused, timeout=3000):
-        worker.pause()
-    worker.wait(3000)
+    try:
+        with qtbot.waitSignal(worker.batch_paused, timeout=3000):
+            worker.start()
+            qtbot.waitUntil(analyzer.started.is_set, timeout=3000)
+            worker.pause()
+    finally:
+        analyzer.cancel_seen.set()
+        worker.wait(3000)
+    assert worker.isFinished()
 
     stored = manager.get_analysis_batch()
     assert stored.state == BATCH_PAUSED
@@ -179,12 +183,15 @@ def test_worker_pause_and_cancel_persist_partial_results(
     analyzer = BlockingAnalyzer(manager)
     worker = BatchAnalysisWorker(analyzer, _batch(manager, "g1", "g2"), manager)
 
-    with qtbot.waitSignal(worker.game_started, timeout=3000):
-        worker.start()
-
-    with qtbot.waitSignal(getattr(worker, terminal), timeout=3000) as blocker:
-        getattr(worker, action)()
-    worker.wait(3000)
+    try:
+        with qtbot.waitSignal(getattr(worker, terminal), timeout=3000) as blocker:
+            worker.start()
+            qtbot.waitUntil(analyzer.started.is_set, timeout=3000)
+            getattr(worker, action)()
+    finally:
+        analyzer.cancel_seen.set()
+        worker.wait(3000)
+    assert worker.isFinished()
 
     summary = blocker.args[0]
     assert summary.paused == expected_paused
