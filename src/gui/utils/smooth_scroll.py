@@ -1,10 +1,12 @@
 """Shared wheel scrolling for every scrollable surface in the app.
 
-``SmoothScroll`` owns the behaviour: trackpads scroll pixel-for-pixel, discrete
-wheel notches scroll one row/card with an ease, and at a range edge the event is
-handed back so a nested outer scroll area can continue. ``SmoothScrollRouter``
-installs that behaviour application-wide once, so pages, dialogs and Qt's own
-popups do not each re-implement scrolling.
+``SmoothScroll`` owns the behaviour: every device scrolls proportionally to its
+input, regardless of OS or whether it reports pixel or angle deltas. Trackpads
+and high-resolution wheels stream pixel-for-pixel; discrete wheel notches ease
+through one retargetable follower so rapid notches never restart a tween. At a
+range edge the event is handed back so a nested outer scroll area can continue.
+``SmoothScrollRouter`` installs that behaviour application-wide once, so pages,
+dialogs and Qt's own popups do not each re-implement scrolling.
 
 Opt a surface out with :meth:`SmoothScroll.disable` when it owns wheel input
 (canvas panning, dropdown value cycling). Areas whose scroll bars are both
@@ -12,6 +14,8 @@ Opt a surface out with :meth:`SmoothScroll.disable` when it owns wheel input
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QEvent, QObject, Qt
 from PyQt6.QtWidgets import (
@@ -23,9 +27,15 @@ from PyQt6.QtWidgets import (
 
 from src.gui.theme.motion import Motion
 
+if TYPE_CHECKING:
+    from PyQt6.QtWidgets import QScrollBar
+
+    from src.gui.theme.motion.motion import ScrollFollower
+
 _MIN_STEP = 32
 _MAX_STEP = 160
 _DEFAULT_STEP = 48
+_WHEEL_NOTCH = 120.0
 
 
 def _clamp(value: float, low: int, high: int) -> int:
@@ -33,13 +43,15 @@ def _clamp(value: float, low: int, high: int) -> int:
 
 
 class SmoothScroll(QObject):
-    """Eased, pixel-precise wheel scrolling for one scroll area."""
+    """Proportional, retargetable wheel scrolling for one scroll area."""
 
     def __init__(self, area: QAbstractScrollArea, *, step: int | None = None):
         super().__init__(area)
         self.setObjectName("SmoothScroll")
         self._area = area
         self._step = step
+        self._pending: dict[int, float] = {}
+        self._followers: dict[int, ScrollFollower] = {}
         area.setProperty("smoothScroll", True)
         if isinstance(area, QAbstractItemView):
             # Qt's per-item mode quantises every wheel event to whole rows.
@@ -59,32 +71,128 @@ class SmoothScroll(QObject):
         shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
 
         if shift and horizontal.maximum() > 0:
-            delta = pixel.x() or pixel.y()
-            return self._apply(horizontal, delta, angle.y(), event)
+            return self._apply(
+                horizontal,
+                pixel.x() or pixel.y(),
+                angle.y(),
+                event,
+            )
         return self._apply(vertical, pixel.y(), angle.y(), event)
 
-    def _apply(self, bar, pixel_delta: int, angle_delta: int, event) -> bool:
+    # -- dispatch -----------------------------------------------------------
+
+    def _apply(
+        self,
+        bar: QScrollBar,
+        pixel_delta: int,
+        angle_delta: int,
+        event,
+    ) -> bool:
+        phase = event.phase()
+        if phase == Qt.ScrollPhase.ScrollBegin:
+            self._reset_bar(self._area.verticalScrollBar())
+            self._reset_bar(self._area.horizontalScrollBar())
+        elif phase == Qt.ScrollPhase.ScrollEnd:
+            self._pending.pop(id(bar), None)
+
         if pixel_delta:
-            # Trackpads already deliver pixel-precise deltas: never add easing.
-            Motion.stop(bar, b"value")
-            bar.setValue(bar.value() - pixel_delta)
+            return self._apply_pixel(bar, pixel_delta, event)
+        if not angle_delta:
+            return False
+        return self._apply_angle(bar, angle_delta, event)
+
+    def _apply_pixel(self, bar: QScrollBar, pixel_delta: int, event) -> bool:
+        """Stream pixel-precise input directly, cancelling any eased tween."""
+        key = id(bar)
+        self._cancel_follower(key)
+        self._pending.pop(key, None)
+        current = bar.value()
+        target = _clamp(current - pixel_delta, bar.minimum(), bar.maximum())
+        if target == current:
+            event.ignore()
+            return False
+        bar.setValue(target)
+        event.accept()
+        return True
+
+    def _apply_angle(self, bar: QScrollBar, angle_delta: int, event) -> bool:
+        key = id(bar)
+        low, high = bar.minimum(), bar.maximum()
+        if high <= low:
+            event.ignore()
+            return False
+
+        step = self._step or _clamp(
+            bar.singleStep() or _DEFAULT_STEP, _MIN_STEP, _MAX_STEP
+        )
+        delta = -(angle_delta / _WHEEL_NOTCH) * float(step)
+        if delta == 0:
+            event.ignore()
+            return False
+
+        # Discrete wheel notches ease; fine/sub-notch deltas (precision
+        # touchpads, hi-res wheels) stream immediately like pixel scrolling.
+        eased = Motion.should_animate() and abs(angle_delta) >= _WHEEL_NOTCH
+        if eased:
+            self._pending.pop(key, None)
+            follower = self._follower_for(bar)
+            base = follower.target if follower.active else float(bar.value())
+            base = max(float(low), min(float(high), base))
+            if (delta > 0 and base >= high) or (delta < 0 and base <= low):
+                event.ignore()
+                return False
+            follower.retarget(base + delta)
             event.accept()
             return True
 
-        if not angle_delta:
+        self._cancel_follower(key)
+        current = bar.value()
+        if (delta > 0 and current >= high) or (delta < 0 and current <= low):
+            self._pending.pop(key, None)
+            event.ignore()
             return False
 
-        step = self._step or _clamp(bar.singleStep() or _DEFAULT_STEP, _MIN_STEP, _MAX_STEP)
-        target = bar.value() - (step if angle_delta > 0 else -step)
-        target = _clamp(target, bar.minimum(), bar.maximum())
-        if target == bar.value():
-            event.ignore()  # at an edge: let an outer scroll area take over
+        pending = self._pending.get(key, 0.0) + delta
+        whole = int(pending)
+        if whole == 0:
+            self._pending[key] = pending
+            event.accept()
+            return True
+
+        target = _clamp(current + whole, low, high)
+        if target == current:
+            self._pending.pop(key, None)
+            event.ignore()
             return False
 
-        distance = abs(target - bar.value())
-        Motion.scroll_to(bar, target, duration=Motion.scroll_duration(distance))
+        remainder = pending - (target - current)
+        if (delta > 0 and target >= high) or (delta < 0 and target <= low):
+            # Drop overshoot at an edge so reversing reacts immediately.
+            remainder = 0.0
+        self._pending[key] = remainder
+        bar.setValue(target)
         event.accept()
         return True
+
+    # -- followers ----------------------------------------------------------
+
+    def _follower_for(self, bar: QScrollBar) -> ScrollFollower:
+        key = id(bar)
+        follower = self._followers.get(key)
+        if follower is None:
+            follower = Motion.scroll_follower(bar)
+            self._followers[key] = follower
+        return follower
+
+    def _cancel_follower(self, key: int) -> None:
+        follower = self._followers.get(key)
+        if follower is not None:
+            follower.cancel()
+
+    def _reset_bar(self, bar: QScrollBar) -> None:
+        key = id(bar)
+        self._pending.pop(key, None)
+        self._cancel_follower(key)
 
 
 def _scrolling_area(widget: QWidget) -> QAbstractScrollArea | None:
@@ -96,7 +204,8 @@ def _scrolling_area(widget: QWidget) -> QAbstractScrollArea | None:
         if isinstance(node, QAbstractScrollArea):
             self_managed = (
                 node.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-                and node.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+                and node.horizontalScrollBarPolicy()
+                == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
             )
             return None if self_managed else node
         node = node.parentWidget()
