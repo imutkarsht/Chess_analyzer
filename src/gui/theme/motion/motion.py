@@ -20,6 +20,7 @@ This module owns:
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from collections.abc import Callable
@@ -31,6 +32,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import (
     QAbstractAnimation,
     QEasingCurve,
+    QElapsedTimer,
     QObject,
     QParallelAnimationGroup,
     QPropertyAnimation,
@@ -64,6 +66,10 @@ class MotionDuration:
     LOOP = 1200
     LOOP_SLOW = 2000
     PULSE = 900
+
+    # Time constant for the retargetable wheel-scroll follower. A notch settles
+    # over roughly 4x this value while remaining continuously retargetable.
+    SCROLL_FOLLOW = 60
 
 
 class MotionEasing:
@@ -375,6 +381,16 @@ class Motion:
         return int(max(90, min(220, 90 + abs(distance) * 0.35)))
 
     @classmethod
+    def scroll_response(cls) -> float:
+        """Time constant in seconds for retargetable wheel scrolling."""
+        return max(0.016, cls.scaled_duration(MotionDuration.SCROLL_FOLLOW) / 1000.0)
+
+    @classmethod
+    def scroll_follower(cls, bar: QScrollBar) -> ScrollFollower:
+        """Return a retargetable eased follower for one scroll bar."""
+        return ScrollFollower(bar)
+
+    @classmethod
     def scroll_to(
         cls,
         bar: QScrollBar,
@@ -440,3 +456,94 @@ class Motion:
                 animation.deleteLater()
             except RuntimeError:
                 pass
+
+
+class ScrollFollower:
+    """Retargetable eased follower for one scroll bar's integer value.
+
+    Unlike a one-shot animation, repeated wheel notches extend one continuous
+    approach target instead of restarting the easing. A single looping
+    ``QVariantAnimation`` owned by the bar provides frame ticks; the follower
+    stops itself as soon as it settles.
+    """
+
+    _TICKER_DURATION_MS = 1000
+
+    def __init__(self, bar: QScrollBar) -> None:
+        self._bar = bar
+        self._value = float(bar.value())
+        self._target = self._value
+        self._clock = QElapsedTimer()
+        self._ticker = QVariantAnimation(bar)
+        self._ticker.setDuration(self._TICKER_DURATION_MS)
+        self._ticker.setStartValue(0.0)
+        self._ticker.setEndValue(1.0)
+        self._ticker.setLoopCount(-1)
+        self._ticker.valueChanged.connect(self._on_tick)
+
+    @property
+    def active(self) -> bool:
+        return self._ticker.state() == QAbstractAnimation.State.Running
+
+    @property
+    def target(self) -> float:
+        low, high = self._bar.minimum(), self._bar.maximum()
+        return max(float(low), min(float(high), self._target))
+
+    def retarget(self, target: float) -> None:
+        low, high = self._bar.minimum(), self._bar.maximum()
+        self._target = max(float(low), min(float(high), float(target)))
+        if self.active:
+            return
+        self._value = float(self._bar.value())
+        if abs(self._target - self._value) <= 0.5:
+            return
+        self._clock.restart()
+        self._ticker.start()
+
+    def cancel(self) -> None:
+        if self.active:
+            self._ticker.stop()
+        try:
+            self._value = float(self._bar.value())
+        except RuntimeError:
+            return
+        self._target = self._value
+
+    def _set_bar_value(self, value: float) -> bool:
+        try:
+            low, high = self._bar.minimum(), self._bar.maximum()
+            current = self._bar.value()
+        except RuntimeError:
+            return False
+        clamped = max(low, min(high, int(round(value))))
+        if clamped != current:
+            self._bar.setValue(clamped)
+        return True
+
+    def _on_tick(self, _progress: float) -> None:
+        try:
+            low, high = self._bar.minimum(), self._bar.maximum()
+        except RuntimeError:
+            self._ticker.stop()
+            return
+        self._target = max(float(low), min(float(high), self._target))
+        self._value = max(float(low), min(float(high), self._value))
+        if not Motion.should_animate():
+            self._value = self._target
+            self._set_bar_value(self._value)
+            self._ticker.stop()
+            return
+        elapsed_ms = self._clock.restart() if self._clock.isValid() else 16
+        dt = max(0.001, min(0.05, elapsed_ms / 1000.0))
+        response = Motion.scroll_response()
+        self._value += (self._target - self._value) * (
+            1.0 - math.exp(-dt / response)
+        )
+        if abs(self._target - self._value) <= 0.5:
+            self._value = self._target
+            if self._set_bar_value(self._value):
+                self._ticker.stop()
+            return
+        if not self._set_bar_value(self._value):
+            self._ticker.stop()

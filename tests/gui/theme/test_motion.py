@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import pytest
-from PyQt6.QtCore import QRect
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtWidgets import QScrollBar, QWidget
 
 from src.gui.theme import (
     Motion,
@@ -54,10 +54,30 @@ def test_scroll_duration_is_bounded_and_speed_aware():
 
     assert Motion.scroll_duration(0) == 90
     assert Motion.scroll_duration(400) == 220
+    response = Motion.scroll_response()
+    assert response == 0.06
 
     Motion.set_speed(2.0)
 
     assert Motion.scroll_duration(0) == 90
+    assert Motion.scroll_response() == 0.03
+
+
+def test_scroll_follower_retargets_to_cumulative_target(qtbot):
+    Motion.set_enabled(True)
+    bar = QScrollBar(Qt.Orientation.Vertical)
+    bar.setRange(0, 1000)
+    bar.setValue(500)
+    qtbot.addWidget(bar)
+
+    follower = Motion.scroll_follower(bar)
+    follower.retarget(560)
+    follower.retarget(640)
+
+    assert follower.active
+    assert follower.target == 640
+    qtbot.waitUntil(lambda: bar.value() == 640, timeout=1500)
+    assert not follower.active
 
 
 def test_animate_snaps_when_motion_is_disabled(qtbot):
