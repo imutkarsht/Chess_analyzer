@@ -431,6 +431,32 @@ class ThemeManager(QObject):
         return {"dark": dark, "light": light}
 
     @classmethod
+    def apply_saved_theme(cls, config_manager) -> None:
+        """Apply saved typography, tint, theme mode, and accent together.
+
+        Called before the splash screen is created so the splash matches the
+        saved theme, and again by MainWindow during initialization.
+        """
+        cls.apply_typography_preferences(
+            int(getattr(config_manager, "ui_text_scale", 100)),
+            str(getattr(config_manager, "ui_font_family", "")),
+            apply=False,
+        )
+        cls.set_tint_enabled(
+            bool(getattr(config_manager, "tint_enabled", False)),
+            apply=False,
+        )
+        cls.set_theme_mode(config_manager.theme_mode)
+        if cls.active_bundle_owns_accent():
+            return
+        saved_accent = config_manager.accent_color
+        saved_accent_mode = config_manager.accent_mode
+        if saved_accent_mode == "system":
+            cls.set_accent_mode("system")
+        elif saved_accent:
+            cls.set_accent(saved_accent)
+
+    @classmethod
     def set_theme_mode(cls, mode: str):
         """Set theme mode: 'system', 'dark', 'light', or a bundle id."""
         cls._theme_mode = mode

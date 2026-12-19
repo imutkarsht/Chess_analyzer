@@ -18,7 +18,7 @@ from src.backend.analysis.chess_utils import position_key
 from src.backend.analysis.engine import EngineManager, resolve_engine_path
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.historic_games import get_random_historic_position
-from src.constants import APP_VERSION
+from src.constants import APP_VERSION, PAGE_SETTINGS
 from src.gui.analysis import CapturedPiecesWidget, MoveControls
 from src.gui.analysis.variation import VariationGraph, VariationMode
 from src.gui.app.analysis_controller import AnalysisController
@@ -59,9 +59,9 @@ from src.gui.tour.definitions import build_registry
 from src.gui.tour.manager import TourManager
 from src.gui.tour.overlay import TourOverlay
 from src.gui.utils.assets import app_logo_path
-from src.gui.views import HistoryView, SettingsView
 from src.gui.views.analysis_view import AnalysisPanel, MoveListPanel
 from src.gui.views.explorer import ExplorerView
+from src.gui.views.history_view import HistoryView
 from src.i18n import tr
 from src.utils.config import ConfigManager
 from src.utils.logger import logger
@@ -111,6 +111,7 @@ class MainWindow(
         # State
         self.games = []
         self.current_game = None
+        self._settings_view = None
         self._drop_highlight_active = False
         self._sidebar_animating = False
         self._replay_advancing = False
@@ -406,8 +407,9 @@ class MainWindow(
                 )
 
         # Stop SettingsView test worker if running
-        if hasattr(self, "settings_view") and self.settings_view:
-            prev = getattr(self.settings_view, "_test_worker", None)
+        settings_view = self._settings_view
+        if settings_view is not None:
+            prev = getattr(settings_view, "_test_worker", None)
             if prev is not None:
                 _stop_thread(prev, timeout=1000, signals=(getattr(prev, "done", None),))
 
@@ -507,31 +509,67 @@ class MainWindow(
         self.metrics_placeholder = QWidget()
         self.stack.addWidget(self.metrics_placeholder)
 
-        # --- Page 4: Settings View ---
-        self.settings_view = SettingsView()
-        self.settings_view.engine_path_changed.connect(self.update_engine_path)
-        self.settings_view.engine_settings_changed.connect(self.apply_engine_settings)
-        self.settings_view.llm_config_changed.connect(self.update_llm_config)
-        self.settings_view.usernames_changed.connect(self.on_usernames_changed)
-        self.settings_view.sidebar_prefs_changed.connect(self.sidebar.apply_preferences)
-        self.settings_view.appearance_prefs_changed.connect(
-            self.history_view.apply_default_view_mode
-        )
-        self.settings_view.analysis_prefs_changed.connect(
-            self.analysis_controller.sync_analysis_prefs
-        )
-        self.settings_view.tour_settings.replay_requested.connect(self.replay_tour)
-        self.stack.addWidget(self.settings_view)
+        # --- Page 4: Settings View (created on first visit; keeps 21 settings
+        # cards, galleries, and sound/board previews off the first-launch path) ---
+        self.settings_placeholder = QWidget()
+        self.stack.addWidget(self.settings_placeholder)
 
         self.sidebar.set_active(0)
         self.stack.setCurrentIndex(0)
 
         self._setup_shortcuts()
 
-    def _ensure_metrics_view(self) -> None:
+    @property
+    def settings_view(self):
+        """Return the settings page, constructing it on first access."""
+        return self._ensure_settings_view()
+
+    def _ensure_settings_view(self):
+        """Create and wire the settings page on first visit/access."""
+        if self._settings_view is not None:
+            return self._settings_view
+        from src.gui.views.settings_view import SettingsView
+
+        view = SettingsView()
+        view.engine_path_changed.connect(self.update_engine_path)
+        view.engine_settings_changed.connect(self.apply_engine_settings)
+        view.llm_config_changed.connect(self.update_llm_config)
+        view.usernames_changed.connect(self.on_usernames_changed)
+        view.sidebar_prefs_changed.connect(self.sidebar.apply_preferences)
+        view.appearance_prefs_changed.connect(
+            self.history_view.apply_default_view_mode
+        )
+        view.analysis_prefs_changed.connect(
+            self.analysis_controller.sync_analysis_prefs
+        )
+        view.tour_settings.replay_requested.connect(self.replay_tour)
+        if self.metrics_view is not None:
+            view.appearance_prefs_changed.connect(
+                self.metrics_view.reload_dashboard
+            )
+        self._settings_view = view
+        if hasattr(self, "shortcut_manager"):
+            self._wire_shortcut_card(view)
+
+        placeholder = getattr(self, "settings_placeholder", None)
+        if placeholder is not None:
+            self.stack.removeWidget(placeholder)
+            placeholder.deleteLater()
+            self.settings_placeholder = None
+        self.stack.insertWidget(PAGE_SETTINGS, view)
+        if ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(view)
+        return view
+
+    def reload_settings_from_config(self) -> None:
+        """Reload the settings page from config only if it has been built."""
+        if self._settings_view is not None:
+            self._settings_view.reload_from_config()
+
+    def _ensure_metrics_view(self) -> bool:
         """Create the dashboard (and import Matplotlib) on first use."""
         if self.metrics_view is not None:
-            return
+            return False
         from src.gui.views.metrics_view import MetricsWidget
 
         view = MetricsWidget(self.config_manager, self.history_manager)
@@ -544,8 +582,10 @@ class MainWindow(
         view.drill_down_opened.connect(self._on_drill_down_opened)
         view.drill_down_closed.connect(self._on_drill_down_closed)
         view.dashboard_ready.connect(self._on_metrics_dashboard_ready)
-        if hasattr(self, "settings_view") and self.settings_view is not None:
-            self.settings_view.appearance_prefs_changed.connect(view.reload_dashboard)
+        if self._settings_view is not None:
+            self._settings_view.appearance_prefs_changed.connect(
+                view.reload_dashboard
+            )
 
         self.stack.removeWidget(self.metrics_placeholder)
         self.metrics_placeholder.deleteLater()
@@ -554,6 +594,7 @@ class MainWindow(
         self.metrics_view = view
         if ThemeManager.has_scoped_hosts():
             ThemeManager.sync_widget_stylesheet(view)
+        return True
 
     def setup_analysis_page(self, parent_widget):
         main_layout = QVBoxLayout(parent_widget)

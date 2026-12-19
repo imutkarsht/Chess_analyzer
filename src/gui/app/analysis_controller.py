@@ -659,13 +659,15 @@ class AnalysisController(QObject):
         self.host.config_manager.set("use_cache", bool(checked))
         if getattr(self.host, "analyzer", None):
             self.host.analyzer.config["use_cache"] = bool(checked)
-        if hasattr(self.host, "settings_view"):
-            self.host.settings_view.sync_analysis_shortcuts()
+        settings_view = getattr(self.host, "_settings_view", None)
+        if settings_view is not None:
+            settings_view.sync_analysis_shortcuts()
 
     def on_engine_lines_toggled(self, checked) -> None:
         self.host.config_manager.set("engine_lines_enabled", bool(checked))
-        if hasattr(self.host, "settings_view"):
-            self.host.settings_view.sync_analysis_shortcuts()
+        settings_view = getattr(self.host, "_settings_view", None)
+        if settings_view is not None:
+            settings_view.sync_analysis_shortcuts()
 
     def sync_analysis_prefs(self) -> None:
         """Mirror the settings-page analysis shortcuts into the live panel."""
