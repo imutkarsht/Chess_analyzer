@@ -31,7 +31,9 @@ def detect_termination(
     # already has the final position.
     if board is None:
         board = (
-            chess.Board(starting_fen) if starting_fen else chess.Board(chess960=chess960)
+            chess.Board(starting_fen, chess960=chess960)
+            if starting_fen
+            else chess.Board(chess960=chess960)
         )
         for move in moves:
             try:

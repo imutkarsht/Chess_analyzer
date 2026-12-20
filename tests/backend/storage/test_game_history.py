@@ -859,6 +859,8 @@ def test_clear_all_data_wipes_games_and_every_cache_table(temp_db):
         pgn_content="1. e4 e5 1-0",
     )
     manager.save_game(game, "1. e4 e5 1-0")
+    manager.create_tag("opening")
+    manager.set_game_tags("keep_me", ["opening"])
     manager.save_explorer_cache("fen_a", '{"moves": []}')
     manager.save_cached_profile("chesscom", "Hikaru", {"username": "Hikaru"})
 

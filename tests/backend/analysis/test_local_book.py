@@ -200,6 +200,30 @@ class TestLocalBookManager:
         specific = max(names, key=len)
         assert specific == "Sicilian Defense: Labourdonnais-Lowenthal Variation"
 
+    def test_chess960_castling_position_uses_chess960_board(self):
+        """A Chess960 castling-rights FEN must be parsed with chess960=True."""
+        fen = "4k3/8/8/8/8/8/8/2K4R w H - 0 1"
+        board = chess.Board(fen, chess960=True)
+        castle = next(m for m in board.legal_moves if board.is_castling(m))
+        board.push(castle)
+        expected_after = position_key(board.fen())
+
+        class _StubDB:
+            def get_node_by_fen(self, fen_value):
+                return 1 if fen_value == expected_after else None
+
+            def get_openings_at_node(self, _node_id):
+                return [("X00", "Chess960 Test")]
+
+            def get_children(self, _node_id):
+                return ["g1f1"]
+
+        book = LocalBookManager(_StubDB())
+        result = book.process_move(fen, castle.uci(), 1, chess960=True)
+
+        assert result.is_book is True
+        assert result.current_opening == "Chess960 Test"
+
 
 def test_book_result_dataclass():
     from src.backend.analysis.local_book import BookResult
