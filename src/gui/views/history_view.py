@@ -1632,7 +1632,7 @@ class HistoryView(QWidget):
     def _on_annotated_pgn_exported(self, count: int, skipped: int) -> None:
         if self._export_toast is not None:
             if count:
-                message = trn("toast.export.csv_done", count)
+                message = tr("toast.export.pgn_done")
                 if skipped:
                     message += " " + trn("toast.export.skipped_suffix", skipped)
                 self._export_toast.update(message, variant="success")
@@ -1686,7 +1686,8 @@ class HistoryView(QWidget):
 
             handle = ToastManager.loading(self, tr("toast.import.loading"))
 
-            self._import_worker = CsvImportWorker(self.history_manager, file_name, parent=self)
+            worker = CsvImportWorker(self.history_manager, file_name)
+            self._import_worker = worker
 
             def _on_import_finished(imported_count: int, skipped_count: int):
                 logger.info(
@@ -1706,9 +1707,11 @@ class HistoryView(QWidget):
                 handle.update(tr("toast.import.failed", error=err), variant="error")
                 self._import_worker = None
 
-            self._import_worker.finished.connect(_on_import_finished)
-            self._import_worker.error.connect(_on_import_error)
-            self._import_worker.start()
+            worker.imported.connect(_on_import_finished)
+            worker.error.connect(_on_import_error)
+            worker.finished.connect(lambda w=worker: remove_worker(w))
+            register_worker(worker)
+            worker.start()
 
         except Exception as e:
             logger.error(f"Failed to start import: {e}")

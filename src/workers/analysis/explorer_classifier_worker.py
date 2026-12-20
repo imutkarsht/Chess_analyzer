@@ -21,6 +21,7 @@ import chess.engine
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.backend.analysis.engine_line import MATE_SCORE_CP
+from src.backend.engine.process import hidden_console_kwargs
 from src.backend.storage.cache import AnalysisCache
 from src.constants import DEFAULT_ENGINE_HASH_MB
 from src.utils.logger import logger
@@ -355,7 +356,9 @@ class ExplorerClassifierWorker(QThread):
         logger.info(
             "Starting Explorer classifier engine: %s", self._engine_path
         )
-        self._engine = chess.engine.SimpleEngine.popen_uci(self._engine_path)
+        self._engine = chess.engine.SimpleEngine.popen_uci(
+            self._engine_path, **hidden_console_kwargs()
+        )
         self._engine.configure(
             {"Threads": _CLASSIFIER_THREADS, "Hash": DEFAULT_ENGINE_HASH_MB}
         )

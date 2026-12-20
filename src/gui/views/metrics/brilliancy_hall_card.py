@@ -156,8 +156,9 @@ class BrilliancyHallCard(MetricCard):
 
         game_id = b.get("game_id", "")
         ply = b.get("ply")
-        if ply is not None and int(ply) > 0:
-            move_index = int(ply) - 1
+        if ply is not None:
+            # ``ply`` is already the 0-based analysis-board index.
+            move_index = max(0, int(ply))
         else:
             m_num = int(move_num) if str(move_num).isdigit() else 1
             user_color = str(b.get("user_color", "white")).lower()

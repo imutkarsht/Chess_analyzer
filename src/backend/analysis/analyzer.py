@@ -275,10 +275,15 @@ class Analyzer:
             for idx in range(start_index):
                 m = game_analysis.moves[idx]
                 move_number = (idx // 2) + 1
+                is_chess960 = bool(game_analysis.metadata.chess960)
                 try:
-                    self.local_book.process_move(m.fen_before, m.uci, move_number)
+                    self.local_book.process_move(
+                        m.fen_before, m.uci, move_number, chess960=is_chess960
+                    )
                     if hasattr(self, "polyglot_book") and self.polyglot_book:
-                        self.polyglot_book.process_move(m.fen_before, m.uci, move_number)
+                        self.polyglot_book.process_move(
+                            m.fen_before, m.uci, move_number, chess960=is_chess960
+                        )
                 except Exception as e:
                     logger.debug("Error fast-forwarding book at move %d: %s", idx, e)
 
@@ -926,7 +931,12 @@ class Analyzer:
             polyglot_result = BookResult(is_book=False)
 
         # SQLite book is always checked
-        sqlite_result = self.local_book.process_move(move.fen_before, move.uci, move_number)
+        sqlite_result = self.local_book.process_move(
+            move.fen_before,
+            move.uci,
+            move_number,
+            chess960=bool(game_analysis.metadata.chess960),
+        )
         if sqlite_result.is_book:
             logger.info(
                 f"SQLite book match at move {move_number} ({side}): {move.san} - {sqlite_result.current_opening} ({sqlite_result.current_eco})"

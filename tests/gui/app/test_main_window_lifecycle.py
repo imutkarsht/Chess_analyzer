@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 from PyQt6.QtWidgets import QApplication
 
 from src.backend.storage.models import GameAnalysis, GameMetadata
+from src.constants import PAGE_SETTINGS
 from src.gui.main_window import MainWindow
 from src.gui.styles import Styles
 from src.gui.theme import ThemeManager
@@ -124,6 +125,18 @@ def test_mainwindow_lifecycle_and_page_switch(qapp, qtbot, monkeypatch):
     assert window.current_game.game_id == "active_1"
 
     window.analysis_controller.worker = None
+    # Settings and Metrics are built lazily on their first visit/access.
+    assert window._settings_view is None
+    assert window.metrics_view is None
+    window._do_switch_page(PAGE_SETTINGS, user_initiated=False)
+    assert window._settings_view is not None
+    assert window.stack.widget(PAGE_SETTINGS) is window._settings_view
+    settings_view = window._settings_view
+    window._do_switch_page(PAGE_SETTINGS, user_initiated=False)
+    assert window._settings_view is settings_view
+    assert window._ensure_metrics_view() is True
+    assert window._ensure_metrics_view() is False
+
     classifier = MagicMock()
     window.explorer_view.classifier = classifier
     window.close()

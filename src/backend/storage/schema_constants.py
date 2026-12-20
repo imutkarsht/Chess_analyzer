@@ -90,6 +90,8 @@ EXPLORER_CACHE_TTL_SECONDS: float = DEFAULT_EXPLORER_CACHE_TTL_HOURS * 3600.0
 # Every table that stores user or cache data. The clear-all path and the
 # storage report both read this tuple so they can never drift apart.
 DATA_TABLES: tuple[str, ...] = (
+    "game_tags",
+    "tags",
     "games",
     "analysis",
     "move_explanations",

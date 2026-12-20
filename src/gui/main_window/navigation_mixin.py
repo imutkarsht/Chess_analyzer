@@ -38,8 +38,11 @@ class NavigationMixin:
     def _do_switch_page(self, index: int, *, user_initiated: bool = False) -> None:
         if sip.isdeleted(self):
             return
+        metrics_created = False
         if index == 3:
-            self._ensure_metrics_view()
+            metrics_created = self._ensure_metrics_view()
+        elif index == 4:
+            self._ensure_settings_view()
         # Flush hidden-page theme styles before revealing the page so
         # crossfade snapshots, showEvent, and item sizeHints see live QSS.
         if hasattr(self, "_flush_theme_refresh"):
@@ -55,6 +58,7 @@ class NavigationMixin:
             self.history_view.refresh_if_needed()
         if (
             index == 3
+            and not metrics_created
             and self.metrics_view is not None
             and self.metrics_view.needs_refresh
         ):
@@ -252,10 +256,20 @@ class NavigationMixin:
         self._replay_timer.setInterval(REPLAY_INTERVAL_MS)
         self._replay_timer.timeout.connect(self._replay_tick)
 
-        shortcut_card = self.settings_view.shortcut_settings
+        sm.apply_preset(self.config_manager.shortcut_preset)
+        if self._settings_view is not None:
+            self._wire_shortcut_card(self._settings_view)
+
+    def _wire_shortcut_card(self, settings_view) -> None:
+        """Connect the lazily built settings shortcut card to the manager."""
+        if getattr(self, "_shortcut_card_wired", False):
+            return
+        self._shortcut_card_wired = True
+        sm = self.shortcut_manager
+        shortcut_card = settings_view.shortcut_settings
         sm.bindings_changed.connect(lambda: shortcut_card.set_bindings(sm.get_bindings()))
         shortcut_card.preset_changed.connect(sm.apply_preset)
-        sm.apply_preset(self.config_manager.shortcut_preset)
+        shortcut_card.set_bindings(sm.get_bindings())
 
     def _go_to_page(self, index: int):
         self.sidebar.set_active(index)

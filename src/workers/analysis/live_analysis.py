@@ -13,6 +13,7 @@ import chess.engine
 from PyQt6.QtCore import QMutex, QThread, QWaitCondition, pyqtSignal
 
 from src.backend.analysis.engine_line import line_from_engine_info
+from src.backend.engine.process import hidden_console_kwargs
 from src.constants import (
     DEFAULT_ANALYSIS_DEPTH,
     DEFAULT_ENGINE_HASH_MB,
@@ -204,12 +205,7 @@ class LiveAnalysisWorker(QThread):
         self.engine = None
         logger.info(f"LiveAnalysisWorker starting with engine: {self.engine_path}")
         try:
-            import subprocess
-            import sys
-
-            popen_args = {}
-            if sys.platform == "win32":
-                popen_args["creationflags"] = subprocess.CREATE_NO_WINDOW
+            popen_args = hidden_console_kwargs()
             self.engine = chess.engine.SimpleEngine.popen_uci(
                 self.engine_path, **popen_args
             )

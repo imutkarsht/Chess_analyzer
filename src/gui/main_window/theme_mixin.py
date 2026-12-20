@@ -128,25 +128,7 @@ class ThemeMixin:
         IconStyleManager.set_pack(
             str(getattr(self.config_manager, "icon_style", "fontawesome"))
         )
-        ThemeManager.apply_typography_preferences(
-            int(getattr(self.config_manager, "ui_text_scale", 100)),
-            str(getattr(self.config_manager, "ui_font_family", "")),
-            apply=False,
-        )
-        ThemeManager.set_tint_enabled(
-            bool(getattr(self.config_manager, "tint_enabled", False)),
-            apply=False,
-        )
-        ThemeManager.set_theme_mode(self.config_manager.theme_mode)
-        if ThemeManager.active_bundle_owns_accent():
-            return
-
-        saved_accent = self.config_manager.accent_color
-        saved_accent_mode = self.config_manager.accent_mode
-        if saved_accent_mode == "system":
-            ThemeManager.set_accent_mode("system")
-        elif saved_accent:
-            ThemeManager.set_accent(saved_accent)
+        ThemeManager.apply_saved_theme(self.config_manager)
 
     def _on_theme_changed(self, mode: str):
         self._refresh_theme_safely()
@@ -266,9 +248,10 @@ class ThemeMixin:
         current = self.stack.currentIndex() if hasattr(self, "stack") else -1
         dirty = self._dirty_theme_pages()
 
-        if hasattr(self, "settings_view"):
+        settings_view = getattr(self, "_settings_view", None)
+        if settings_view is not None:
             if current == PAGE_SETTINGS:
-                self.settings_view.refresh_styles()
+                settings_view.refresh_styles()
             else:
                 dirty.add(PAGE_SETTINGS)
 
@@ -359,8 +342,10 @@ class ThemeMixin:
                 self.history_view.game_list.sync_item_size_hints()
         elif page_index == PAGE_METRICS and self.metrics_view is not None:
             self.metrics_view.refresh_styles()
-        elif page_index == PAGE_SETTINGS and hasattr(self, "settings_view"):
-            self.settings_view.refresh_styles()
+        elif page_index == PAGE_SETTINGS:
+            settings_view = getattr(self, "_settings_view", None)
+            if settings_view is not None:
+                settings_view.refresh_styles()
 
     def _apply_cta_drop_highlight(self, active: bool) -> None:
         """Toggle the hero CTA drop-target highlight via Card active state."""

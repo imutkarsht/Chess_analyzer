@@ -482,7 +482,7 @@ def test_metrics_widget_brilliancy_selection_signal(qapp, qtbot):
         rows[0].clicked.emit()
 
     assert blocker.args[0] == mock_game
-    assert blocker.args[1] == 20  # ply 21 -> index 20
+    assert blocker.args[1] == 21  # ply is already the 0-based board index
 
 
 def test_advantage_conversion_card_widget(qapp, qtbot):

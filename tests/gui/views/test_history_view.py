@@ -304,7 +304,7 @@ def test_game_import_worker_execution(tmp_path, qtbot):
 
     worker = CsvImportWorker(manager, str(csv_file))
 
-    with qtbot.waitSignal(worker.finished, timeout=5000) as blocker:
+    with qtbot.waitSignal(worker.imported, timeout=5000) as blocker:
         worker.start()
 
     imported_cnt, skipped_cnt = blocker.args
@@ -346,7 +346,7 @@ def test_csv_import_streams_bounded_chunks(tmp_path):
     manager = _Manager()
     worker = CsvImportWorker(manager, str(csv_file))
     result = []
-    worker.finished.connect(lambda imported, skipped: result.append((imported, skipped)))
+    worker.imported.connect(lambda imported, skipped: result.append((imported, skipped)))
 
     worker.run()
 

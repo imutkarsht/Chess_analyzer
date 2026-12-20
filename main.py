@@ -5,7 +5,7 @@ import sys
 import threading
 from pathlib import Path
 
-from PyQt6.QtCore import QEventLoop, QObject, QTimer, QtMsgType, pyqtSignal, qInstallMessageHandler
+from PyQt6.QtCore import QEventLoop, QObject, QtMsgType, pyqtSignal, qInstallMessageHandler
 from PyQt6.QtWidgets import QApplication, QDialog
 
 from src.backend.analysis.engine import resolve_engine_path
@@ -110,12 +110,7 @@ def main():
         from src.utils.config import ConfigManager
 
         boot_cfg = ConfigManager()
-        ThemeManager.apply_typography_preferences(
-            boot_cfg.ui_text_scale,
-            boot_cfg.ui_font_family,
-            apply=False,
-        )
-        ThemeManager.apply_app_stylesheet()
+        ThemeManager.apply_saved_theme(boot_cfg)
 
         # One tooltip surface for the whole app. Existing setToolTip() call
         # sites keep emitting Qt's ToolTip event; the manager replaces the
@@ -249,20 +244,13 @@ def main():
                             f"MainWindow: Failed to initialize engine after setup wizard: {e}"
                         )
 
-                if hasattr(window, "settings_view") and hasattr(
-                    window.settings_view, "reload_from_config"
-                ):
-                    window.settings_view.reload_from_config()
+                window.reload_settings_from_config()
             else:
                 logger.info("Setup wizard skipped")
             window._refresh_engine_status()
 
-        # Show Main Window
+        # Show Main Window. Metrics and Settings build lazily on first visit.
         window.show()
-
-        # Prewarm the metrics dashboard shell after the event loop starts so
-        # the first Stats tab click serves cached stats instantly.
-        QTimer.singleShot(0, window._ensure_metrics_view)
 
         if not needs_setup:
             splash.update_progress(100, "Done!")

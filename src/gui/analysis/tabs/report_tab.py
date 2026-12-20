@@ -202,6 +202,7 @@ class ReportTab(QWidget):
             },
             moves=getattr(game, "moves", []) or [],
             starting_fen=meta.starting_fen,
+            chess960=bool(meta.chess960),
         )
         localized_term = format_termination_description(
             term_mode,
