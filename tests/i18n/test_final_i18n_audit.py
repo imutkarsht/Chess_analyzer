@@ -136,7 +136,7 @@ def test_external_data_passthrough_untouched_across_locales(
     )
 
     fr_dir = catalog_copy / "fr"
-    shutil.copytree(catalog_copy / "en", fr_dir)
+    shutil.copytree(catalog_copy / "en", fr_dir, dirs_exist_ok=True)
     nav_fr = json.loads((fr_dir / "navigation.json").read_text("utf-8"))
     nav_fr["board.header.matchup"] = "{white} ({white_elo}) contre {black} ({black_elo})"
     nav_fr["explorer.book.play_move"] = "Jouer {san}"
@@ -240,7 +240,7 @@ def test_termination_tactics_and_report_widgets_localize(
     (catalog_copy / "languages.json").write_text(json.dumps(languages), encoding="utf-8")
 
     fr_dir = catalog_copy / "fr"
-    shutil.copytree(catalog_copy / "en", fr_dir)
+    shutil.copytree(catalog_copy / "en", fr_dir, dirs_exist_ok=True)
     common_fr = json.loads((fr_dir / "common.json").read_text("utf-8"))
     common_fr["game.termination.resignation.winner"] = "{winner} a gagné par abandon"
     common_fr["game.termination.stalemate"] = "Nulle par pat"

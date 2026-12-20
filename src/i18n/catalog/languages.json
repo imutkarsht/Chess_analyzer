@@ -4,5 +4,11 @@
     "native": "English",
     "plural": "en",
     "status": "source"
+  },
+  "fr": {
+  "english": "French",
+  "native": "Français",
+  "plural": "fr",
+  "status": "supported"
   }
 }
