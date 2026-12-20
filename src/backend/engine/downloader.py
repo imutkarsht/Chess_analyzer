@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from src.backend.api.download import download_to_file
 from src.backend.api.github_releases import fetch_release_assets
+from src.backend.engine.process import hidden_console_kwargs
 from src.utils.logger import logger
 
 GITHUB_API = "https://api.github.com/repos/official-stockfish/Stockfish/releases/latest"
@@ -449,6 +450,7 @@ def probe_engine_binary(path: str, timeout: int = 10) -> bool:
             input=b"uci\nquit\n",
             capture_output=True,
             timeout=timeout,
+            **hidden_console_kwargs(),
         )
     except Exception as e:
         logger.warning("Engine probe failed for %s: %s", path, e)
@@ -503,7 +505,12 @@ def try_package_manager_install() -> str | None:
         try:
             logger.info("Attempting Stockfish install via %s", name)
             result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=180, env=env
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                env=env,
+                **hidden_console_kwargs(),
             )
             if result.returncode != 0:
                 logger.warning("%s install failed: %s", name, result.stderr)

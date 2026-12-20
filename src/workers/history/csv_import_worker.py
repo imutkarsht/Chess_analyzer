@@ -10,7 +10,7 @@ from src.utils.logger import logger
 class CsvImportWorker(QThread):
     """Background worker for parsing CSV files and bulk-inserting games off the UI thread."""
 
-    finished = pyqtSignal(int, int)  # imported_count, skipped_count
+    imported = pyqtSignal(int, int)  # imported_count, skipped_count
     error = pyqtSignal(str)
     _CHUNK_SIZE = 200
 
@@ -48,7 +48,7 @@ class CsvImportWorker(QThread):
             if batch:
                 flush()
 
-            self.finished.emit(imported_count, skipped_count)
+            self.imported.emit(imported_count, skipped_count)
         except Exception as e:
             logger.error(f"Background game import failed: {e}")
             self.error.emit(str(e))
