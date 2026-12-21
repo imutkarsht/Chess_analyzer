@@ -52,6 +52,34 @@ def test_float_steps_snap_to_the_step_grid(qtbot, start, direction, expected):
     assert counter.text() == expected
 
 
+def test_step_controls_scale_with_text_and_fit_the_value(qtbot):
+    from src.gui.theme import ThemeManager
+
+    previous_scale = ThemeManager.text_scale()
+    try:
+        ThemeManager.set_text_scale(1.55)
+        counter = SliderCounter(
+            0,
+            100,
+            step=5,
+            value=79,
+            format_value=lambda val: f"{int(val)}%",
+        )
+        qtbot.addWidget(counter)
+        counter.ensurePolished()
+
+        side = ThemeManager.scaled_px(28, minimum=1)
+        assert counter.minus_btn.width() == side
+        assert counter.plus_btn.width() == side
+        assert counter.value_label.minimumWidth() == ThemeManager.scaled_px(44, minimum=1)
+        assert (
+            counter.value_label.minimumWidth()
+            >= counter.value_label.fontMetrics().horizontalAdvance("79%")
+        )
+    finally:
+        ThemeManager.set_text_scale(previous_scale)
+
+
 def test_formatted_values_use_the_custom_formatter(qtbot):
     counter = SliderCounter(
         10_000,

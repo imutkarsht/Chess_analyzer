@@ -208,3 +208,48 @@ def test_cross_script_text_fits_controls_without_clipping(qtbot, scale, sample):
         assert badge.minimumHeight() >= ThemeManager.measure_text_height(badge_font, sample) + 6
     finally:
         ThemeManager.set_text_scale(previous_scale)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.55])
+def test_button_minimum_width_fits_translated_text(qtbot, scale):
+    """Long translations never get squeezed narrower than their text."""
+    from PyQt6.QtGui import QFontMetrics
+
+    from src.gui.components.controls.button import _SIZE_SPECS
+    from src.gui.theme import ThemeManager
+
+    sample = "Enregistrer les paramètres"
+    previous_scale = ThemeManager.text_scale()
+    try:
+        ThemeManager.set_text_scale(scale)
+        for size in (ButtonSize.SM, ButtonSize.MD):
+            button = _button(
+                qtbot,
+                sample,
+                variant=ButtonVariant.FILLED,
+                size=size,
+                icon="fa5s.folder-open",
+            )
+            advance = QFontMetrics(button._effective_font()).horizontalAdvance(sample)
+            icon_side = _SIZE_SPECS[size]["icon"]
+            icon_width = icon_side + max(3, icon_side // 4)
+            pad_h = ThemeManager.scaled_px(_SIZE_SPECS[size]["pad_h"], minimum=1)
+            assert button.minimumWidth() >= advance + icon_width + 2 * pad_h + 2
+    finally:
+        ThemeManager.set_text_scale(previous_scale)
+
+
+def test_button_minimum_width_tracks_text_and_icon_changes(qtbot):
+    plain = _button(qtbot, "Charger une partie", variant=ButtonVariant.PRIMARY)
+    with_icon = _button(
+        qtbot,
+        "Charger une partie",
+        variant=ButtonVariant.PRIMARY,
+        icon="fa5s.folder-open",
+    )
+
+    assert with_icon.minimumWidth() > plain.minimumWidth()
+
+    before = plain.minimumWidth()
+    plain.setText("Enregistrer les paramètres")
+    assert plain.minimumWidth() > before

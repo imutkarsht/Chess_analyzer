@@ -154,6 +154,24 @@ def test_elided_label_refreshes_on_text_change(qtbot, qapp):
     assert label.toolTip() == label.full_text
 
 
+def test_elided_label_refreshes_when_the_font_grows(qtbot, qapp):
+    label = ElidedLabel("Short", role=TextRole.BODY)
+    qtbot.addWidget(label)
+    label.resize(60, 24)
+    label.show()
+    qapp.processEvents()
+
+    assert label.text() == label.full_text
+    assert label.toolTip() == ""
+
+    # A local sheet overrides any app-level typography rule in the test session.
+    label.setStyleSheet("QLabel { font-size: 36px; }")
+    qapp.processEvents()
+
+    assert label.text() != label.full_text
+    assert label.toolTip() == label.full_text
+
+
 def test_elided_label_minimum_width_does_not_force_overflow(qtbot):
     """Elided labels report natural sizeHint but stay shrinkable via minimumSizeHint."""
     label = ElidedLabel(

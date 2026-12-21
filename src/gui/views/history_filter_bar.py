@@ -36,6 +36,7 @@ from src.gui.components import (
     CardVariant,
     ChipLabel,
     FilterChip,
+    FlowLayout,
     Input,
     InputSize,
     InputVariant,
@@ -49,7 +50,6 @@ from src.gui.components import (
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets, ThemeManager
 from src.gui.utils.tag_colors import tag_colors
-from src.gui.views.history_tags import FlowLayout
 from src.i18n import tr, trn
 
 
