@@ -181,8 +181,10 @@ class LoadGameDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("dialog.load_game.window_title"))
         self.setModal(True)
-        self.resize(640, 560)
-        self.setMinimumSize(640, 560)
+        min_width = ThemeManager.scaled_px(640)
+        min_height = ThemeManager.scaled_px(560)
+        self.resize(min_width, min_height)
+        self.setMinimumSize(min_width, min_height)
 
         self._already_accepted = False
         self._navigate_to_settings = False
@@ -238,7 +240,7 @@ class LoadGameDialog(QDialog):
     def _build_footer(self) -> QWidget:
         footer = QWidget()
         footer.setObjectName("LoadGameFooter")
-        footer.setFixedHeight(64)
+        footer.setFixedHeight(ThemeManager.scaled_px(64))
         layout = QHBoxLayout(footer)
         layout.setContentsMargins(24, 0, 24, 0)
         layout.setSpacing(8)
@@ -251,7 +253,7 @@ class LoadGameDialog(QDialog):
             tooltip=tr("dialog.load_game.cancel_tooltip"),
             on_click=self.reject,
         )
-        cancel.setMinimumWidth(92)
+        cancel.setMinimumWidth(ThemeManager.scaled_px(92))
         layout.addWidget(cancel)
         return footer
 
@@ -303,14 +305,35 @@ def open_load_game_overlay(
             card = manager.create_card(
                 title=tr("dialog.load_game.title"),
                 description=tr("dialog.load_game.subtitle"),
-                max_width=680,
-                minimum_width=460,
+                max_width=ThemeManager.scaled_px(680),
+                # Wide enough for the fixed-width form card plus its gutters.
+                minimum_width=ThemeManager.scaled_px(616),
                 dismiss_on_escape=True,
                 dismiss_on_backdrop=True,
             )
             panel = LoadGamePanel(card, initial_source=initial_source)
             panel.setMinimumHeight(410)
             card.set_content(panel)
+
+            def apply_scaled_card_width(*_args) -> None:
+                try:
+                    card.max_width = ThemeManager.scaled_px(680)
+                    card.minimum_width = ThemeManager.scaled_px(616)
+                    card.notify_content_changed()
+                except RuntimeError:
+                    pass
+
+            ThemeManager.instance().theme_changed.connect(apply_scaled_card_width)
+
+            def disconnect_card_width(*_args) -> None:
+                try:
+                    ThemeManager.instance().theme_changed.disconnect(
+                        apply_scaled_card_width
+                    )
+                except (TypeError, RuntimeError):
+                    pass
+
+            card.add_cleanup(disconnect_card_width)
 
             if initial_text and initial_source == SRC_PGN_TEXT:
                 panel.load_initial_text(initial_text)
@@ -322,7 +345,7 @@ def open_load_game_overlay(
                 tooltip=tr("dialog.load_game.cancel_tooltip"),
                 on_click=card.reject,
             )
-            cancel_btn.setMinimumWidth(92)
+            cancel_btn.setMinimumWidth(ThemeManager.scaled_px(92))
             card.add_action(cancel_btn)
 
             state: dict[str, object] = {"batch": None, "settings": False, "done": False}
