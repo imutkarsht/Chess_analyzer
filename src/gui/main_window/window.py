@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QMainWindow,
+    QSizePolicy,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -34,6 +35,7 @@ from src.gui.components import (
     CardSize,
     CardVariant,
     FadedStackedWidget,
+    FlowLayout,
     Label,
     LoadingOverlay,
     RichTextLabel,
@@ -530,7 +532,9 @@ class MainWindow(
             return self._settings_view
         from src.gui.views.settings_view import SettingsView
 
-        view = SettingsView()
+        # Parent at construction so macOS full-screen never sees a stray
+        # top-level window while the page is being built and reparented.
+        view = SettingsView(self.stack)
         view.engine_path_changed.connect(self.update_engine_path)
         view.engine_settings_changed.connect(self.apply_engine_settings)
         view.llm_config_changed.connect(self.update_llm_config)
@@ -572,7 +576,7 @@ class MainWindow(
             return False
         from src.gui.views.metrics_view import MetricsWidget
 
-        view = MetricsWidget(self.config_manager, self.history_manager)
+        view = MetricsWidget(self.config_manager, self.history_manager, self.stack)
         view.request_settings.connect(
             lambda: (self.sidebar.set_active(4), self.switch_page(4))
         )
@@ -717,9 +721,19 @@ class MainWindow(
         cta_layout = self.empty_state_cta.body_layout
         cta_layout.setSpacing(8)
 
-        hero_actions = QHBoxLayout()
-        hero_actions.setSpacing(10)
-        hero_actions.addStretch(1)
+        hero_actions_host = QWidget()
+        Styles.apply_transparent(hero_actions_host)
+        hero_policy = QSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        hero_policy.setHeightForWidth(True)
+        hero_actions_host.setSizePolicy(hero_policy)
+        hero_actions = FlowLayout(
+            hero_actions_host,
+            horizontal_spacing=10,
+            vertical_spacing=8,
+            alignment=Qt.AlignmentFlag.AlignHCenter,
+        )
 
         self.btn_hero_load = Button(
             tr("empty.workspace.load_game"),
@@ -727,7 +741,6 @@ class MainWindow(
             icon="folder-open",
             on_click=lambda: self.game_loading_controller.open_load_dialog(),
         )
-        self.btn_hero_load.setFixedSize(140, 38)
         self.btn_hero_load.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_hero_load.setToolTip(tr("empty.workspace.load_game_tooltip"))
         hero_actions.addWidget(self.btn_hero_load)
@@ -738,17 +751,25 @@ class MainWindow(
             icon="paste",
             on_click=self.game_loading_controller.paste_pgn_from_clipboard,
         )
-        self.btn_hero_paste.setFixedSize(130, 38)
         self.btn_hero_paste.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_hero_paste.setToolTip(tr("empty.workspace.paste_pgn_tooltip"))
         hero_actions.addWidget(self.btn_hero_paste)
 
-        hero_actions.addStretch(1)
-        cta_layout.addLayout(hero_actions)
+        cta_layout.addWidget(hero_actions_host)
 
-        hint_row = QHBoxLayout()
-        hint_row.setSpacing(8)
-        hint_row.addStretch(1)
+        hint_host = QWidget()
+        Styles.apply_transparent(hint_host)
+        hint_policy = QSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        hint_policy.setHeightForWidth(True)
+        hint_host.setSizePolicy(hint_policy)
+        hint_row = FlowLayout(
+            hint_host,
+            horizontal_spacing=8,
+            vertical_spacing=6,
+            alignment=Qt.AlignmentFlag.AlignHCenter,
+        )
 
         self._hero_hint_default = tr("empty.workspace.drop_hint")
         self.lbl_hero_hint = Label(
@@ -756,6 +777,7 @@ class MainWindow(
             role=TextRole.CAPTION,
             weight=500,
             tone=TextTone.SECONDARY,
+            wrap=True,
         )
         self.lbl_hero_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint_row.addWidget(self.lbl_hero_hint)
@@ -773,8 +795,7 @@ class MainWindow(
         )
         hint_row.addWidget(self.lbl_hero_keys)
 
-        hint_row.addStretch(1)
-        cta_layout.addLayout(hint_row)
+        cta_layout.addWidget(hint_host)
 
         self.board_game_header = BoardGameHeader()
         self.board_game_header.setVisible(False)

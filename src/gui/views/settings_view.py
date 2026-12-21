@@ -134,8 +134,8 @@ class SettingsView(QWidget):
     appearance_prefs_changed = pyqtSignal()  # history default layout etc.
     analysis_prefs_changed = pyqtSignal()  # cache / engine-lines shortcuts changed
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
         self.config_manager = ConfigManager()
         self._applying_analysis_preset = False
         self._sync_height_timer = QTimer(self)
@@ -185,7 +185,8 @@ class SettingsView(QWidget):
         # Left category rail
         rail = QWidget()
         self.category_rail = rail
-        rail.setFixedWidth(220)
+        self._apply_rail_width()
+        ThemeManager.instance().theme_changed.connect(self._apply_rail_width)
         rail_layout = QVBoxLayout(rail)
         rail_layout.setContentsMargins(0, 0, 0, 0)
         rail_layout.setSpacing(10)
@@ -453,6 +454,11 @@ class SettingsView(QWidget):
         divider.setObjectName("SettingsDivider")
         divider.setFrameShape(QFrame.Shape.HLine)
         return divider
+
+    def _apply_rail_width(self, *_args) -> None:
+        """Scale the category rail with text zoom so labels stay readable."""
+        if hasattr(self, "category_rail"):
+            self.category_rail.setFixedWidth(ThemeManager.scaled_px(220))
 
     def _sync_section_dividers(self) -> None:
         """Hide a divider when the card it introduces is hidden (Basic mode)."""

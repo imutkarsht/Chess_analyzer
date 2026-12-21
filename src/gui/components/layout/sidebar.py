@@ -40,12 +40,11 @@ class Sidebar(QFrame):
         self._collapsed = self._start_collapsed
         self._labels_visible = not self._collapsed
         self._animating = False
-        self._sidebar_width = COLLAPSED_WIDTH if self._collapsed else EXPANDED_WIDTH
+        self._sidebar_width = self._target_width(self._collapsed)
 
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(6, 20, 6, 20)
-        self.layout.setSpacing(6)
+        self._apply_layout_metrics()
 
         self._nav_specs = (
             (lambda: tr("nav.analysis"), "analyze.png", 0),
@@ -70,11 +69,8 @@ class Sidebar(QFrame):
         self.btn_collapse = Button(
             variant=ButtonVariant.GHOST,
             align="left",
-            icon_size=16,
+            icon_size=self._scaled_icon(16),
             on_click=self.toggle_collapse,
-        )
-        self.btn_collapse.setMinimumHeight(
-            max(ThemeManager.scaled_px(40), self.btn_collapse.minimumHeight())
         )
         self.layout.addWidget(self.btn_collapse)
 
@@ -83,14 +79,51 @@ class Sidebar(QFrame):
         self.layout.addWidget(self.btn_exit)
 
         ThemeManager.instance().theme_changed.connect(self.apply_style)
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
         ThemeManager.instance().accent_changed.connect(self.apply_style)
         IconStyleManager.instance().style_changed.connect(self.apply_style)
 
         self.apply_style()
 
         self._update_labels_and_icons()
+        self._apply_scaled_metrics()
         self.setFixedWidth(int(self._sidebar_width))
         self.set_active(0)
+
+    @staticmethod
+    def _scaled_icon(base_px: int) -> int:
+        return ThemeManager.scaled_px(base_px, minimum=1)
+
+    def _target_width(self, collapsed: bool) -> int:
+        return ThemeManager.scaled_px(
+            COLLAPSED_WIDTH if collapsed else EXPANDED_WIDTH, minimum=1
+        )
+
+    def _apply_layout_metrics(self) -> None:
+        self.layout.setContentsMargins(
+            ThemeManager.scaled_px(6, minimum=1),
+            ThemeManager.scaled_px(20, minimum=1),
+            ThemeManager.scaled_px(6, minimum=1),
+            ThemeManager.scaled_px(20, minimum=1),
+        )
+        self.layout.setSpacing(ThemeManager.scaled_px(6, minimum=1))
+
+    def _apply_scaled_metrics(self) -> None:
+        """Keep rail width, icons, and hit areas proportional to text zoom."""
+        self._apply_layout_metrics()
+        nav_icon = self._scaled_icon(22)
+        collapse_icon = self._scaled_icon(16)
+        for btn in (*self._nav_buttons, self.btn_help, self.btn_exit):
+            btn.set_icon_size(nav_icon)
+        self.btn_collapse.set_icon_size(collapse_icon)
+        if not self._animating:
+            target = self._target_width(self._collapsed)
+            self._sidebar_width = float(target)
+            self.setFixedWidth(target)
+            self._sync_labels_for_width(target)
+
+    def _on_theme_changed(self, *_args) -> None:
+        self._apply_scaled_metrics()
 
     def _get_sidebar_width(self):
         return self._sidebar_width
@@ -103,14 +136,16 @@ class Sidebar(QFrame):
 
     def _sync_labels_for_width(self, width: int) -> None:
         """Swap between icon-only and labelled rows at a readable width."""
+        hide_width = ThemeManager.scaled_px(_LABEL_HIDE_WIDTH, minimum=1)
+        show_width = ThemeManager.scaled_px(_LABEL_SHOW_WIDTH, minimum=1)
         if (
             self._collapsed
             and self._labels_visible
-            and width <= _LABEL_HIDE_WIDTH
+            and width <= hide_width
         ) or (
             not self._collapsed
             and not self._labels_visible
-            and width >= _LABEL_SHOW_WIDTH
+            and width >= show_width
         ):
             self._update_labels_and_icons()
 
@@ -131,12 +166,11 @@ class Sidebar(QFrame):
         btn = Button(
             text,
             ButtonVariant.GHOST,
-            icon_size=22,
+            icon_size=self._scaled_icon(22),
             checkable=index >= 0,
             align="left",
             on_click=on_click,
         )
-        btn.setMinimumHeight(max(ThemeManager.scaled_px(48), btn.minimumHeight()))
         btn.setAccessibleName(text)
         # Tooltips are only needed while the labels are hidden.
         if self._collapsed:
@@ -181,8 +215,8 @@ class Sidebar(QFrame):
         self._update_collapse_icon()
 
     def _update_collapse_icon(self):
-        icon_char = "\u00ab" if not self._collapsed else "\u00bb"
-        self.btn_collapse.setText(icon_char)
+        # Icon only: adding a text glyph next to the chevron drew two arrows.
+        self.btn_collapse.setText("")
         icon_name = "chevron-left" if not self._collapsed else "chevron-right"
         self.btn_collapse.set_icon_spec(icon_name)
 
@@ -214,7 +248,7 @@ class Sidebar(QFrame):
 
         self._animating = False
         self._collapsed = collapsed
-        target = COLLAPSED_WIDTH if collapsed else EXPANDED_WIDTH
+        target = self._target_width(collapsed)
         self._update_collapse_icon()
 
         self._animating = True
@@ -241,7 +275,7 @@ class Sidebar(QFrame):
     def _on_anim_finished(self):
         self._animating = False
         self.animation_changed.emit(False)
-        target = COLLAPSED_WIDTH if self._collapsed else EXPANDED_WIDTH
+        target = self._target_width(self._collapsed)
         self._sidebar_width = float(target)
         self.setFixedWidth(target)
         self._sync_labels_for_width(target)
