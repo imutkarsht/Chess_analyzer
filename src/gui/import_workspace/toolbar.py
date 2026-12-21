@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from src.gui.components import (
     Button,
@@ -93,15 +93,28 @@ class ImportToolbar(QWidget):
         self.history_filter.valueChanged.connect(
             lambda _value: self.filters_changed.emit()
         )
+        for widget in (
+            self.result_filter,
+            self.color_filter,
+            self.time_filter,
+            self.history_filter,
+        ):
+            widget.setSizePolicy(
+                QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+            )
         layout.addWidget(self.result_filter)
         layout.addWidget(self.color_filter)
         layout.addWidget(self.time_filter)
         layout.addWidget(self.history_filter)
+        layout.addStretch(1)
 
         self.lbl_filtered = Label(
             "",
             role=TextRole.CAPTION,
             tone=TextTone.MUTED,
+        )
+        self.lbl_filtered.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred
         )
         layout.addWidget(self.lbl_filtered)
 
@@ -110,6 +123,9 @@ class ImportToolbar(QWidget):
             ButtonVariant.GHOST,
             ButtonSize.SM,
             on_click=self.reset_filters,
+        )
+        self.btn_clear_filters.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
         )
         self.btn_clear_filters.setVisible(False)
         self.btn_boards = Button(
@@ -122,6 +138,9 @@ class ImportToolbar(QWidget):
             on_click=lambda: self.boards_toggled.emit(
                 self.btn_boards.isChecked()
             ),
+        )
+        self.btn_boards.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
         )
         layout.addWidget(self.btn_clear_filters)
         layout.addWidget(self.btn_boards)

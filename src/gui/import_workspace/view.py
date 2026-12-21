@@ -167,12 +167,19 @@ class GameImportView(QWidget):
             COL_STATUS, StatusPillDelegate(self.table)
         )
 
-        self.table_stack = QStackedWidget()
+        # Match the 24 px gutters used by the header, toolbar, and action bar
+        # so rows do not sit flush against the sidebar or scrollbar edge.
+        table_container = QWidget(self.surface)
+        table_layout = QVBoxLayout(table_container)
+        table_layout.setContentsMargins(24, 0, 24, 0)
+        table_layout.setSpacing(0)
+        self.table_stack = QStackedWidget(table_container)
         self.table_stack.addWidget(self.table)
         self.empty_state = EmptyState(tr("import.empty.no_matches"))
         self.table_stack.addWidget(self.empty_state)
         self.table_stack.setCurrentWidget(self.table)
-        surface_layout.addWidget(self.table_stack, 1)
+        table_layout.addWidget(self.table_stack, 1)
+        surface_layout.addWidget(table_container, 1)
 
         self.action_bar = ImportActionBar()
         self.action_bar.open_clicked.connect(self._open_checked)
