@@ -68,8 +68,13 @@ def test_mode_and_accent_update_state_and_signals(qapp, qtbot, monkeypatch):
 
 def test_apply_app_stylesheet(qapp):
     """apply_app_stylesheet compiles template and applies without error."""
-    ThemeManager.apply_app_stylesheet()
-    assert len(qapp.styleSheet()) > 50
+    previous_sheet = qapp.styleSheet()
+    try:
+        ThemeManager.apply_app_stylesheet()
+        assert len(qapp.styleSheet()) > 50
+    finally:
+        qapp.setStyleSheet(previous_sheet)
+        qapp.processEvents()
 
 
 def test_theme_template_qss_path_exists():
@@ -352,6 +357,7 @@ def test_scoped_host_defers_stylesheet_to_visible_widgets(qapp, qtbot):
     finally:
         ThemeManager.unregister_scoped_host(host)
         assert not ThemeManager.is_scoped_host(host)
+        qapp.processEvents()
         if previous_sheet:
             ThemeManager.apply_app_stylesheet()
 

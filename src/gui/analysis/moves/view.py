@@ -11,12 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEvent, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QFrame,
     QHeaderView,
+    QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -25,8 +26,46 @@ from PyQt6.QtWidgets import (
 
 from src.gui.analysis.moves.cell import MoveCellWidget
 from src.gui.components import Card, CardSize, CardVariant
+from src.gui.icons import icon_qicon
 from src.gui.resources import ResourceManager
 from src.gui.styles import Styles
+from src.i18n import trn
+
+
+class _PlainBranchDelegate(QStyledItemDelegate):
+    """Paints a right-aligned branch glyph on plain Explorer cells with variations."""
+
+    ICON_BOX = 20
+    RIGHT_PAD = 4
+
+    def __init__(self, view: MoveListView) -> None:
+        super().__init__(view.table)
+        self._view = view
+
+    @classmethod
+    def icon_rect(cls, cell_rect: QRect) -> QRect:
+        top = cell_rect.top() + max(0, (cell_rect.height() - cls.ICON_BOX) // 2)
+        left = cell_rect.right() - cls.RIGHT_PAD - cls.ICON_BOX
+        return QRect(left, top, cls.ICON_BOX, cls.ICON_BOX)
+
+    def paint(self, painter, option, index) -> None:
+        super().paint(painter, option, index)
+        if index.column() not in (1, 2):
+            return
+        move_idx = index.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(move_idx, int):
+            return
+        if self._view._variation_counts.get(move_idx, 0) <= 0:
+            return
+        rect = self.icon_rect(option.rect)
+        icon = icon_qicon("code-branch", Styles.COLOR_ACCENT, 16)
+        if not icon.isNull():
+            icon.paint(painter, rect, Qt.AlignmentFlag.AlignCenter)
+            return
+        painter.save()
+        painter.setPen(QColor(Styles.COLOR_ACCENT))
+        painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), "⑂")
+        painter.restore()
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +137,12 @@ class MoveListView(QWidget):
 
         if self._forward_navigation_keys:
             self.table.installEventFilter(self)
+        if not self._rich:
+            self._plain_delegate = _PlainBranchDelegate(self)
+            self.table.setItemDelegate(self._plain_delegate)
+            self.table.setMouseTracking(True)
+            self.table.viewport().setMouseTracking(True)
+            self.table.viewport().installEventFilter(self)
 
         self.refresh_styles()
 
@@ -248,6 +293,8 @@ class MoveListView(QWidget):
             if sip.isdeleted(widget):
                 continue
             widget.set_variation_count(self._variation_counts.get(index, 0))
+        if not self._rich:
+            self.table.viewport().update()
         self._notify_state()
 
     def set_current_index(self, index: int) -> None:
@@ -478,7 +525,43 @@ class MoveListView(QWidget):
             return
         self.move_selected.emit(index)
 
+    def _plain_branch_hit(self, pos: QPoint) -> int | None:
+        """Return move index when ``pos`` lies inside a plain cell's branch glyph."""
+        item = self.table.itemAt(pos)
+        if item is None or item.column() not in (1, 2):
+            return None
+        move_idx = item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(move_idx, int) or self._variation_counts.get(move_idx, 0) <= 0:
+            return None
+        if _PlainBranchDelegate.icon_rect(self.table.visualItemRect(item)).contains(pos):
+            return move_idx
+        return None
+
     def eventFilter(self, source, event):
+        if source is self.table.viewport() and not self._rich:
+            etype = event.type()
+            if etype == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                if self._plain_branch_hit(event.position().toPoint()) is not None:
+                    return True
+            elif etype == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                hit = self._plain_branch_hit(event.position().toPoint())
+                if hit is not None:
+                    self.variation_requested.emit(hit)
+                    return True
+            elif etype == QEvent.Type.MouseMove:
+                hit = self._plain_branch_hit(event.position().toPoint())
+                viewport = self.table.viewport()
+                if hit is not None:
+                    count = self._variation_counts.get(hit, 0)
+                    viewport.setCursor(Qt.CursorShape.PointingHandCursor)
+                    viewport.setToolTip(
+                        trn("moves.cell.explore_variations_tooltip", count, count=count)
+                    )
+                else:
+                    viewport.setCursor(Qt.CursorShape.ArrowCursor)
+                    if viewport.toolTip():
+                        viewport.setToolTip("")
+
         nav_keys = {
             Qt.Key.Key_Left,
             Qt.Key.Key_Right,

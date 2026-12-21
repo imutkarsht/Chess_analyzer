@@ -17,12 +17,16 @@ from src.backend.storage.game_query import (
     ANALYSIS_ANALYZED,
     ANALYSIS_PAUSED,
     ANALYSIS_UNANALYZED,
+    FAVORITE_ONLY,
     OWNERSHIP_MINE,
     OWNERSHIP_OTHER,
     RESULT_DRAW,
     RESULT_LOSS,
     RESULT_WIN,
+    TAG_MATCH_ALL,
+    TAG_MATCH_ANY,
 )
+from src.backend.storage.tags_repo import normalize_tag_name
 from src.gui.components import (
     Button,
     ButtonSize,
@@ -30,6 +34,7 @@ from src.gui.components import (
     Card,
     CardSize,
     CardVariant,
+    ChipLabel,
     FilterChip,
     Input,
     InputSize,
@@ -43,6 +48,8 @@ from src.gui.components import (
 )
 from src.gui.styles import Styles
 from src.gui.theme import Motion, MotionPresets, ThemeManager
+from src.gui.utils.tag_colors import tag_colors
+from src.gui.views.history_tags import FlowLayout
 from src.i18n import tr, trn
 
 
@@ -60,6 +67,9 @@ class HistoryFilterBar(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._token_buttons: list[Button] = []
+        self._available_tags: list[dict] = []
+        self._tag_names: list[str] = []
+        self._tag_match = TAG_MATCH_ALL
         self._root_layout = QVBoxLayout(self)
         self._root_layout.setContentsMargins(0, 0, 0, 0)
         self._root_layout.setSpacing(10)
@@ -269,6 +279,76 @@ class HistoryFilterBar(QWidget):
         )
         self.ownership_filter.setAccessibleName(tr("history.filter.ownership_a11y"))
 
+        self.favorite_filter = SegmentedControl(
+            [
+                (tr("history.filter.favorite.all"), ""),
+                (tr("history.filter.favorite.only"), FAVORITE_ONLY),
+            ],
+            value="",
+            size=ButtonSize.MD,
+            expand_items=True,
+        )
+        self.favorite_filter.valueChanged.connect(self._on_filter_changed)
+        self.favorite_filter.setAccessibleName(tr("history.filter.favorite_a11y"))
+
+        self.tag_match_control = SegmentedControl(
+            [
+                (tr("history.tags.match_all"), TAG_MATCH_ALL),
+                (tr("history.tags.match_any"), TAG_MATCH_ANY),
+            ],
+            value=TAG_MATCH_ALL,
+            size=ButtonSize.SM,
+        )
+        self.tag_match_control.setAccessibleName(tr("history.tags.match_a11y"))
+        self.tag_match_control.setToolTip(tr("history.tags.match_a11y"))
+        self.tag_match_control.valueChanged.connect(
+            self._on_tag_match_changed
+        )
+
+        self.tags_container = QWidget()
+        self.tags_container.setAccessibleName(tr("history.filter.tags.a11y"))
+        self.tags_layout = FlowLayout(
+            self.tags_container, horizontal_spacing=6, vertical_spacing=6
+        )
+        self.tags_container.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        self.tags_empty_label = Label(
+            tr("history.filter.tags.empty"),
+            role=TextRole.CAPTION,
+            tone=TextTone.MUTED,
+        )
+
+        tags_box = QWidget()
+        tags_box.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        tags_box_layout = QVBoxLayout(tags_box)
+        tags_box_layout.setContentsMargins(0, 0, 0, 0)
+        tags_box_layout.setSpacing(6)
+        tags_header = QHBoxLayout()
+        tags_header.setContentsMargins(0, 0, 0, 0)
+        tags_header.setSpacing(8)
+        tags_header.addWidget(
+            Label(
+                tr("history.filter.label.tags"),
+                role=TextRole.BODY_STRONG,
+                tone=TextTone.SECONDARY,
+            )
+        )
+        tags_header.addStretch()
+        tags_header.addWidget(
+            Label(
+                tr("history.tags.match_label"),
+                role=TextRole.CAPTION,
+                tone=TextTone.SECONDARY,
+            )
+        )
+        tags_header.addWidget(self.tag_match_control)
+        tags_box_layout.addLayout(tags_header)
+        tags_box_layout.addWidget(self.tags_container)
+        tags_box_layout.addWidget(self.tags_empty_label)
+
         grid.addWidget(
             self._field(tr("history.filter.label.result"), self.result_filter), 0, 0
         )
@@ -284,7 +364,12 @@ class HistoryFilterBar(QWidget):
         grid.addWidget(
             self._field(tr("history.filter.label.analysis"), self.analysis_filter), 2, 0, 1, 2
         )
+        grid.addWidget(
+            self._field(tr("history.filter.label.show"), self.favorite_filter), 3, 0, 1, 2
+        )
+        grid.addWidget(tags_box, 4, 0, 1, 2)
         layout.addLayout(grid)
+        self._rebuild_tag_chips()
 
         footer = QHBoxLayout()
         footer.addStretch()
@@ -335,6 +420,116 @@ class HistoryFilterBar(QWidget):
     def filters_active(self) -> bool:
         return self.panel_filters_active() or bool(self.search_text())
 
+    def tag_names(self) -> tuple[str, ...]:
+        return tuple(self._tag_names)
+
+    def tag_match(self) -> str:
+        return self._tag_match
+
+    def set_available_tags(self, entries) -> None:
+        available: list[dict] = []
+        seen: set[str] = set()
+        for item in entries or ():
+            if isinstance(item, dict):
+                name = normalize_tag_name(item.get("name"))
+                usage = max(0, int(item.get("usage_count") or 0))
+            else:
+                name = normalize_tag_name(item)
+                usage = 0
+            if not name or name.casefold() in seen:
+                continue
+            seen.add(name.casefold())
+            available.append({"name": name, "usage_count": usage})
+        for selected in self._tag_names:
+            name = normalize_tag_name(selected)
+            if name and name.casefold() not in seen:
+                seen.add(name.casefold())
+                available.append({"name": name, "usage_count": 0})
+        available.sort(key=lambda entry: entry["name"].casefold())
+        self._available_tags = available
+        self._rebuild_tag_chips()
+
+    def _rebuild_tag_chips(self) -> None:
+        while self.tags_layout.count():
+            item = self.tags_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+        has_tags = bool(self._available_tags)
+        self.tags_container.setVisible(has_tags)
+        self.tags_empty_label.setVisible(not has_tags)
+        for entry in self._available_tags:
+            name = str(entry["name"])
+            selected = any(
+                tag.casefold() == name.casefold() for tag in self._tag_names
+            )
+            foreground, background = tag_colors(name)
+            chip = ChipLabel(
+                f"✓ #{name}" if selected else f"#{name}",
+                foreground=foreground,
+                background=background,
+                font_size=11,
+                weight=600 if selected else 500,
+                padding="2px 8px",
+                radius=10,
+                clickable=True,
+            )
+            chip.setToolTip(
+                tr("history.filter.tags.toggle_tooltip", tag=name)
+            )
+            chip.clicked.connect(
+                lambda target=name: self._toggle_tag_filter(target)
+            )
+            self.tags_layout.addWidget(chip)
+
+    def _toggle_tag_filter(self, name: str) -> None:
+        canonical = normalize_tag_name(name)
+        target = canonical.casefold()
+        if any(tag.casefold() == target for tag in self._tag_names):
+            self._tag_names = [
+                tag for tag in self._tag_names if tag.casefold() != target
+            ]
+        else:
+            self._tag_names.append(canonical)
+        self._rebuild_tag_chips()
+        self._on_filter_changed()
+
+    def _on_tag_match_changed(self, *_args) -> None:
+        value = self.tag_match_control.value()
+        self._tag_match = value if value in {TAG_MATCH_ALL, TAG_MATCH_ANY} else TAG_MATCH_ALL
+        if self._tag_names:
+            self._on_filter_changed()
+        else:
+            self._sync_summary()
+
+    def set_tag_filter(
+        self,
+        names,
+        match: str = TAG_MATCH_ALL,
+        *,
+        emit: bool = True,
+    ) -> None:
+        clean: list[str] = []
+        seen: set[str] = set()
+        for raw in names or ():
+            name = normalize_tag_name(raw)
+            if not name:
+                continue
+            key = name.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            clean.append(name)
+        self._tag_names = clean
+        self._tag_match = match if match in {"all", "any"} else TAG_MATCH_ALL
+        self.tag_match_control.set_value(self._tag_match, emit=False)
+        self._rebuild_tag_chips()
+        if emit:
+            self._on_filter_changed()
+        else:
+            self._sync_summary()
+
     def reset_filters(self, *, emit: bool = True) -> None:
         """Clear search and every filter; sorting is intentionally preserved."""
         self.search_input.blockSignals(True)
@@ -346,6 +541,11 @@ class HistoryFilterBar(QWidget):
         self.source_filter.set_current_index(0, emit=False)
         self.analysis_filter.set_value("", emit=False)
         self.ownership_filter.set_value("", emit=False)
+        self.favorite_filter.set_value("", emit=False)
+        self._tag_names = []
+        self._tag_match = TAG_MATCH_ALL
+        self.tag_match_control.set_value(TAG_MATCH_ALL, emit=False)
+        self._rebuild_tag_chips()
         self._sync_summary()
         if emit:
             self.filters_changed.emit()
@@ -401,6 +601,12 @@ class HistoryFilterBar(QWidget):
             self.ownership_filter.button(
                 self.ownership_filter.value()
             ).setFocus()
+        elif key == "favorite":
+            self.favorite_filter.button(
+                self.favorite_filter.value()
+            ).setFocus()
+        elif key.startswith("tag:"):
+            self.set_panel_open(True)
 
     def _remove_filter(self, key: str) -> None:
         if key == "result":
@@ -413,6 +619,14 @@ class HistoryFilterBar(QWidget):
             self.analysis_filter.set_value("", emit=False)
         elif key == "ownership":
             self.ownership_filter.set_value("", emit=False)
+        elif key == "favorite":
+            self.favorite_filter.set_value("", emit=False)
+        elif key.startswith("tag:"):
+            target = key.split(":", 1)[1].casefold()
+            self._tag_names = [
+                name for name in self._tag_names if name.casefold() != target
+            ]
+            self._rebuild_tag_chips()
         self._on_filter_changed()
 
     # ------------------------------------------------------------------
@@ -487,6 +701,24 @@ class HistoryFilterBar(QWidget):
             }
             label, color = labels[ownership]
             tokens.append(("ownership", tr("history.filter.label.games"), label, color))
+        if self.favorite_filter.value() == FAVORITE_ONLY:
+            tokens.append(
+                (
+                    "favorite",
+                    tr("history.filter.label.show"),
+                    tr("history.filter.favorite.only"),
+                    Styles.COLOR_STAR_ACTIVE,
+                )
+            )
+        for tag in self._tag_names:
+            tokens.append(
+                (
+                    f"tag:{tag}",
+                    tr("history.filter.label.tags"),
+                    tag,
+                    Styles.COLOR_ACCENT,
+                )
+            )
         return tokens
 
     def _sync_summary(self) -> None:
@@ -636,6 +868,7 @@ class HistoryFilterBar(QWidget):
         """Panel chrome is global; only the semantic chip dots need a rebuild."""
         self.style().unpolish(self)
         self.style().polish(self)
-        # Dot colours come from semantic palette roles, so rebuild the chips
-        # when light/dark or the accent changes.
+        # Dot and tag colours come from semantic palette roles, so rebuild the
+        # chips when light/dark or the accent changes.
+        self._rebuild_tag_chips()
         self._sync_summary()

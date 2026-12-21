@@ -16,6 +16,7 @@ from src.constants import (
     REPLAY_INTERVAL_MS,
     UI_TEXT_SCALE_PRESETS,
 )
+from src.gui.analysis.captured import side_turn_is_white
 from src.gui.components import TEXT_INPUT_TYPES, Select
 from src.gui.theme import ThemeManager
 from src.gui.utils.clock import compute_clock_times
@@ -37,8 +38,11 @@ class NavigationMixin:
     def _do_switch_page(self, index: int, *, user_initiated: bool = False) -> None:
         if sip.isdeleted(self):
             return
+        metrics_created = False
         if index == 3:
-            self._ensure_metrics_view()
+            metrics_created = self._ensure_metrics_view()
+        elif index == 4:
+            self._ensure_settings_view()
         # Flush hidden-page theme styles before revealing the page so
         # crossfade snapshots, showEvent, and item sizeHints see live QSS.
         if hasattr(self, "_flush_theme_refresh"):
@@ -54,6 +58,7 @@ class NavigationMixin:
             self.history_view.refresh_if_needed()
         if (
             index == 3
+            and not metrics_created
             and self.metrics_view is not None
             and self.metrics_view.needs_refresh
         ):
@@ -251,10 +256,20 @@ class NavigationMixin:
         self._replay_timer.setInterval(REPLAY_INTERVAL_MS)
         self._replay_timer.timeout.connect(self._replay_tick)
 
-        shortcut_card = self.settings_view.shortcut_settings
+        sm.apply_preset(self.config_manager.shortcut_preset)
+        if self._settings_view is not None:
+            self._wire_shortcut_card(self._settings_view)
+
+    def _wire_shortcut_card(self, settings_view) -> None:
+        """Connect the lazily built settings shortcut card to the manager."""
+        if getattr(self, "_shortcut_card_wired", False):
+            return
+        self._shortcut_card_wired = True
+        sm = self.shortcut_manager
+        shortcut_card = settings_view.shortcut_settings
         sm.bindings_changed.connect(lambda: shortcut_card.set_bindings(sm.get_bindings()))
         shortcut_card.preset_changed.connect(sm.apply_preset)
-        sm.apply_preset(self.config_manager.shortcut_preset)
+        shortcut_card.set_bindings(sm.get_bindings())
 
     def _go_to_page(self, index: int):
         self.sidebar.set_active(index)
@@ -392,17 +407,26 @@ class NavigationMixin:
     def _editing_text() -> bool:
         return isinstance(QApplication.focusWidget(), TEXT_INPUT_TYPES)
 
+    def _active_variation(self):
+        if getattr(self, "stack", None) is not None and self.stack.currentIndex() == PAGE_EXPLORER:
+            variation = getattr(getattr(self, "explorer_view", None), "variation", None)
+        else:
+            variation = getattr(self, "variation", None)
+        if variation is not None and variation.is_active:
+            return variation
+        return None
+
     def _cycle_variation_branch(self, direction: int) -> None:
         if self._editing_text():
             return
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             variation.cycle_sibling(direction)
 
     def _on_escape(self):
         """Esc leaves a variation, or the Explorer page; otherwise it is ignored."""
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             variation.exit()
             return
         if getattr(self, "stack", None) is not None and self.stack.currentIndex() == PAGE_EXPLORER:
@@ -436,8 +460,8 @@ class NavigationMixin:
             QTimer.singleShot(0, lambda: self.game_loading_controller.open_load_dialog(initial_source=1, initial_text=text))
 
     def _nav_prev(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.undo()
             return
@@ -453,8 +477,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_next(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.forward()
             return
@@ -470,8 +494,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_last(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.go_to_end()
             return
@@ -487,8 +511,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_first(self):
-        variation = getattr(self, "variation", None)
-        if variation is not None and variation.is_active:
+        variation = self._active_variation()
+        if variation is not None:
             self._stop_coach_line_autoplay()
             variation.go_to_start()
             return
@@ -571,6 +595,10 @@ class NavigationMixin:
 
         self.captured_white.update_captured(fen)
         self.captured_black.update_captured(fen)
+        turn_fen = fen if fen is not None else (moves[0].fen_before if moves else None)
+        white_turn = side_turn_is_white(turn_fen)
+        self.captured_white.set_active_turn(white_turn)
+        self.captured_black.set_active_turn(not white_turn)
         white_time, black_time = compute_clock_times(
             moves,
             index,
@@ -588,6 +616,8 @@ class NavigationMixin:
             self._on_manual_navigation()
 
         self.board_widget.set_position(index)
+        if hasattr(self, "_sync_board_interactivity"):
+            self._sync_board_interactivity()
         self.move_list_panel.select_move(index)
         self.move_changed.emit(index)
 

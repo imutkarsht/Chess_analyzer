@@ -152,8 +152,6 @@ class CoachCardWidget(Card):
             on_click=self.ask_requested.emit,
             parent=self,
         )
-        btn_h = ThemeManager.scaled_px(_BUTTON_HEIGHT)
-        self.btn_ask.setFixedHeight(btn_h)
 
         self.btn_best = Button(
             tr("coach.card.show_best"),
@@ -162,7 +160,6 @@ class CoachCardWidget(Card):
             on_click=self.best_move_requested.emit,
             parent=self,
         )
-        self.btn_best.setFixedHeight(btn_h)
 
         self.btn_line = Button(
             tr("coach.card.play_line"),
@@ -172,7 +169,6 @@ class CoachCardWidget(Card):
             on_click=self._emit_line,
             parent=self,
         )
-        self.btn_line.setFixedHeight(btn_h)
 
         # Phase is useful context but not worth a fourth header chip on a narrow
         # panel; keep it in the insight/tooltips and show only the three facts
@@ -181,6 +177,7 @@ class CoachCardWidget(Card):
         self.phase_label.hide()
         self._header_badges = (self.class_pill, self.san_label, self.eval_label)
         self._action_buttons = (self.btn_ask, self.btn_line, self.btn_best)
+        self._sync_button_heights()
 
         self.set_insight(None)
         self.refresh_styles()
@@ -426,11 +423,15 @@ class CoachCardWidget(Card):
     # Styling
     # ------------------------------------------------------------------
 
-    def refresh_styles(self) -> None:
-        """Refresh data-driven bits; card chrome is owned by global QSS."""
+    def _sync_button_heights(self) -> None:
         btn_h = ThemeManager.scaled_px(_BUTTON_HEIGHT)
         for btn in self._action_buttons:
-            btn.setFixedHeight(btn_h)
+            btn.refresh_styles()
+            btn.setMinimumHeight(max(btn_h, btn.minimumHeight()))
+
+    def refresh_styles(self) -> None:
+        """Refresh data-driven bits; card chrome is owned by global QSS."""
+        self._sync_button_heights()
         self.body_edit.refresh_styles()
         self._restyle_header()
         self._layout_rows()  # the styles decide the badge/button widths

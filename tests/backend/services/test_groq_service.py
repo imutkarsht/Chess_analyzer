@@ -316,6 +316,8 @@ class TestGroqService:
             system_msg = sent["messages"][0]["content"]
             user_msg = sent["messages"][-1]["content"]
             assert "Hindi" in system_msg
+            assert "### Strengths & Superpowers" not in system_msg
+            assert "### Critical Leaks & Blindspots" not in system_msg
             assert "खेल टिप्पणी:" in user_msg
             assert "सारांश:" in user_msg
         finally:

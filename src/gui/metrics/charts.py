@@ -4,15 +4,26 @@ Uses matplotlib to create chart figures.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import QRect, QSize, Qt
-from PyQt6.QtGui import QImage, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from src.gui.styles import Styles
 from src.i18n import tr
+
+
+@dataclass(frozen=True)
+class ChartCenterOverlay:
+    """Centered Qt text rendered over a Matplotlib figure without FT2Font limits."""
+
+    text: str
+    color: str
+    font_pt: int
+    bold: bool = True
 
 
 def create_donut_figure(
@@ -22,6 +33,9 @@ def create_donut_figure(
     figsize: tuple = (2.5, 2.5),
     dpi: int = 100,
     text_color: str | None = None,
+    *,
+    empty_text: str | None = None,
+    wedge_width: float = 0.35,
 ) -> Figure:
     """
     Creates a donut chart figure.
@@ -56,33 +70,20 @@ def create_donut_figure(
             labels=None,
             startangle=90,
             colors=valid_colors,
-            wedgeprops=dict(width=0.35, edgecolor="none"),
+            wedgeprops=dict(width=wedge_width, edgecolor="none"),
         )
 
-        # Center text - large and bold
+        # Center text is drawn with Qt QPainter so complex scripts (e.g. Hindi) shape properly.
         if center_text:
             text_c = text_color or Styles.COLOR_TEXT_PRIMARY
             font_sz = 15 if "\n" in center_text else 18
-            ax.text(
-                0,
-                0,
-                center_text,
-                ha="center",
-                va="center",
-                fontsize=font_sz,
-                color=text_c,
-                weight="bold",
+            fig._qt_center_overlay = ChartCenterOverlay(  # type: ignore[attr-defined]
+                center_text, text_c, font_sz, bold=True
             )
     else:
         empty_c = text_color or Styles.COLOR_TEXT_SECONDARY
-        ax.text(
-            0,
-            0,
-            tr("stats.chart.no_data"),
-            ha="center",
-            va="center",
-            fontsize=12,
-            color=empty_c,
+        fig._qt_center_overlay = ChartCenterOverlay(  # type: ignore[attr-defined]
+            empty_text or tr("stats.chart.no_data"), empty_c, 12, bold=False
         )
 
     ax.set_aspect("equal")
@@ -110,15 +111,8 @@ def create_accuracy_trend_figure(
     primary_c = Styles.COLOR_TEXT_PRIMARY
 
     if not accuracies:
-        ax.text(
-            0.5,
-            0.5,
-            tr("stats.chart.no_accuracy_data"),
-            ha="center",
-            va="center",
-            fontsize=11,
-            color=text_c,
-            transform=ax.transAxes,
+        fig._qt_center_overlay = ChartCenterOverlay(  # type: ignore[attr-defined]
+            tr("stats.chart.no_accuracy_data"), text_c, 11, bold=False
         )
         for spine in ["top", "right", "left", "bottom"]:
             ax.spines[spine].set_visible(False)
@@ -306,11 +300,13 @@ class _ChartPixmapWidget(QWidget):
         self,
         pixmap: QPixmap,
         *,
+        overlay: ChartCenterOverlay | None = None,
         figure_factory: Callable[[tuple[float, float]], Figure] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._pixmap = pixmap
+        self._overlay = overlay
         self._figure_factory = figure_factory
         Styles.apply_transparent(self, borderless=False)
         self.setSizePolicy(
@@ -337,7 +333,51 @@ class _ChartPixmapWidget(QWidget):
             return
         dpi = 100.0
         fig = self._figure_factory((w / dpi, h / dpi))
+        self._overlay = getattr(fig, "_qt_center_overlay", None)
         self._pixmap = fig_to_pixmap(fig)
+
+    def _paint_overlay(self, painter: QPainter, target: QRect) -> None:
+        if self._overlay is None or not self._overlay.text:
+            return
+        scale = min(1.0, max(0.65, target.height() / 240.0))
+        lines = self._overlay.text.splitlines()
+        painter.setPen(QColor(self._overlay.color))
+        base_px = max(11, int(round(self._overlay.font_pt * (100.0 / 72.0) * scale)))
+
+        if len(lines) == 2:
+            top_font = QFont(self.font())
+            top_font.setPixelSize(base_px)
+            top_font.setBold(self._overlay.bold)
+            sub_font = QFont(self.font())
+            sub_font.setPixelSize(max(11, int(round(base_px * 0.78))))
+            sub_font.setBold(self._overlay.bold)
+            top_h = QFontMetrics(top_font).height()
+            sub_h = QFontMetrics(sub_font).height()
+            total_h = top_h + sub_h + 2
+            y0 = target.center().y() - total_h // 2
+            painter.setFont(top_font)
+            painter.drawText(
+                QRect(target.left(), y0, target.width(), top_h),
+                int(Qt.AlignmentFlag.AlignCenter),
+                lines[0],
+            )
+            painter.setFont(sub_font)
+            painter.drawText(
+                QRect(target.left(), y0 + top_h + 2, target.width(), sub_h),
+                int(Qt.AlignmentFlag.AlignCenter),
+                lines[1],
+            )
+            return
+
+        font = QFont(self.font())
+        font.setPixelSize(base_px)
+        font.setBold(self._overlay.bold)
+        painter.setFont(font)
+        painter.drawText(
+            target.adjusted(8, 4, -8, -4),
+            int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap),
+            self._overlay.text,
+        )
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         del event
@@ -360,6 +400,7 @@ class _ChartPixmapWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         painter.drawPixmap(target, self._pixmap)
+        self._paint_overlay(painter, target)
         painter.end()
 
 
@@ -370,8 +411,13 @@ def fig_to_widget(
 ) -> QWidget:
     """Wrap a static or resize-adaptive matplotlib figure in a HiDPI widget."""
     if callable(fig_or_factory):
+        fig = fig_or_factory(initial_figsize)
         return _ChartPixmapWidget(
-            fig_to_pixmap(fig_or_factory(initial_figsize)),
+            fig_to_pixmap(fig),
+            overlay=getattr(fig, "_qt_center_overlay", None),
             figure_factory=fig_or_factory,
         )
-    return _ChartPixmapWidget(fig_to_pixmap(fig_or_factory))
+    return _ChartPixmapWidget(
+        fig_to_pixmap(fig_or_factory),
+        overlay=getattr(fig_or_factory, "_qt_center_overlay", None),
+    )

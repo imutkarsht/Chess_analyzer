@@ -47,3 +47,34 @@ def test_capture_change_rebuilds_and_theme_refresh_forces_rebuild(qapp, monkeypa
     widget.update_captured(None)
     assert len(rebuilds) == 2
     widget.deleteLater()
+
+
+def test_captured_pieces_render_svg_count_badges_and_player_bar(qapp):
+    from src.gui.components import IconLabel
+
+    widget = CapturedPiecesWidget(side="black")
+    widget.resize(460, 48)
+    widget.set_player("MagnusCarlsen", 2839)
+    assert widget.player_container.isHidden() is False
+    assert "MagnusCarlsen" in widget.player_label.text()
+
+    # White missing two pawns (c2, b2) while Black lost none -> 1 grouped pawn SVG + '+2' badge
+    fen = _fen_after("e2e4", "d7d5", "c2c4", "d5c4", "b2b3", "c4b3")
+    widget.update_captured(fen)
+    badges = widget.pieces_tray.findChildren(IconLabel)
+    assert len(badges) == 1
+    assert widget.pieces_tray.isHidden() is False
+
+    # Material advantage badge (+2) sits cleanly beside the SVG tray, not nested inside it
+    assert widget.advantage_badge.isHidden() is False
+    assert widget.advantage_badge.text() == "+2"
+    assert widget.advantage_badge.parentWidget() is widget
+
+    # Clock + active turn state
+    widget.update_clock(90)
+    widget.set_active_turn(True)
+    assert widget.clock_label.text() == "1:30"
+
+    widget.set_player(None, None)
+    assert widget.player_container.isHidden() is True
+    widget.deleteLater()

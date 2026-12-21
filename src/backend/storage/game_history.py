@@ -14,7 +14,7 @@ from src.backend.storage.analysis_batch_repo import AnalysisBatchRepo
 from src.backend.storage.api_cache_repo import ApiCacheRepo
 from src.backend.storage.db_connection import get_db_connection
 from src.backend.storage.explorer_cache_repo import ExplorerCacheRepo
-from src.backend.storage.game_query import GameQuery
+from src.backend.storage.game_query import GameCursor, GamePage, GameQuery
 from src.backend.storage.games_repo import GamesRepo
 from src.backend.storage.models import GameAnalysis
 from src.backend.storage.profile_cache_repo import (
@@ -29,6 +29,7 @@ from src.backend.storage.schema_constants import (
     GAME_CSV_COLUMNS,
     LIGHT_GAME_COLUMNS,
 )
+from src.backend.storage.tags_repo import TagDeleteResult, TagsRepo
 from src.utils.logger import logger
 from src.utils.path_utils import get_user_data_dir
 
@@ -60,6 +61,7 @@ class GameHistoryManager:
         self._api_cache_repo = ApiCacheRepo(self.db_path)
         self._explorer_cache_repo = ExplorerCacheRepo(self.db_path)
         self._profile_cache_repo = ProfileCacheRepo(self.db_path)
+        self._tags_repo = TagsRepo(self.db_path)
 
         self._init_db()
 
@@ -153,6 +155,26 @@ class GameHistoryManager:
         """Returns one page of light game rows for the history list."""
         return self._games_repo.fetch_games_page(query)
 
+    def fetch_history_page(
+        self,
+        query: GameQuery,
+        *,
+        cursor: GameCursor | None = None,
+        mode: str = "first",
+        anchor_id: str | None = None,
+        include_total: bool = False,
+        include_aux_total: bool = False,
+    ) -> GamePage:
+        """Returns one keyset-paginated page for the virtualized history list."""
+        return self._games_repo.fetch_history_page(
+            query,
+            cursor=cursor,
+            mode=mode,
+            anchor_id=anchor_id,
+            include_total=include_total,
+            include_aux_total=include_aux_total,
+        )
+
     def iter_games_for_export(
         self, query: GameQuery, batch_size: int = 100
     ) -> Iterator[dict[str, Any]]:
@@ -235,6 +257,26 @@ class GameHistoryManager:
     ) -> list[dict[str, Any]]:
         """Retrieves light user rows with summaries for statistics aggregation."""
         return self._games_repo.get_games_for_stats(usernames, limit=limit)
+
+    def set_favorite(self, game_id: str, favorite: bool) -> bool:
+        """Persist one game's favorite toggle."""
+        return self._games_repo.set_favorite(game_id, favorite)
+
+    def list_tags(self) -> list[dict[str, Any]]:
+        """Return all tags with usage counts."""
+        return self._tags_repo.list_tags()
+
+    def create_tag(self, name: str) -> str:
+        """Create a reusable tag without assigning it to a game."""
+        return self._tags_repo.create_tag(name)
+
+    def set_game_tags(self, game_id: str, tag_names) -> bool:
+        """Replace all tags on one game; unknown names are created."""
+        return self._tags_repo.set_game_tags(game_id, tag_names)
+
+    def delete_tag(self, name: str) -> TagDeleteResult:
+        """Delete one tag and all of its game associations."""
+        return self._tags_repo.delete_tag(name)
 
     def delete_game(self, game_id: str) -> None:
         """Deletes a game from history."""

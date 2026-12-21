@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 from src.gui.analysis.captured import CapturedPiecesWidget
 from src.gui.analysis.moves.controls import MoveControls
 from src.gui.analysis.moves.view import MoveListView
+from src.gui.analysis.variation import VariationGraph
 from src.gui.board import Board, BoardConfig, BoardPanel
 from src.gui.components import (
     Button,
@@ -140,6 +141,9 @@ class ExplorerUiMixin:
             self.black_header_widget,
         )
         self.left_layout.addWidget(self.board_panel, stretch=1)
+
+        self.variation_graph = VariationGraph()
+        self.left_layout.addWidget(self.variation_graph)
 
         self.splitter.addWidget(self.left_panel)
 
@@ -324,8 +328,25 @@ class ExplorerUiMixin:
         self._refresh_attribution_text()
 
     def _build_moves_section(self, right_layout: QVBoxLayout) -> None:
+        moves_header = QHBoxLayout()
+        moves_header.setContentsMargins(0, 0, 0, 0)
+        moves_header.setSpacing(8)
+
         self.move_list_label = Label(tr("explorer.moves_label"), role=TextRole.BODY_LARGE, weight=700)
-        right_layout.addWidget(self.move_list_label)
+        moves_header.addWidget(self.move_list_label)
+        moves_header.addStretch(1)
+
+        self.btn_reset_board = Button(
+            tr("explorer.action.reset"),
+            ButtonVariant.GHOST,
+            ButtonSize.SM,
+            icon="undo",
+            tooltip=tr("explorer.action.reset_tooltip"),
+            on_click=self.reset_to_initial,
+        )
+        self.btn_reset_board.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        moves_header.addWidget(self.btn_reset_board)
+        right_layout.addLayout(moves_header)
 
         self.move_list_view = MoveListView(variant="explorer")
         self.move_list_view.move_selected.connect(self.on_move_list_clicked)
@@ -374,6 +395,8 @@ class ExplorerUiMixin:
             skeleton.refresh_styles()
         self.move_list_view.refresh_styles()
         self.move_controls.refresh_styles()
+        if hasattr(self, "variation_graph"):
+            self.variation_graph.refresh_styles()
         self.book_source_control.refresh_styles()
         self.book_select.refresh_styles()
         self.inspect_book_btn.refresh_styles()

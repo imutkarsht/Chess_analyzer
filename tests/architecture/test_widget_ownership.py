@@ -177,3 +177,49 @@ def test_no_ad_hoc_card_widgets_properties_or_qss():
             offenders.append(f"{relative}:{lineno} defines legacy selector {selector}")
 
     assert offenders == []
+
+
+def test_text_buttons_do_not_pin_fixed_height():
+    """Text buttons must use minimum height/size variants so tall scripts never clip."""
+    offenders: list[str] = []
+
+    for path in GUI.rglob("*.py"):
+        relative = path.relative_to(ROOT).as_posix()
+        if relative == "src/gui/components/controls/button.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+
+        text_button_names: set[str] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+                continue
+            value = node.value
+            if not (
+                isinstance(value, ast.Call)
+                and isinstance(value.func, ast.Name)
+                and value.func.id == "Button"
+            ):
+                continue
+            is_icon_only = any(
+                kw.arg == "icon_position"
+                and isinstance(kw.value, ast.Constant)
+                and kw.value.value == "only"
+                for kw in value.keywords
+            )
+            if is_icon_only:
+                continue
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            text_button_names.update(ast.unparse(target) for target in targets)
+
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "setFixedHeight"
+                and ast.unparse(node.func.value) in text_button_names
+            ):
+                offenders.append(
+                    f"{relative}:{node.lineno} calls setFixedHeight on a text Button"
+                )
+
+    assert offenders == []

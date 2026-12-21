@@ -10,6 +10,7 @@ database.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Any
 
 from src.backend.models.analysis_batch import BATCHABLE_GAME_STATUSES
 
@@ -31,18 +32,141 @@ ANALYSIS_FILTERS = frozenset(
 OWNERSHIP_MINE = "mine"
 OWNERSHIP_OTHER = "other"
 OWNERSHIP_FILTERS = frozenset({OWNERSHIP_MINE, OWNERSHIP_OTHER})
+FAVORITE_ONLY = "favorites"
+TAG_MATCH_ALL = "all"
+TAG_MATCH_ANY = "any"
 
 _BATCHABLE_STATUS_SQL = ", ".join(
     f"'{status}'" for status in BATCHABLE_GAME_STATUSES
 )
 
+# Every sort finishes with the unique game id, so a sort key is also a stable
+# keyset cursor. Keep this as the single source for SQL and cursor comparison.
+SORT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "newest": (("timestamp", "DESC"), ("id", "DESC")),
+    "oldest": (("timestamp", "ASC"), ("id", "DESC")),
+    "most_moves": (
+        ("move_count", "DESC"),
+        ("timestamp", "DESC"),
+        ("id", "DESC"),
+    ),
+    "fewest_moves": (
+        ("move_count", "ASC"),
+        ("timestamp", "DESC"),
+        ("id", "DESC"),
+    ),
+}
 SORTS: dict[str, str] = {
-    "newest": "timestamp DESC, id DESC",
-    "oldest": "timestamp ASC, id DESC",
-    "most_moves": "move_count DESC, timestamp DESC, id DESC",
-    "fewest_moves": "move_count ASC, timestamp DESC, id DESC",
+    key: ", ".join(f"{column} {direction}" for column, direction in fields)
+    for key, fields in SORT_FIELDS.items()
 }
 DEFAULT_SORT = "newest"
+
+
+def normalized_sort(query: GameQuery) -> str:
+    """Return the whitelisted sort key used by a query."""
+    key = (query.sort or "").strip().lower()
+    return key if key in SORT_FIELDS else DEFAULT_SORT
+
+
+def sort_fields(query: GameQuery) -> tuple[tuple[str, str], ...]:
+    """Return ``(column, direction)`` pairs for a query's order."""
+    return SORT_FIELDS[normalized_sort(query)]
+
+
+@dataclass(frozen=True)
+class GameCursor:
+    """Opaque keyset position: the sort key of one boundary row."""
+
+    sort: str = DEFAULT_SORT
+    values: tuple[Any, ...] = ()
+
+    def matches(self, query: GameQuery) -> bool:
+        return self.sort == normalized_sort(query) and len(self.values) == len(
+            SORT_FIELDS[self.sort]
+        )
+
+
+@dataclass(frozen=True)
+class GamePage:
+    """One cursor-paginated page plus enough boundary data for the next one."""
+
+    rows: tuple[Any, ...] = ()
+    total: int | None = None
+    aux_total: int | None = None
+    first_cursor: GameCursor | None = None
+    next_cursor: GameCursor | None = None
+    has_older: bool = False
+    has_newer: bool = False
+    anchor_found: bool = False
+
+
+def sort_key_from_row(query: GameQuery, row: dict[str, Any]) -> GameCursor:
+    """Build a cursor from one light game row."""
+    fields = sort_fields(query)
+    return GameCursor(
+        sort=normalized_sort(query),
+        values=tuple(row.get(column) for column, _direction in fields),
+    )
+
+
+def _page_comparison_sql(
+    query: GameQuery,
+    cursor: GameCursor,
+    *,
+    before: bool,
+) -> tuple[str, dict[str, Any]]:
+    """SQL predicate for rows strictly before/after ``cursor`` in sort order.
+
+    SQLite orders NULL first for ASC and last for DESC. The generated branches
+    preserve that ordering, so legacy rows without timestamps still paginate.
+    """
+    fields = sort_fields(query)
+    params: dict[str, Any] = {}
+    branches: list[str] = []
+    equal_terms: list[str] = []
+
+    for index, ((column, direction), value) in enumerate(
+        zip(fields, cursor.values, strict=True)
+    ):
+        param = f"cursor{index}"
+        params[param] = value
+        descending = direction == "DESC"
+
+        if not before:
+            # Rows after the cursor in natural order.
+            if descending:
+                strict = (
+                    f"({column} IS NULL)"
+                    if value is None
+                    else f"({column} < :{param} OR {column} IS NULL)"
+                )
+            else:
+                strict = (
+                    f"({column} IS NOT NULL)"
+                    if value is None
+                    else f"({column} > :{param})"
+                )
+        else:
+            # Rows before the cursor in natural order (newer when sorted).
+            if descending:
+                strict = (
+                    f"({column} IS NOT NULL)"
+                    if value is None
+                    else f"({column} > :{param})"
+                )
+            else:
+                strict = (
+                    "0"
+                    if value is None
+                    else f"({column} < :{param} OR {column} IS NULL)"
+                )
+
+        branch = " AND ".join([*equal_terms, strict])
+        branches.append(f"({branch})")
+        equal_terms.append(f"{column} IS :{param}")
+
+    return " OR ".join(branches) if branches else "0", params
 
 
 @dataclass(frozen=True)
@@ -56,6 +180,9 @@ class GameQuery:
     speed: str = ""
     source: str = ""
     batchable_only: bool = False
+    favorite_only: bool = False
+    tag_names: tuple[str, ...] = ()
+    tag_match: str = TAG_MATCH_ALL
     sort: str = DEFAULT_SORT
     usernames: tuple[str, ...] = ()
     limit: int = 25
@@ -70,19 +197,118 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _split_search_tokens(search: str) -> list[str]:
+    """Split on whitespace while keeping quoted phrases together."""
+    tokens: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    for char in search:
+        if quote is not None:
+            if char == quote:
+                quote = None
+            else:
+                buffer.append(char)
+            continue
+        if char in {'"', "'"}:
+            quote = char
+            continue
+        if char.isspace():
+            if buffer:
+                tokens.append("".join(buffer))
+                buffer = []
+            continue
+        buffer.append(char)
+    if buffer:
+        tokens.append("".join(buffer))
+    return tokens
+
+
+def parse_tag_search(
+    search: str,
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """Extract ``tag:`` and ``-tag:`` terms from a search string."""
+    raw = search or ""
+    tokens = _split_search_tokens(raw)
+    has_tag_term = any(
+        token.lower().startswith(("tag:", "-tag:")) for token in tokens
+    )
+    if not has_tag_term:
+        return raw.strip().lower(), (), ()
+    included: list[str] = []
+    excluded: list[str] = []
+    free: list[str] = []
+    for token in tokens:
+        lowered = token.lower()
+        if lowered.startswith("-tag:"):
+            name = " ".join(token[5:].strip().lstrip("#").split())
+            if name:
+                excluded.append(name)
+        elif lowered.startswith("tag:"):
+            name = " ".join(token[4:].strip().lstrip("#").split())
+            if name:
+                included.append(name)
+        elif token.strip():
+            free.append(token.strip())
+    return " ".join(free).strip().lower(), tuple(included), tuple(excluded)
+
+
+def _dedupe_tag_names(names) -> tuple[str, ...]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for raw in names:
+        name = " ".join(str(raw or "").strip().lstrip("#").split())
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(name)
+    return tuple(result)
+
+
+def _tag_exists_clause(param: str) -> str:
+    return (
+        "EXISTS (SELECT 1 FROM game_tags gt JOIN tags t ON t.id = gt.tag_id "
+        f"WHERE gt.game_id = games.id AND t.name = :{param} COLLATE NOCASE)"
+    )
+
+
 def build_filters(query: GameQuery) -> tuple[str, dict[str, object]]:
     """Return the ``WHERE`` fragment (with leading space) and its parameters."""
     clauses: list[str] = []
     params: dict[str, object] = {}
 
-    search = (query.search or "").strip().lower()
+    search, search_tags, search_excluded = parse_tag_search(query.search or "")
     if search:
         params["q"] = f"%{_escape_like(search)}%"
-        clauses.append(
-            "("
-            + " OR ".join(f"LOWER({col}) LIKE :q ESCAPE '\\'" for col in SEARCH_COLUMNS)
-            + ")"
+        text_columns = " OR ".join(
+            f"LOWER({col}) LIKE :q ESCAPE '\\'" for col in SEARCH_COLUMNS
         )
+        tag_match = (
+            "EXISTS (SELECT 1 FROM game_tags gt JOIN tags t ON t.id = gt.tag_id "
+            "WHERE gt.game_id = games.id "
+            "AND LOWER(t.name) LIKE :q ESCAPE '\\')"
+        )
+        clauses.append(f"({text_columns} OR {tag_match})")
+
+    excluded = _dedupe_tag_names(search_excluded)
+    for index, tag in enumerate(excluded):
+        param = f"tag_excluded{index}"
+        params[param] = tag
+        clauses.append(f"NOT {_tag_exists_clause(param)}")
+
+    included = _dedupe_tag_names([*query.tag_names, *search_tags])
+    if included:
+        tag_clauses: list[str] = []
+        for index, tag in enumerate(included):
+            param = f"tag_included{index}"
+            params[param] = tag
+            tag_clauses.append(_tag_exists_clause(param))
+        if (query.tag_match or "").strip().lower() == TAG_MATCH_ANY:
+            clauses.append("(" + " OR ".join(tag_clauses) + ")")
+        else:
+            clauses.extend(tag_clauses)
 
     if query.speed:
         clauses.append("LOWER(speed_category) = :speed")
@@ -136,6 +362,9 @@ def build_filters(query: GameQuery) -> tuple[str, dict[str, object]]:
         clauses.append(
             f"COALESCE(analysis_status, '') IN ({_BATCHABLE_STATUS_SQL})"
         )
+
+    if query.favorite_only:
+        clauses.append("COALESCE(is_favorite, 0) = 1")
 
     ownership = (query.ownership or "").strip().lower()
     if ownership in OWNERSHIP_FILTERS:

@@ -153,3 +153,58 @@ def test_font_and_text_colour_overrides(qtbot):
 
     button.set_text_color("#abcdef")
     assert "color: #abcdef" in button.styleSheet()
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.55])
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "Show best move",
+        "सही चाल दिखाएँ",
+        "अगला क्लासिक गेम",
+        "Hiển thị nước đi",
+        "แสดงตาเดิน",
+        "عرض أفضل نقلة",
+    ],
+)
+def test_cross_script_text_fits_controls_without_clipping(qtbot, scale, sample):
+    """Buttons, Selects, FilterChips, and StatusBadges keep tall glyphs unclipped."""
+    import math
+
+    from PyQt6.QtGui import QFontMetrics
+
+    from src.gui.components import FilterChip, Select, SelectSize, StatusBadge
+    from src.gui.components.controls.button import _SIZE_SPECS
+    from src.gui.theme import ThemeManager
+
+    previous_scale = ThemeManager.text_scale()
+    try:
+        ThemeManager.set_text_scale(scale)
+
+        for size in ButtonSize:
+            button = _button(qtbot, sample, variant=ButtonVariant.FILLED, size=size)
+            pad_v = ThemeManager.scaled_px(_SIZE_SPECS[size]["pad_v"], minimum=1)
+            chrome = 2 * pad_v + 2
+            tight = QFontMetrics(button._effective_font()).tightBoundingRect(sample)
+            required_height = max(
+                ThemeManager.measure_text_height(button._effective_font(), sample),
+                math.ceil(tight.height()),
+            )
+            assert button.minimumHeight() - chrome >= required_height
+
+        select = Select([sample], size=SelectSize.MD)
+        qtbot.addWidget(select)
+        select_height = ThemeManager.measure_text_height(select._trigger_font(), sample)
+        assert select.sizeHint().height() >= select_height + 12
+
+        chip = FilterChip(sample, dot_color="#3b82f6", accessible_label="Test")
+        qtbot.addWidget(chip)
+        assert chip.minimumHeight() >= chip.body.minimumHeight()
+
+        badge = StatusBadge(sample, "neutral")
+        qtbot.addWidget(badge)
+        badge_font = badge.font()
+        badge_font.setPixelSize(ThemeManager.scaled_px(11))
+        assert badge.minimumHeight() >= ThemeManager.measure_text_height(badge_font, sample) + 6
+    finally:
+        ThemeManager.set_text_scale(previous_scale)

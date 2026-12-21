@@ -1,5 +1,5 @@
 python-chess>=1.9.0
-PyQt6>=6.4.0
+PyQt6>=6.5.0
 matplotlib>=3.7.0
 requests>=2.31.0
 openai>=1.0.0

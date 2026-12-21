@@ -13,6 +13,7 @@ from src.constants import MAX_PGN_TEXT_CHARS, PAGE_ANALYSIS, PAGE_HISTORY
 from src.gui.dialogs.load_game_dialog import open_load_game_overlay
 from src.gui.theme.typography import TextTone
 from src.gui.utils.clock import compute_clock_times
+from src.gui.utils.result_ui import game_outcome_summary
 from src.gui.utils.worker_registry import (
     register_worker,
     remove_worker,
@@ -132,8 +133,12 @@ class GameLoadingController(QObject):
             self.host.welcome_panel.setVisible(not has_game)
         if hasattr(self.host, "captured_black"):
             self.host.captured_black.setVisible(has_game)
+            if not has_game:
+                self.host.captured_black.set_player(None, None)
         if hasattr(self.host, "captured_white"):
             self.host.captured_white.setVisible(has_game)
+            if not has_game:
+                self.host.captured_white.set_player(None, None)
         if hasattr(self.host, "controls"):
             self.host.controls.setVisible(has_game)
         if hasattr(self.host, "empty_state_cta"):
@@ -276,13 +281,32 @@ class GameLoadingController(QObject):
         w_elo = game.metadata.white_elo or game.metadata.headers.get("WhiteElo", "?")
         b_elo = game.metadata.black_elo or game.metadata.headers.get("BlackElo", "?")
 
-        info_text = f"{white} ({w_elo}) vs {black} ({b_elo})  [{result}]"
-        self.host.game_info_label.setText(info_text)
+        outcome_summary = game_outcome_summary(game)
+        clean_result = (result or "").strip()
+        info_parts = [part for part in (outcome_summary, clean_result) if part]
+        self.host.game_info_label.setText(" · ".join(info_parts))
         if hasattr(self.host, "board_game_header"):
-            self.host.board_game_header.set_info(white, w_elo, black, b_elo, result)
+            matchup_tip = tr(
+                "board.header.matchup",
+                white=white,
+                white_elo=w_elo,
+                black=black,
+                black_elo=b_elo,
+            )
+            self.host.board_game_header.set_outcome(
+                outcome_summary,
+                clean_result,
+                white=white,
+                black=black,
+                tooltip=matchup_tip,
+            )
+        self.host.captured_white.set_player(white, w_elo)
+        self.host.captured_black.set_player(black, b_elo)
         logger.info(f"Loaded game: {white} vs {black} [{result}], {len(game.moves)} moves")
 
         self.host.board_widget.load_game(game)
+        if hasattr(self.host, "_sync_board_interactivity"):
+            self.host._sync_board_interactivity()
         self.host._position_captured_pieces()
         self.host.move_list_panel.set_game(game)
         self.host.analysis_panel.set_game(game)
@@ -295,6 +319,8 @@ class GameLoadingController(QObject):
         white_time, black_time = compute_clock_times(game.moves, index=-1)
         self.host.captured_white.update_clock(white_time)
         self.host.captured_black.update_clock(black_time)
+        self.host.captured_white.set_active_turn(True)
+        self.host.captured_black.set_active_turn(False)
 
         # Wire graph click → board navigation.
         if getattr(self.host.analysis_panel, "graph_widget", None) is not None:

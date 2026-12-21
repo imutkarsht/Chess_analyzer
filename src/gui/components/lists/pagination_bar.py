@@ -183,13 +183,14 @@ class PaginationBar(QWidget):
         )
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
+        min_btn_h = ThemeManager.scaled_px(self._button_height)
         self.prev_btn = Button(
             tr("pagination.prev") if prev_text is None else prev_text,
             ButtonVariant.FILLED,
             ButtonSize.SM,
             tooltip=tr("pagination.prev_tooltip"),
         )
-        self.prev_btn.setFixedHeight(self._button_height)
+        self.prev_btn.setMinimumHeight(max(min_btn_h, self.prev_btn.minimumHeight()))
         self.prev_btn.setAccessibleName(tr("pagination.prev_a11y"))
         self.prev_btn.clicked.connect(self._on_prev_clicked)
 
@@ -199,7 +200,7 @@ class PaginationBar(QWidget):
             ButtonSize.SM,
             tooltip=tr("pagination.next_tooltip"),
         )
-        self.next_btn.setFixedHeight(self._button_height)
+        self.next_btn.setMinimumHeight(max(min_btn_h, self.next_btn.minimumHeight()))
         self.next_btn.setAccessibleName(tr("pagination.next_a11y"))
         self.next_btn.clicked.connect(self._on_next_clicked)
 

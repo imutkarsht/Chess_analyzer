@@ -15,9 +15,16 @@ from src.backend.analysis.tactics.constants import TACTICS_VERSION
 from src.backend.analysis.tactics.enrichment import enrich_summary_with_tactics
 from src.backend.domain.termination import detect_termination
 from src.backend.storage.db_connection import get_db_connection
+from src.backend.storage.game_identity import (
+    game_content_identity,
+    game_date_value,
+    game_end_time,
+    same_game_content,
+)
 from src.backend.storage.models import MoveAnalysis
 from src.backend.storage.pgn_parser import normalize_lichess_site_for_id
 from src.backend.storage.schema_constants import CURRENT_SCHEMA_VERSION
+from src.backend.storage.tags_repo import MAX_TAGS_PER_GAME
 from src.utils.logger import logger
 
 
@@ -77,6 +84,7 @@ def _ensure_tables_and_columns(cursor: sqlite3.Cursor) -> None:
         ("move_count", "INTEGER NOT NULL DEFAULT 0"),
         ("last_fen", "TEXT"),
         ("analysis_status", "TEXT"),
+        ("is_favorite", "INTEGER NOT NULL DEFAULT 0"),
     ]
 
     cursor.execute("PRAGMA table_info(games)")
@@ -443,6 +451,11 @@ def _create_performance_indexes(cursor: sqlite3.Cursor) -> None:
             "CREATE INDEX IF NOT EXISTS idx_games_analysis_status "
             "ON games(analysis_status)",
         ),
+        (
+            "idx_games_favorite_timestamp",
+            "CREATE INDEX IF NOT EXISTS idx_games_favorite_timestamp "
+            "ON games(is_favorite, timestamp DESC, id DESC)",
+        ),
     ]
     for idx_name, idx_sql in indexes:
         try:
@@ -717,6 +730,182 @@ def _needs_analysis_status_backfill(cursor: sqlite3.Cursor) -> bool:
     return cursor.fetchone() is not None
 
 
+def _init_tag_tables(cursor: sqlite3.Cursor) -> None:
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tags (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            created_at REAL NOT NULL DEFAULT 0
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS game_tags (
+            game_id TEXT NOT NULL,
+            tag_id INTEGER NOT NULL,
+            PRIMARY KEY (game_id, tag_id)
+        )
+        """
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_game_tags_tag_game "
+        "ON game_tags(tag_id, game_id)"
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_game_tags_game_tag "
+        "ON game_tags(game_id, tag_id)"
+    )
+
+
+def _deduplicate_game_content(cursor: sqlite3.Cursor) -> None:
+    """Merge rows that are the same game saved with different PGN headers."""
+    try:
+        groups = cursor.execute(
+            "SELECT LOWER(TRIM(white)), LOWER(TRIM(black)), TRIM(result), COUNT(*) "
+            "FROM games GROUP BY 1, 2, 3 HAVING COUNT(*) > 1"
+        ).fetchall()
+    except Exception as exc:
+        logger.debug("Could not scan duplicate game content: %s", exc)
+        return
+    if not groups:
+        return
+
+    columns = (
+        "id",
+        "white",
+        "black",
+        "result",
+        "date",
+        "pgn",
+        "summary_json",
+        "ai_summary",
+        "timestamp",
+        "is_favorite",
+    )
+    merged = 0
+    cursor.execute("SAVEPOINT dedup_game_content")
+    try:
+        for group_white, group_black, group_result, _count in groups:
+            raw_rows = cursor.execute(
+                "SELECT id, white, black, result, date, pgn, summary_json, "
+                "ai_summary, timestamp, is_favorite FROM games "
+                "WHERE LOWER(TRIM(white)) = ? AND LOWER(TRIM(black)) = ? "
+                "AND TRIM(result) = ?",
+                (group_white, group_black, group_result),
+            ).fetchall()
+            records = [
+                dict(zip(columns, raw, strict=True)) for raw in raw_rows
+            ]
+            for record in records:
+                pgn = str(record.get("pgn") or "")
+                record["content"] = game_content_identity(
+                    record.get("white"),
+                    record.get("black"),
+                    record.get("result"),
+                    pgn,
+                )
+                record["end_time"] = game_end_time(pgn)
+                record["game_date"] = game_date_value(
+                    pgn, str(record.get("date") or "")
+                )
+
+            clusters: list[list[dict]] = []
+            for record in records:
+                if not str(record.get("pgn") or "").strip():
+                    clusters.append([record])
+                    continue
+                for cluster in clusters:
+                    if any(
+                        same_game_content(
+                            record["content"],
+                            record["end_time"],
+                            record["game_date"],
+                            other["content"],
+                            other["end_time"],
+                            other["game_date"],
+                        )
+                        for other in cluster
+                    ):
+                        cluster.append(record)
+                        break
+                else:
+                    clusters.append([record])
+
+            for cluster in clusters:
+                if len(cluster) <= 1:
+                    continue
+                keeper = max(
+                    cluster,
+                    key=lambda row: _game_richness(
+                        row.get("summary_json"),
+                        row.get("ai_summary"),
+                        row.get("timestamp"),
+                    ),
+                )
+                keeper_id = str(keeper["id"])
+                favorite = 1 if any(row.get("is_favorite") for row in cluster) else 0
+                ai_summary = keeper.get("ai_summary") or next(
+                    (row.get("ai_summary") for row in cluster if row.get("ai_summary")),
+                    None,
+                )
+                cursor.execute(
+                    "UPDATE games SET is_favorite = ?, ai_summary = ? WHERE id = ?",
+                    (favorite, ai_summary, keeper_id),
+                )
+
+                tag_ids: list[int] = []
+                ordered = [keeper] + [
+                    row for row in cluster if str(row["id"]) != keeper_id
+                ]
+                for row in ordered:
+                    for (tag_id,) in cursor.execute(
+                        "SELECT tag_id FROM game_tags WHERE game_id = ? "
+                        "ORDER BY tag_id",
+                        (str(row["id"]),),
+                    ).fetchall():
+                        if int(tag_id) not in tag_ids:
+                            tag_ids.append(int(tag_id))
+                tag_ids = tag_ids[:MAX_TAGS_PER_GAME]
+
+                for row in cluster:
+                    row_id = str(row["id"])
+                    cursor.execute(
+                        "DELETE FROM game_tags WHERE game_id = ?", (row_id,)
+                    )
+                    if row_id == keeper_id:
+                        continue
+                    cursor.execute(
+                        "UPDATE OR IGNORE analysis_batch_items "
+                        "SET game_id = ? WHERE game_id = ?",
+                        (keeper_id, row_id),
+                    )
+                    cursor.execute(
+                        "DELETE FROM analysis_batch_items WHERE game_id = ?",
+                        (row_id,),
+                    )
+                    cursor.execute("DELETE FROM games WHERE id = ?", (row_id,))
+                    merged += 1
+
+                for tag_id in tag_ids:
+                    cursor.execute(
+                        "INSERT OR IGNORE INTO game_tags(game_id, tag_id) "
+                        "VALUES (?, ?)",
+                        (keeper_id, tag_id),
+                    )
+    except Exception as exc:
+        cursor.execute("ROLLBACK TO dedup_game_content")
+        cursor.execute("RELEASE dedup_game_content")
+        logger.warning("Could not merge duplicate history games: %s", exc)
+        return
+    cursor.execute("RELEASE dedup_game_content")
+    if merged:
+        logger.info(
+            "DB cleanup: merged %d duplicate history game row(s).", merged
+        )
+
+
 def _quick_check(cursor: sqlite3.Cursor) -> None:
     """Run an integrity check after a schema change, not on every open."""
     try:
@@ -761,14 +950,15 @@ def init_db(db_path: str) -> None:
 
             if current_version < CURRENT_SCHEMA_VERSION:
                 _create_pre_migration_backup(conn, db_path)
-                # Version 10 owns the legacy schema normalization. Future
-                # versions (for example a TACTICS_VERSION bump) only run the
-                # one-time data backfills below instead of re-parsing every PGN.
-                if current_version < 10:
+                # Version 10 owns the legacy schema normalization; version 11
+                # adds the persisted favorite column/index without re-running
+                # the expensive legacy data backfills on a v10 database.
+                if current_version < 11:
                     _ensure_tables_and_columns(cursor)
-                    _backfill_termination_mode(cursor)
-                    _backfill_list_metadata(cursor)
-                    _deduplicate_lichess_games(cursor)
+                    if current_version < 10:
+                        _backfill_termination_mode(cursor)
+                        _backfill_list_metadata(cursor)
+                        _deduplicate_lichess_games(cursor)
                     _create_performance_indexes(cursor)
                 _backfill_legacy_tactics(cursor)
                 _backfill_analysis_status(cursor)
@@ -779,6 +969,8 @@ def init_db(db_path: str) -> None:
 
             _init_cache_tables(cursor)
             _init_batch_tables(cursor)
+            _init_tag_tables(cursor)
+            _deduplicate_game_content(cursor)
             conn.commit()
     except Exception as e:
         logger.error("Failed to initialize game history DB: %s", e)

@@ -73,7 +73,9 @@ class Sidebar(QFrame):
             icon_size=16,
             on_click=self.toggle_collapse,
         )
-        self.btn_collapse.setFixedHeight(40)
+        self.btn_collapse.setMinimumHeight(
+            max(ThemeManager.scaled_px(40), self.btn_collapse.minimumHeight())
+        )
         self.layout.addWidget(self.btn_collapse)
 
         self.btn_exit = self._make_nav_button(tr("nav.exit"), "exit.png", -1)
@@ -134,7 +136,7 @@ class Sidebar(QFrame):
             align="left",
             on_click=on_click,
         )
-        btn.setFixedHeight(48)
+        btn.setMinimumHeight(max(ThemeManager.scaled_px(48), btn.minimumHeight()))
         btn.setAccessibleName(text)
         # Tooltips are only needed while the labels are hidden.
         if self._collapsed:

@@ -8,7 +8,7 @@
 
 [![Test Suite](https://github.com/imutkarsht/Chess_analyzer/actions/workflows/test.yml/badge.svg?style=flat)](https://github.com/imutkarsht/Chess_analyzer/actions/workflows/test.yml)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=flat)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg?style=flat)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg?style=flat)
 ![Version](https://img.shields.io/badge/version-2.7.0-green.svg?style=flat)
 
 <p align="center">
@@ -76,7 +76,7 @@ Every feature is documented in [docs/How_to_use.md](docs/How_to_use.md).
 
 ## Installation
 
-**Prerequisites:** Python 3.10+ and [Stockfish](https://stockfishchess.org/download/). If
+**Prerequisites:** Python 3.11+ and [Stockfish](https://stockfishchess.org/download/). If
 Stockfish isn't installed, the in-app Setup Wizard can download a matching binary for your
 platform.
 

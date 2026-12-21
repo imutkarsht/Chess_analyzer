@@ -5,6 +5,8 @@ from PyQt6.QtCore import QTimer
 
 from src.backend.analysis.chess_utils import canonical_fen
 from src.constants import COACH_LINE_INTERVAL_MS
+from src.gui.analysis.captured import side_turn_is_white
+from src.gui.analysis.variation.mode import variation_root_label
 from src.i18n import tr
 from src.utils.logger import logger
 
@@ -112,6 +114,8 @@ class VariationMixin:
         self._update_explore_controls()
         # Silent: returning from a variation should not replay move sounds.
         self.on_move_selected(index, silent=True)
+        if hasattr(self, "_sync_board_interactivity"):
+            self._sync_board_interactivity()
 
     def _update_explore_controls(self) -> None:
         """Board navigation is redundant inside Explore and wastes vertical space."""
@@ -120,7 +124,7 @@ class VariationMixin:
         self._update_game_info_placement()
 
     def _update_game_info_placement(self) -> None:
-        """Show game info above the board in normal mode, in the header while exploring."""
+        """Show game outcome above the board in normal mode, in the header while exploring."""
         has_game = getattr(self, "current_game", None) is not None
         exploring = bool(
             getattr(self, "variation", None) is not None and self.variation.is_active
@@ -136,6 +140,9 @@ class VariationMixin:
         if hasattr(self, "captured_white") and hasattr(self, "captured_black"):
             self.captured_white.update_captured(fen)
             self.captured_black.update_captured(fen)
+            white_turn = side_turn_is_white(fen)
+            self.captured_white.set_active_turn(white_turn)
+            self.captured_black.set_active_turn(not white_turn)
 
     def _on_variation_tree_changed(self) -> None:
         self._refresh_variation_badges()
@@ -187,12 +194,9 @@ class VariationMixin:
             self.move_list_panel.set_variation_counts({})
             return
         positions = self._game_position_fens()
-        counts: dict[int, int] = {}
-        for fen, branch_count in self.variation.tree_counts().items():
-            for index, position_fen in positions.items():
-                if position_fen == fen:
-                    counts[index] = max(counts.get(index, 0), branch_count)
-        self.move_list_panel.set_variation_counts(counts)
+        self.move_list_panel.set_variation_counts(
+            self.variation.index_counts_for_fens(positions)
+        )
 
     def _game_position_fens(self) -> dict[int, str]:
         """Map each game move index to the canonical FEN *after* that move."""
@@ -225,13 +229,10 @@ class VariationMixin:
         return bool(getattr(self.current_game.metadata, "chess960", False))
 
     def _variation_root_label(self, index: int) -> str:
-        if index < 0:
-            return "Start"
         moves = getattr(self.current_game, "moves", None) or []
-        if index >= len(moves):
-            return "this position"
-        move = moves[index]
-        prefix = (
-            f"{move.move_number}. " if move.ply % 2 == 1 else f"{move.move_number}… "
-        )
-        return prefix + move.san
+        if 0 <= index < len(moves):
+            move = moves[index]
+            return variation_root_label(
+                index, move.san, move_number=move.move_number, is_white=move.ply % 2 == 1
+            )
+        return variation_root_label(index)

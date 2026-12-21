@@ -418,7 +418,9 @@ class _CalendarPopup(QFrame):
                 on_click=lambda _checked=False, month=index: self._select_month(month),
             )
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.setFixedHeight(34)
+            button.setMinimumHeight(
+                max(ThemeManager.scaled_px(34), button.minimumHeight())
+            )
             months.addWidget(button, index // 3, index % 3)
             self._month_buttons.append(button)
         layout.addLayout(months)

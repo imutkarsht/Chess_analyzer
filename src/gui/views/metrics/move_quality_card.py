@@ -1,13 +1,12 @@
 import os
 
-from matplotlib.figure import Figure
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QHBoxLayout
 
 from src.constants import CLASSIFICATION_ORDER
 from src.gui.components import LegendList
-from src.gui.metrics.charts import fig_to_widget
+from src.gui.metrics.charts import create_donut_figure, fig_to_widget
 from src.gui.resources import CLASSIFICATION_ICONS
 from src.gui.styles import Styles
 from src.gui.tactics_meta import classification_label
@@ -48,41 +47,15 @@ class MoveQualityCard(MetricCard):
 
         total_moves = sum(sizes)
 
-        fig = Figure(figsize=(3.5, 3.0), dpi=100, facecolor="none")
-        fig.subplots_adjust(left=0.05, right=0.95, top=0.95, bottom=0.05)
-        ax = fig.add_subplot(111)
-        ax.set_facecolor("none")
-
-        if sizes:
-            wedges, texts = ax.pie(
-                sizes,
-                labels=None,
-                colors=colors,
-                startangle=90,
-                wedgeprops=dict(width=0.32, edgecolor="none"),
-            )
-            ax.text(
-                0,
-                0,
-                str(total_moves),
-                ha="center",
-                va="center",
-                fontsize=18,
-                color=Styles.COLOR_TEXT_PRIMARY,
-                weight="bold",
-            )
-        else:
-            ax.text(
-                0,
-                0,
-                tr("stats.move_quality.empty"),
-                ha="center",
-                va="center",
-                fontsize=12,
-                color=Styles.COLOR_TEXT_SECONDARY,
-            )
-
-        ax.set_aspect("equal")
+        fig = create_donut_figure(
+            sizes,
+            colors,
+            center_text=str(total_moves) if sizes else "",
+            empty_text=tr("stats.move_quality.empty"),
+            figsize=(2.8, 2.8),
+            wedge_width=0.32,
+            text_color=Styles.COLOR_TEXT_PRIMARY,
+        )
 
         chart = fig_to_widget(fig)
 
@@ -90,7 +63,7 @@ class MoveQualityCard(MetricCard):
         chart_row = self.new_content().layout()
         layout = QHBoxLayout()
         chart_row.addLayout(layout)
-        layout.addWidget(chart, stretch=3)
+        layout.addWidget(chart, stretch=2)
 
         # Custom Legend Sidebar
         legend = LegendList(spacing=6)

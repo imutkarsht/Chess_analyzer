@@ -28,8 +28,14 @@ from src.gui.components import (
 )
 from src.gui.icons import HAS_QTAWESOME
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.gui.utils.assets import app_logo_path
 from src.i18n import tr
+
+
+def _apply_min_height(button: Button, base_height: int) -> None:
+    """Apply a text-scale-aware height floor without clipping tall scripts."""
+    button.setMinimumHeight(max(ThemeManager.scaled_px(base_height), button.minimumHeight()))
 
 _PROVIDER_LABEL_FNS = {
     "groq": lambda: tr("settings.api.provider.groq"),
@@ -130,7 +136,7 @@ def build_welcome_page(wizard) -> QWidget:
         size=ButtonSize.LG,
         on_click=lambda: wizard._go_to(2),
     )
-    wizard.get_started_btn.setFixedHeight(44)
+    _apply_min_height(wizard.get_started_btn, 44)
     layout.addWidget(wizard.get_started_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
     layout.addStretch(1)
@@ -262,7 +268,7 @@ def build_appearance_page(wizard) -> QWidget:
         align="left",
         on_click=lambda: _pick_accent_color(wizard),
     )
-    wizard.wizard_accent_btn.setFixedHeight(38)
+    _apply_min_height(wizard.wizard_accent_btn, 38)
     accent_row.addWidget(wizard.wizard_accent_btn, 1)
 
     # Reset button
@@ -271,7 +277,7 @@ def build_appearance_page(wizard) -> QWidget:
         ButtonVariant.FILLED,
         on_click=lambda: _reset_accent_color(wizard),
     )
-    wizard.wizard_reset_accent_btn.setFixedHeight(38)
+    _apply_min_height(wizard.wizard_reset_accent_btn, 38)
     accent_row.addWidget(wizard.wizard_reset_accent_btn)
 
     card_layout.addLayout(accent_row)
@@ -400,7 +406,7 @@ def build_stockfish_page(wizard) -> QWidget:
         ButtonVariant.PRIMARY,
         on_click=wizard._download_stockfish,
     )
-    wizard.sf_download_btn.setFixedHeight(38)
+    _apply_min_height(wizard.sf_download_btn, 38)
     wizard.sf_download_btn.setVisible(False)
     btn_row.addWidget(wizard.sf_download_btn)
 
@@ -409,7 +415,7 @@ def build_stockfish_page(wizard) -> QWidget:
         ButtonVariant.FILLED,
         on_click=wizard._cancel_stockfish_download,
     )
-    wizard.sf_cancel_btn.setFixedHeight(38)
+    _apply_min_height(wizard.sf_cancel_btn, 38)
     wizard.sf_cancel_btn.setVisible(False)
     btn_row.addWidget(wizard.sf_cancel_btn)
 
@@ -418,7 +424,7 @@ def build_stockfish_page(wizard) -> QWidget:
         ButtonVariant.FILLED,
         on_click=lambda: _browse_stockfish_binary(wizard),
     )
-    wizard.sf_browse_btn.setFixedHeight(38)
+    _apply_min_height(wizard.sf_browse_btn, 38)
     btn_row.addWidget(wizard.sf_browse_btn)
 
     btn_row.addStretch()
@@ -515,7 +521,7 @@ def build_llm_page(wizard) -> QWidget:
         ButtonVariant.FILLED,
         on_click=wizard._test_llm,
     )
-    wizard.llm_test_btn.setFixedHeight(36)
+    _apply_min_height(wizard.llm_test_btn, 36)
     test_row.addWidget(wizard.llm_test_btn)
 
     wizard.llm_test_result = Label(
@@ -636,7 +642,7 @@ def build_done_page(wizard) -> QWidget:
         size=ButtonSize.LG,
         on_click=wizard._on_finish,
     )
-    wizard.done_btn.setFixedHeight(44)
+    _apply_min_height(wizard.done_btn, 44)
     layout.addWidget(wizard.done_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
     layout.addStretch(1)

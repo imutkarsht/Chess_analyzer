@@ -1,6 +1,5 @@
 import os
 import shutil
-import subprocess
 import sys
 from typing import Any
 
@@ -8,6 +7,7 @@ import chess
 import chess.engine
 
 from src.backend.engine.downloader import probe_engine_binary
+from src.backend.engine.process import hidden_console_kwargs
 from src.constants import DEFAULT_ENGINE_HASH_MB, DEFAULT_ENGINE_THREADS
 from src.utils.logger import logger
 from src.utils.path_utils import get_engine_data_dir, get_stockfish_common_paths
@@ -162,9 +162,7 @@ class EngineManager:
         if not self.engine:
             try:
                 logger.info("Starting Stockfish engine binary: %s", self.engine_path)
-                popen_args = {}
-                if sys.platform == "win32":
-                    popen_args["creationflags"] = subprocess.CREATE_NO_WINDOW
+                popen_args = hidden_console_kwargs()
                 self.engine = chess.engine.SimpleEngine.popen_uci(self.engine_path, **popen_args)
                 self.configure_engine(self.options)
                 logger.info("Stockfish engine successfully started and ready")

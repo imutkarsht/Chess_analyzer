@@ -8,7 +8,7 @@ read [AGENTS.md](../AGENTS.md).
 
 ## 1. What you need
 
-- Python 3.10 or newer.
+- Python 3.11 or newer.
 - Stockfish, or use the in-app Setup Wizard to download it.
 - Git.
 

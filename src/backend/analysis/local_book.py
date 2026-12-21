@@ -32,7 +32,14 @@ class LocalBookManager:
         self._exited = False
         self._exit_move = None
 
-    def process_move(self, fen_before: str, uci: str, move_number: int) -> BookResult:
+    def process_move(
+        self,
+        fen_before: str,
+        uci: str,
+        move_number: int,
+        *,
+        chess960: bool = False,
+    ) -> BookResult:
         """
         Check if the played move is a book move.
         Returns a BookResult with opening metadata if found.
@@ -44,7 +51,7 @@ class LocalBookManager:
                 book_exit_move=self._exit_move,
             )
 
-        board = chess.Board(fen_before)
+        board = chess.Board(fen_before, chess960=chess960)
         try:
             board.push_uci(uci)
         except Exception:

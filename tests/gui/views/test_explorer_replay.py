@@ -196,3 +196,71 @@ def test_navigation_resyncs_stale_board_before_castling():
     assert ExplorerView._ensure_board_before_move(view, castle_index)
     assert view.board.fen() == history[castle_index][1]
     assert history[castle_index][0] in view.board.legal_moves
+
+
+def test_explorer_variations_preserve_main_line_and_reopen_via_badge(qtbot, monkeypatch):
+    """Diverging at an earlier move opens VariationMode instead of truncating history."""
+    from src.gui.views.explorer import view as explorer_view_mod
+
+    monkeypatch.setattr(explorer_view_mod.ExplorerView, "update_opening_db", lambda self, _fen: None)
+    monkeypatch.setattr(explorer_view_mod.ExplorerView, "_refresh_engine", lambda self, _fen: None)
+    monkeypatch.setattr(
+        explorer_view_mod.ExplorerClassifier,
+        "enqueue_move",
+        lambda *args, **kwargs: None,
+    )
+
+    config = SimpleNamespace(
+        engine_path="",
+        engine_lines_enabled=False,
+        polyglot_lookup_mode="first",
+        polyglot_explorer_source="eco",
+        polyglot_active_book="",
+        polyglot_books=[],
+    )
+    explorer = ExplorerView(config)
+    qtbot.addWidget(explorer)
+    explorer.show()
+
+    # Sequential play appends to main line
+    for from_name, to_name in (("e2", "e4"), ("e7", "e5"), ("g1", "f3")):
+        explorer.board_widget.attempt_move(chess.parse_square(from_name), chess.parse_square(to_name))
+    assert [entry[3] for entry in explorer.move_history] == ["e4", "e5", "Nf3"]
+
+    # Stepping back and playing the recorded next move advances without branching
+    explorer.on_move_list_clicked(0)
+    explorer.board_widget.attempt_move(chess.E7, chess.E5)
+    assert explorer.variation.is_active is False
+    assert explorer.move_list_view.current_index == 1
+
+    # Stepping back and playing a new move opens VariationMode and preserves main line
+    explorer.on_move_list_clicked(0)
+    explorer.board_widget.attempt_move(chess.C7, chess.C5)
+    assert explorer.variation.is_active is True
+    assert explorer.variation.sans == ["c5"]
+    assert explorer.variation_graph.isHidden() is False
+    assert [entry[3] for entry in explorer.move_history] == ["e4", "e5", "Nf3"]
+    assert explorer.move_list_view._variation_counts == {0: 1}
+
+    # Exiting restores main line cleanly with board still interactive
+    explorer.variation.exit()
+    assert explorer.variation.is_active is False
+    assert explorer.variation_graph.isHidden() is True
+    assert explorer.board_widget.interactive is True
+    assert explorer.move_list_view.current_index == 0
+
+    # Clicking the move-list branch badge reopens the saved variation
+    explorer.move_list_view.variation_requested.emit(0)
+    assert explorer.variation.is_active is True
+    assert explorer.variation.sans == ["c5"]
+    assert explorer.btn_reset_board.isEnabled() is True
+
+    # Reset button returns Explorer to a fresh starting position and clears variations
+    explorer.btn_reset_board.click()
+    assert explorer.variation.is_active is False
+    assert explorer.variation.tree_counts() == {}
+    assert explorer.move_history == []
+    assert explorer.board.fen() == chess.STARTING_FEN
+    assert explorer.move_controls.isHidden() is False
+    assert explorer.btn_reset_board.isEnabled() is False
+    explorer.close()

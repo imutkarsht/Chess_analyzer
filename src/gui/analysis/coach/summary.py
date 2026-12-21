@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import re
+
 from PyQt6.QtWidgets import QFrame, QSizePolicy, QVBoxLayout
 
 from src.backend.services.groq_service import GroqService
@@ -77,12 +79,19 @@ class SummaryPanel(QFrame):
     def set_llm_service(self, service: GroqService) -> None:
         self.groq_service = service
 
+    def _display_summary(self, text: str) -> None:
+        """Render legacy Markdown responses nicely while keeping plain prose exact."""
+        if re.search(r"(?m)^\s*#{1,6}\s+|^\s*[-*]\s+\*\*", text):
+            self.txt_ai_summary.setMarkdown(text)
+        else:
+            self.txt_ai_summary.setText(text)
+
     def render_current(self) -> None:
         """Mirror the stored report after a game load or an analysis refresh."""
         if self.current_game is None:
             return
         if self.current_game.ai_summary:
-            self.txt_ai_summary.setText(self.current_game.ai_summary)
+            self._display_summary(self.current_game.ai_summary)
             self.btn_generate_summary.setText(tr("coach.summary.regenerate"))
         else:
             self.txt_ai_summary.clear()
@@ -150,7 +159,7 @@ class SummaryPanel(QFrame):
         if self.current_game is None:
             return
         self.current_game.ai_summary = summary
-        self.txt_ai_summary.setText(summary)
+        self._display_summary(summary)
         self.txt_ai_summary.setVisible(True)
         self.txt_ai_summary.verticalScrollBar().setValue(0)
         self.btn_generate_summary.setText(tr("coach.summary.regenerate"))

@@ -8,7 +8,7 @@ from typing import Any
 
 from src.backend.analysis.chess_utils import is_chess960_variant
 from src.backend.models.game_info import GameInfo
-from src.backend.storage.game_identity import game_identity_key
+from src.backend.storage.game_identity import game_content_identity, game_identity_key
 from src.backend.storage.pgn_metadata import PgnMetadata, extract_pgn_metadata
 from src.backend.storage.pgn_parser import PGNIndex
 from src.utils.time_control import classify_time_control
@@ -83,6 +83,10 @@ class GameCandidate:
     def identity_key(self) -> tuple[str, str, str, str]:
         return game_identity_key(self.date, self.white, self.black, self.result)
 
+    def content_key(self, pgn: str | None = None) -> tuple[str, str, str, str, str]:
+        text = pgn if pgn is not None else self.pgn if self.pgn is not None else self.pgn_text()
+        return game_content_identity(self.white, self.black, self.result, text)
+
     @property
     def is_chess960(self) -> bool:
         return is_chess960_variant(self.variant)
@@ -117,12 +121,20 @@ class GameBatch:
     def from_game_infos(
         cls,
         infos: list[GameInfo],
-        saved_keys: set[tuple[str, str, str, str]],
+        saved_keys: set[tuple],
         label: str,
     ) -> GameBatch:
         candidates = []
         for position, info in enumerate(infos):
             summary = extract_pgn_metadata(info.pgn) or PgnMetadata()
+            in_history = (
+                game_identity_key(info.date, info.white, info.black, info.result)
+                in saved_keys
+                or game_content_identity(
+                    info.white, info.black, info.result, info.pgn
+                )
+                in saved_keys
+            )
             candidates.append(
                 GameCandidate(
                     candidate_id=position,
@@ -151,10 +163,7 @@ class GameBatch:
                     last_move_uci=summary.last_move_uci,
                     source_data=info.to_dict(),
                     pgn=info.pgn,
-                    in_history=game_identity_key(
-                        info.date, info.white, info.black, info.result
-                    )
-                    in saved_keys,
+                    in_history=in_history,
                 )
             )
         return cls(label=label, candidates=candidates)
@@ -163,13 +172,18 @@ class GameBatch:
     def from_pgn_index(
         cls,
         index: PGNIndex,
-        saved_keys: set[tuple[str, str, str, str]],
+        saved_keys: set[tuple],
         label: str,
     ) -> GameBatch:
         candidates = []
         for position, game in enumerate(index.games):
+            pgn = index.game_text(position)
             in_history = (
                 game_identity_key(game.date, game.white, game.black, game.result)
+                in saved_keys
+                or game_content_identity(
+                    game.white, game.black, game.result, pgn
+                )
                 in saved_keys
             )
             candidates.append(
@@ -194,6 +208,7 @@ class GameBatch:
                     time_control_raw=game.time_control,
                     index=index,
                     summary_index=position,
+                    pgn=pgn,
                     in_history=in_history,
                 )
             )

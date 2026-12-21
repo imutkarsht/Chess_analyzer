@@ -1,10 +1,11 @@
+import math
 import re
 import weakref
 from dataclasses import dataclass
 
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, pyqtSignal
-from PyQt6.QtGui import QColor, QFontDatabase
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics
 from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
 from src.constants import DEFAULT_ACCENT, DEFAULT_BOARD_THEME
@@ -193,6 +194,27 @@ class ThemeManager(QObject):
     def scaled_px(cls, base_px: int | float, *, minimum: int = 8) -> int:
         """Scale a pixel metric using the active UI text scale."""
         return scale_px(base_px, cls._text_scale, minimum=minimum)
+
+    @classmethod
+    def measure_text_height(
+        cls,
+        font: QFont | None,
+        text: str = "",
+        *,
+        extra_pad: int = 2,
+    ) -> int:
+        """Return vertical content height including fallback-script glyph overhangs."""
+        base_font = font if font is not None else QFont()
+        metrics = QFontMetrics(base_font)
+        height = max(metrics.height(), metrics.lineSpacing())
+        sample = text.strip()
+        if sample:
+            tight = metrics.tightBoundingRect(sample)
+            top_overhang = max(0, math.ceil(-tight.top() - metrics.ascent()))
+            bottom_overhang = max(0, math.ceil(tight.bottom() - metrics.descent()))
+            symmetric_height = metrics.height() + 2 * max(top_overhang, bottom_overhang)
+            height = max(height, math.ceil(tight.height()) + extra_pad, symmetric_height)
+        return height
 
     @classmethod
     def font_family(cls) -> str:
@@ -407,6 +429,32 @@ class ThemeManager(QObject):
         if dark == "dynamic":
             dark = cls._accent
         return {"dark": dark, "light": light}
+
+    @classmethod
+    def apply_saved_theme(cls, config_manager) -> None:
+        """Apply saved typography, tint, theme mode, and accent together.
+
+        Called before the splash screen is created so the splash matches the
+        saved theme, and again by MainWindow during initialization.
+        """
+        cls.apply_typography_preferences(
+            int(getattr(config_manager, "ui_text_scale", 100)),
+            str(getattr(config_manager, "ui_font_family", "")),
+            apply=False,
+        )
+        cls.set_tint_enabled(
+            bool(getattr(config_manager, "tint_enabled", False)),
+            apply=False,
+        )
+        cls.set_theme_mode(config_manager.theme_mode)
+        if cls.active_bundle_owns_accent():
+            return
+        saved_accent = config_manager.accent_color
+        saved_accent_mode = config_manager.accent_mode
+        if saved_accent_mode == "system":
+            cls.set_accent_mode("system")
+        elif saved_accent:
+            cls.set_accent(saved_accent)
 
     @classmethod
     def set_theme_mode(cls, mode: str):

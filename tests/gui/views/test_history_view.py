@@ -4,10 +4,12 @@ Tests for HistoryView, CsvImportWorker, and CSV export/import fidelity.
 
 import csv
 import io
+import threading
 
 import chess
 import chess.pgn
 import pytest
+from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtWidgets import QLabel, QPushButton
 
 from src.backend.storage.game_history import GAME_CSV_COLUMNS, GameHistoryManager
@@ -15,18 +17,25 @@ from src.backend.storage.game_query import (
     ANALYSIS_ANALYZED,
     ANALYSIS_PAUSED,
     ANALYSIS_UNANALYZED,
+    FAVORITE_ONLY,
     OWNERSHIP_MINE,
     OWNERSHIP_OTHER,
     GameQuery,
 )
 from src.backend.storage.models import GameAnalysis, GameMetadata, MoveAnalysis
 from src.gui.board import MiniBoardWidget
+from src.gui.components import ChipLabel, OverlayManager
 from src.gui.components.lists.game_list_item_widget import GameListItemWidget
+from src.gui.views.history_tags import TagPickerPanel
 from src.gui.views.history_view import (
     HistoryView,
 )
 from src.workers.history import AnnotatedPGNExportWorker, CsvImportWorker
 from tests.support.fakes import make_config
+
+
+def _wait_idle(view: HistoryView, qtbot) -> None:
+    qtbot.waitUntil(lambda: not view.is_loading, timeout=5000)
 
 
 def test_annotated_pgn_export_worker_exports_history_off_thread(tmp_path, qtbot):
@@ -295,7 +304,7 @@ def test_game_import_worker_execution(tmp_path, qtbot):
 
     worker = CsvImportWorker(manager, str(csv_file))
 
-    with qtbot.waitSignal(worker.finished, timeout=5000) as blocker:
+    with qtbot.waitSignal(worker.imported, timeout=5000) as blocker:
         worker.start()
 
     imported_cnt, skipped_cnt = blocker.args
@@ -337,7 +346,7 @@ def test_csv_import_streams_bounded_chunks(tmp_path):
     manager = _Manager()
     worker = CsvImportWorker(manager, str(csv_file))
     result = []
-    worker.finished.connect(lambda imported, skipped: result.append((imported, skipped)))
+    worker.imported.connect(lambda imported, skipped: result.append((imported, skipped)))
 
     worker.run()
 
@@ -382,6 +391,7 @@ def test_history_view_load_history_fast_path(tmp_path, qtbot, qapp):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     assert len(view.games) == 1
     assert view.games[0].metadata.speed_category == "Rapid"
@@ -512,6 +522,7 @@ def test_history_view_game_action_propagation(tmp_path, qtbot):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     card = view.game_list.list_widget.itemWidget(view.game_list.list_widget.item(0))
     resume_btn = next(btn for btn in card.findChildren(QPushButton) if "Resume" in btn.toolTip())
@@ -547,6 +558,7 @@ def test_history_view_analyzing_status_and_action(tmp_path, qtbot):
     view.history_manager = manager
     view.set_analyzing_game_id("g_analyzing")
     view.load_history()
+    _wait_idle(view, qtbot)
 
     card = view.game_list.list_widget.itemWidget(view.game_list.list_widget.item(0))
     badges = [lbl.text() for lbl in card.findChildren(QLabel)]
@@ -595,10 +607,11 @@ def test_history_view_pages_rows_instead_of_loading_everything(tmp_path, qtbot):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     assert view.btn_clear.text() == "Delete all games"
     assert view.game_list.total_count == 60
-    # A single page is rendered, not the whole archive.
+    # A single page is loaded, not the whole archive.
     assert 0 < len(view.game_list.games) <= view._page_size()
     assert view.game_list.title_lbl.text() == "60 games"
     assert view._page_size() == view._COMPACT_PAGE_SIZE
@@ -607,9 +620,16 @@ def test_history_view_pages_rows_instead_of_loading_everything(tmp_path, qtbot):
     assert view._page_size() == view._DETAILED_PAGE_SIZE
 
     loaded = len(view.game_list.games)
-    view.game_list.load_more_requested.emit()
+    view._load_more()
+    qtbot.waitUntil(
+        lambda expected=loaded: len(view.game_list.games) > expected,
+        timeout=5000,
+    )
 
     assert len(view.game_list.games) > loaded
+    assert len({game.game_id for game in view.game_list.games}) == len(
+        view.game_list.games
+    )
     # Export is independent of paging and filtering.
     assert len(manager.get_all_games(limit=None)) == 60
 
@@ -622,8 +642,10 @@ def test_history_view_filter_resets_to_the_first_page(tmp_path, qtbot):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     view.result_filter.set_current_index(3)  # Draws — no seeded game is a draw
+    _wait_idle(view, qtbot)
 
     assert view.game_list.total_count == 0
     assert view.game_list.games == []
@@ -634,6 +656,7 @@ def test_history_view_filter_resets_to_the_first_page(tmp_path, qtbot):
     assert view.game_list.empty_button.text() == "Clear filters"
 
     view.game_list.empty_button.click()
+    _wait_idle(view, qtbot)
 
     assert view.game_list.total_count == 12
     assert (
@@ -697,29 +720,36 @@ def test_history_view_filters_analysis_status_and_ownership(tmp_path, qtbot):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     assert view.game_list.total_count == 4
 
     view.analysis_filter.set_value(ANALYSIS_ANALYZED, emit=True)
+    _wait_idle(view, qtbot)
     assert view.game_list.total_count == 2
 
     view.analysis_filter.set_value(ANALYSIS_UNANALYZED, emit=True)
+    _wait_idle(view, qtbot)
     assert view.game_list.total_count == 1
     assert view.game_list.games[0].game_id == "new-mine"
 
     view.analysis_filter.set_value(ANALYSIS_PAUSED, emit=True)
+    _wait_idle(view, qtbot)
     assert view.game_list.total_count == 1
 
     view.analysis_filter.set_value("", emit=True)
     view.ownership_filter.set_value(OWNERSHIP_MINE, emit=True)
+    _wait_idle(view, qtbot)
     assert view.game_list.total_count == 2
 
     view.ownership_filter.set_value(OWNERSHIP_OTHER, emit=True)
+    _wait_idle(view, qtbot)
     assert view.game_list.total_count == 2
 
     view.ownership_filter.set_value("", emit=True)
     view.analysis_filter.set_value(ANALYSIS_UNANALYZED, emit=True)
     view.ownership_filter.set_value(OWNERSHIP_MINE, emit=True)
+    _wait_idle(view, qtbot)
     assert view.game_list.total_count == 1
 
 
@@ -753,6 +783,7 @@ def test_history_row_click_hydrates_the_full_game(tmp_path, qtbot):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     row = view.game_list.games[0]
     assert row.moves == [] and not row.pgn_content  # light list projection
@@ -766,8 +797,8 @@ def test_history_row_click_hydrates_the_full_game(tmp_path, qtbot):
     assert opened.pgn_content
 
 
-def test_history_view_prefetches_one_page_beyond_the_first(tmp_path, qtbot):
-    """The next page is warmed so scrolling does not wait on the database."""
+def test_history_view_loads_cursor_pages_without_duplicates(tmp_path, qtbot):
+    """Cursor pages append cleanly while keeping the first page visible."""
     manager = GameHistoryManager(str(tmp_path / "prefetch.db"))
     _seed_games(manager, 60)
 
@@ -775,16 +806,20 @@ def test_history_view_prefetches_one_page_beyond_the_first(tmp_path, qtbot):
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
 
     first_page = view._page_size()
-    assert view._offset == first_page
+    assert len(view.game_list.games) == first_page
+    assert view._next_cursor is not None
 
-    view._prefetch_next_page()
-
-    assert view._offset == first_page * 2
-    # Prefetch stops after one page of headroom; scrolling takes over from here.
-    view._schedule_prefetch()
-    assert not view._prefetch_timer.isActive()
+    view._load_more()
+    qtbot.waitUntil(
+        lambda: len(view.game_list.games) == first_page * 2,
+        timeout=5000,
+    )
+    assert len({game.game_id for game in view.game_list.games}) == len(
+        view.game_list.games
+    )
 
 
 def test_history_view_refresh_if_needed_skips_when_clean(tmp_path, qtbot, monkeypatch):
@@ -795,6 +830,7 @@ def test_history_view_refresh_if_needed_skips_when_clean(tmp_path, qtbot, monkey
     qtbot.addWidget(view)
     view.history_manager = manager
     view.load_history()
+    _wait_idle(view, qtbot)
     assert not view.needs_refresh
 
     reloads = []
@@ -889,3 +925,450 @@ def test_inline_filter_and_batch_progress_do_not_resize_layout_per_move(qtbot):
 
     assert view.batch_queue_card.height() == initial_batch_h
     assert view.game_list.height() == initial_list_h
+
+
+def test_paging_beyond_three_hundred_rows_keeps_every_game(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "large.db"))
+    _seed_games(manager, 320)
+
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+    first_page_ids = [game.game_id for game in view.game_list.games]
+    assert len(first_page_ids) == view._page_size()
+
+    while len(view.game_list.games) < 320:
+        loaded = len(view.game_list.games)
+        view._load_more()
+        qtbot.waitUntil(
+            lambda expected=loaded: len(view.game_list.games) > expected,
+            timeout=5000,
+        )
+
+    ids = [game.game_id for game in view.game_list.games]
+    assert len(ids) == len(set(ids)) == 320
+    assert ids[: len(first_page_ids)] == first_page_ids
+    assert view.game_list.list_widget.count() == 320
+    assert view.game_list.total_count == 320
+
+
+def test_load_failure_clears_pending_and_retries_without_sticking(
+    tmp_path, qtbot, monkeypatch
+):
+    manager = GameHistoryManager(str(tmp_path / "retry.db"))
+    _seed_games(manager, 40)
+    original = manager.fetch_history_page
+    state = {"initial_failed": False, "older_failed": False}
+
+    def flaky(*args, **kwargs):
+        if not state["initial_failed"]:
+            state["initial_failed"] = True
+            raise RuntimeError("database busy")
+        if kwargs.get("mode") == "after" and not state["older_failed"]:
+            state["older_failed"] = True
+            raise RuntimeError("disk hiccup")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(manager, "fetch_history_page", flaky)
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+    assert view.game_list.games == []
+    assert view.needs_refresh is True
+
+    view.load_history()
+    _wait_idle(view, qtbot)
+    assert len(view.game_list.games) == view._page_size()
+
+    view.game_list._request_pending = True
+    view._load_more()
+    _wait_idle(view, qtbot)
+    assert view.game_list._request_pending is False
+
+    loaded = len(view.game_list.games)
+    view.game_list.load_more_requested.emit()
+    qtbot.waitUntil(
+        lambda expected=loaded: len(view.game_list.games) > expected,
+        timeout=5000,
+    )
+
+
+def test_deep_refresh_preserves_anchor_and_can_load_newer(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "anchor.db"))
+    _seed_games(manager, 90)
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1000, 700)
+    view.show()
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+    while len(view.game_list.games) < 60:
+        loaded = len(view.game_list.games)
+        view._load_more()
+        qtbot.waitUntil(
+            lambda expected=loaded: len(view.game_list.games) > expected,
+            timeout=5000,
+        )
+
+    target = view.game_list.games[45].game_id
+    view.game_list.scroll_to_game(target)
+    bar = view.game_list.list_widget.verticalScrollBar()
+    bar.setValue(bar.value() + 20)
+    anchor = view.game_list.top_anchor()
+    assert anchor is not None
+    assert anchor[0] == target
+
+    view.load_history()
+    _wait_idle(view, qtbot)
+    restored = view.game_list.top_anchor()
+    assert restored is not None
+    assert restored[0] == target
+    assert abs(restored[1] - anchor[1]) <= 2
+    assert target in [game.game_id for game in view.game_list.games]
+    assert view._has_newer is True
+
+    before = [game.game_id for game in view.game_list.games]
+    bar.setValue(0)
+    qtbot.waitUntil(
+        lambda: view.game_list.games[0].game_id != before[0],
+        timeout=5000,
+    )
+    ids = [game.game_id for game in view.game_list.games]
+    assert len(ids) == len(set(ids))
+    assert target in ids
+
+
+def test_page_loads_run_off_the_gui_thread(tmp_path, qtbot, monkeypatch):
+    manager = GameHistoryManager(str(tmp_path / "async.db"))
+    _seed_games(manager, 3)
+    gate = threading.Event()
+    original = manager.fetch_history_page
+
+    def blocked(*args, **kwargs):
+        gate.wait(timeout=3)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(manager, "fetch_history_page", blocked)
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    try:
+        view.load_history()
+        assert view.is_loading is True
+        assert view.game_list.games == []
+    finally:
+        gate.set()
+    _wait_idle(view, qtbot)
+    assert len(view.game_list.games) == 3
+
+
+def test_rapid_filter_change_discards_stale_response(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "stale.db"))
+    rows = []
+    for index in range(12):
+        rows.append(
+            {
+                "id": f"stale-{index}",
+                "white": "PlayerA",
+                "black": f"Rival{index}",
+                "result": "1/2-1/2" if index % 2 == 0 else "1-0",
+                "date": "2026.10.01",
+                "pgn": "1. e4 e5 1/2-1/2",
+                "timestamp": 1_700_000_000 + index,
+            }
+        )
+    manager.save_games_bulk(rows)
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+
+    view.load_history()
+    view.result_filter.set_current_index(3)
+    _wait_idle(view, qtbot)
+
+    assert view.game_list.total_count == 6
+    assert len(view.game_list.games) == 6
+    assert all(game.metadata.result == "1/2-1/2" for game in view.game_list.games)
+
+
+def test_offscreen_row_widgets_are_recycled_without_dropping_rows(qtbot):
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1000, 700)
+    view.show()
+    games = [
+        GameAnalysis(
+            game_id=f"recycle-{index}",
+            metadata=GameMetadata(
+                white="Alice",
+                black="Bob",
+                result="1-0",
+                date="2026.10.01",
+            ),
+        )
+        for index in range(60)
+    ]
+    view.game_list.set_games(games)
+    lw = view.game_list.list_widget
+    assert lw.count() == 60
+    assert lw.itemWidget(lw.item(0)) is not None
+    assert lw.itemWidget(lw.item(59)) is None
+
+    view.game_list.scroll_to_game(games[-1].game_id)
+    assert lw.itemWidget(lw.item(0)) is None
+    assert lw.itemWidget(lw.item(59)) is not None
+    assert lw.count() == 60
+
+
+@pytest.mark.parametrize("mode", ["compact", "detailed"])
+def test_game_list_item_favorite_button_toggles(qtbot, mode):
+    game = GameAnalysis(
+        game_id="favorite-card",
+        metadata=GameMetadata(white="Alice", black="Bob", result="1-0"),
+    )
+    widget = GameListItemWidget(game, view_mode=mode)
+    qtbot.addWidget(widget)
+    emitted = []
+    widget.favorite_toggled.connect(lambda gid, value: emitted.append((gid, value)))
+
+    assert widget._favorite_button is not None
+    assert widget._favorite_button.toolTip() == "Add to favorites"
+
+    widget._favorite_button.click()
+
+    assert emitted == [("favorite-card", True)]
+    assert widget._favorite_button.toolTip() == "Remove from favorites"
+    widget.set_favorite(False)
+    assert widget._favorite_button.toolTip() == "Add to favorites"
+
+
+def test_tag_picker_comma_creation_and_inline_delete(qtbot):
+    panel = TagPickerPanel(
+        [
+            {"name": "winner", "usage_count": 2},
+            {"name": "unused", "usage_count": 0},
+        ],
+        [],
+    )
+    qtbot.addWidget(panel)
+    changes = []
+    deleted = []
+    created = []
+    limits = []
+    panel.tags_changed.connect(changes.append)
+    panel.delete_requested.connect(deleted.append)
+    panel.tag_create_requested.connect(created.append)
+    panel.limit_reached.connect(limits.append)
+
+    def _panel_chip(tag: str) -> ChipLabel:
+        return next(
+            chip
+            for chip in panel.findChildren(ChipLabel)
+            if f"#{tag}" in chip.text()
+        )
+
+    def _click_body(chip: ChipLabel) -> None:
+        qtbot.mouseClick(
+            chip,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(6, chip.height() // 2),
+        )
+
+    def _click_close(chip: ChipLabel) -> None:
+        qtbot.mouseClick(
+            chip,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(chip.width() - 4, chip.height() // 2),
+        )
+
+    panel.input.setText("alpha, beta,")
+    assert panel.input.text() == ""
+    assert changes[-1] == ("alpha", "beta")
+    panel.input.setText("gamma")
+    panel.flush_pending()
+    assert panel.selected_tags() == ("alpha", "beta", "gamma")
+    assert panel.limit_label is not None
+    assert not panel.limit_label.isHidden()
+
+    panel.input.setText("delta, epsilon,")
+    assert panel.selected_tags() == ("alpha", "beta", "gamma")
+    assert created == ["delta", "epsilon"]
+    assert not panel.status_label.isHidden()
+    assert "delta" in panel.status_label.text()
+    assert "epsilon" in panel.status_label.text()
+    assert limits == ["delta"]
+
+    limits.clear()
+    _click_body(_panel_chip("delta"))
+    assert panel.selected_tags() == ("alpha", "beta", "gamma")
+    assert limits == ["delta"]
+    assert "delta" in panel.status_label.text()
+    assert "3" in panel.status_label.text()
+
+    _click_close(_panel_chip("winner"))
+    assert deleted == []
+    delete_btn = next(
+        button
+        for button in panel.findChildren(QPushButton)
+        if button.text() == "Delete"
+    )
+    delete_btn.click()
+    assert deleted == ["winner"]
+
+    _click_close(_panel_chip("unused"))
+    assert deleted == ["winner", "unused"]
+
+
+def test_history_card_tag_chip_filters_and_opens_minimal_overlay(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "tag-card.db"))
+    _seed_games(manager, 4)
+    first_id = manager.fetch_history_page(GameQuery(limit=10)).rows[0]["id"]
+    manager.set_game_tags(first_id, ["winner", "champion"])
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1000, 700)
+    view.show()
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+
+    assert set(view.game_list.games[0].tags) == {"winner", "champion"}
+    card = view.game_list.list_widget.itemWidget(
+        view.game_list.list_widget.item(0)
+    )
+    assert card is not None
+    assert card._tag_button.toolTip() == "Edit tags"
+    chips = [
+        chip
+        for chip in card.findChildren(ChipLabel)
+        if chip.text() in {"champion", "winner"}
+    ]
+    assert [chip.text() for chip in chips] == ["champion", "winner"]
+    visible_tag = chips[0].text().lstrip("#")
+    selected_games = []
+    view.game_selected.connect(selected_games.append)
+
+    qtbot.mouseClick(chips[0], Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(
+        lambda: view.filter_bar.tag_names() == (visible_tag,), timeout=2000
+    )
+    _wait_idle(view, qtbot)
+    assert selected_games == []
+    assert view.game_list.total_count == 1
+    assert [game.game_id for game in view.game_list.games] == [first_id]
+
+    card = view.game_list.list_widget.itemWidget(
+        view.game_list.list_widget.item(0)
+    )
+    card._tag_button.click()
+    overlay = OverlayManager.for_window(view)
+    qtbot.waitUntil(lambda: overlay.top_card is not None, timeout=2000)
+    overlay_card = overlay.top_card
+    assert overlay_card is not None
+    assert overlay_card.footer.isHidden()
+    assert isinstance(overlay_card.content, TagPickerPanel)
+    overlay.close_top()
+
+
+def test_history_tags_autosave_and_delete_updates_rows_and_filter(
+    tmp_path, qtbot
+):
+    manager = GameHistoryManager(str(tmp_path / "tag-edit.db"))
+    _seed_games(manager, 4)
+    game_id = manager.fetch_history_page(GameQuery(limit=10)).rows[0]["id"]
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+
+    panel = TagPickerPanel(view._tag_entries(), [])
+    view._save_game_tags(game_id, panel, ("winner", "champion"))
+    assert set(manager.get_game(game_id)["tags"]) == {"winner", "champion"}
+    assert set(view.game_list.games[0].tags) == {"winner", "champion"}
+
+    view.filter_bar.set_tag_filter(("winner",), "all", emit=True)
+    _wait_idle(view, qtbot)
+    assert view.game_list.total_count == 1
+
+    panel.set_state(view._tag_entries(), view.filter_bar.tag_names())
+    view._delete_tag("winner", panel)
+    _wait_idle(view, qtbot)
+
+    assert manager.get_game(game_id)["tags"] == ("champion",)
+    assert view.filter_bar.tag_names() == ()
+    assert view.game_list.total_count == 4
+    current = next(game for game in view.game_list.games if game.game_id == game_id)
+    assert current.tags == ("champion",)
+    assert panel.selected_tags() == ()
+
+
+def test_history_card_favorite_toggle_and_filter(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "favorites.db"))
+    _seed_games(manager, 4)
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+
+    favorite_id = view.game_list.games[0].game_id
+    card = view.game_list.list_widget.itemWidget(
+        view.game_list.list_widget.item(0)
+    )
+    assert card is not None
+    assert card._favorite_button.toolTip() == "Add to favorites"
+
+    with qtbot.waitSignal(view.game_list.favorite_toggled, timeout=1000) as blocker:
+        card._favorite_button.click()
+    assert blocker.args == [favorite_id, True]
+    assert manager.get_game(favorite_id)["is_favorite"] == 1
+    assert card._favorite_button.toolTip() == "Remove from favorites"
+
+    view.favorite_filter.set_value(FAVORITE_ONLY, emit=True)
+    _wait_idle(view, qtbot)
+    assert view.game_list.total_count == 1
+    assert [game.game_id for game in view.game_list.games] == [favorite_id]
+
+    filtered_card = view.game_list.list_widget.itemWidget(
+        view.game_list.list_widget.item(0)
+    )
+    assert filtered_card._favorite_button.toolTip() == "Remove from favorites"
+    with qtbot.waitSignal(view.game_list.favorite_toggled, timeout=1000):
+        filtered_card._favorite_button.click()
+    assert manager.get_game(favorite_id)["is_favorite"] == 0
+    assert view.game_list.total_count == 0
+    assert view.game_list.games == []
+
+
+def test_loading_next_page_keeps_scroll_position_while_reading(tmp_path, qtbot):
+    manager = GameHistoryManager(str(tmp_path / "scroll-preserve.db"))
+    _seed_games(manager, 90)
+    view = HistoryView()
+    qtbot.addWidget(view)
+    view.resize(1000, 700)
+    view.show()
+    view.history_manager = manager
+    view.load_history()
+    _wait_idle(view, qtbot)
+    lw = view.game_list.list_widget
+    bar = lw.verticalScrollBar()
+    assert view._page_size() == 30
+    assert lw.count() == 30
+    assert bar.maximum() > 0
+
+    bar.setValue(bar.maximum())
+    value = bar.value()
+    loaded = len(view.game_list.games)
+    qtbot.waitUntil(
+        lambda expected=loaded: len(view.game_list.games) > expected,
+        timeout=5000,
+    )
+    assert lw.count() == 60
+    assert bar.value() == value
+    assert view.game_list.top_anchor() is not None

@@ -117,6 +117,18 @@ def test_termination_header_keywords(
     )
 
 
+def test_chess960_starting_fen_replays_castling_for_termination():
+    fen = "k7/8/1Q6/8/8/8/8/2K4R w H - 0 1"
+    move = MoveAnalysis(
+        ply=0, move_number=1, san="O-O", uci="c1h1", fen_before=fen
+    )
+    headers = {"Result": "1/2-1/2", "White": "A", "Black": "B"}
+
+    assert detect_termination(
+        headers, [move], starting_fen=fen, chess960=True
+    ) == ("stalemate", "Drawn by stalemate")
+
+
 def test_insufficient_material_is_detected_from_the_board():
     headers = {"Result": "1/2-1/2", "White": "Alice", "Black": "Bob"}
 

@@ -10,5 +10,11 @@
   "native": "Français",
   "plural": "fr",
   "status": "supported"
+  },
+  "hi": {
+    "english": "Hindi",
+    "native": "हिन्दी",
+    "plural": "hi",
+    "status": "supported"
   }
 }

@@ -400,6 +400,7 @@ class Select(QWidget):
         self._index = -1
         self._popup: _SelectPopup | None = None
         self._popup_open = False
+        self._cached_tallest_text: int | None = None
 
         self.setMinimumWidth(min_width)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -454,7 +455,9 @@ class Select(QWidget):
         if index < 0:
             index = 0 if self._options else -1
         self._index = index
+        self._cached_tallest_text = None
         self._refresh_popup()
+        self.updateGeometry()
         if emit:
             self._notify(previous)
 
@@ -468,7 +471,9 @@ class Select(QWidget):
             self._options.insert(max(0, min(int(index), len(self._options))), coerced)
         if self._index < 0:
             self._index = 0
+        self._cached_tallest_text = None
         self._refresh_popup()
+        self.updateGeometry()
 
     def remove_option(self, index: int) -> None:
         if not 0 <= index < len(self._options):
@@ -479,7 +484,9 @@ class Select(QWidget):
             self._index -= 1
         elif index == self._index:
             self._index = min(self._index, len(self._options) - 1)
+        self._cached_tallest_text = None
         self._refresh_popup()
+        self.updateGeometry()
         self._notify(previous)
 
     # ------------------------------------------------------------------
@@ -785,6 +792,7 @@ class Select(QWidget):
     # ------------------------------------------------------------------
     def set_size(self, size: SelectSize) -> None:
         self._size = SelectSize(size)
+        self._cached_tallest_text = None
         self.updateGeometry()
         self.update()
 
@@ -800,21 +808,36 @@ class Select(QWidget):
             self._placeholder_selectable = selectable
         if not text and self._index < 0 and self._options:
             self._index = 0
+        self._cached_tallest_text = None
+        self.updateGeometry()
         self.update()
 
     def _scaled_spec(self) -> tuple[int, int, int, int, int]:
         height, font_size, row_height, padding, radius = _SIZE_SPECS[self._size]
+        scaled_height = ThemeManager.scaled_px(height)
+        scaled_font = ThemeManager.scaled_px(font_size)
+        scaled_row = ThemeManager.scaled_px(row_height)
+        if self._cached_tallest_text is None:
+            sample_font = QFont(self.font())
+            sample_font.setPixelSize(scaled_font)
+            samples = [self.current_text() or self._placeholder]
+            samples.extend(option.label for option in self._options)
+            self._cached_tallest_text = max(
+                (ThemeManager.measure_text_height(sample_font, text) for text in samples if text),
+                default=ThemeManager.measure_text_height(sample_font),
+            )
+        tallest_text = self._cached_tallest_text
         return (
-            ThemeManager.scaled_px(height),
-            ThemeManager.scaled_px(font_size),
-            ThemeManager.scaled_px(row_height),
+            max(scaled_height, tallest_text + 12),
+            scaled_font,
+            max(scaled_row, tallest_text + 12),
             padding,
             radius,
         )
 
     def _trigger_font(self) -> QFont:
         font = QFont(self.font())
-        font.setPixelSize(self._scaled_spec()[1])
+        font.setPixelSize(ThemeManager.scaled_px(_SIZE_SPECS[self._size][1]))
         return font
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -958,6 +981,7 @@ class Select(QWidget):
         self.refresh_styles()
 
     def refresh_styles(self) -> None:
+        self._cached_tallest_text = None
         if self._popup is not None:
             self._popup.refresh_styles()
         self.updateGeometry()

@@ -50,6 +50,7 @@ class FirstAnalysisJourneyController(QObject):
         self._fetch_panel: Any = None
         self._paused_for_analysis = False
         self._last_step_id: str | None = None
+        self._pending_history_open = False
 
         manager.started.connect(self._on_tour_started)
         manager.step_changed.connect(self._on_step_changed)
@@ -71,6 +72,7 @@ class FirstAnalysisJourneyController(QObject):
         self._host.resource_manager.play_sound(GAME_START_SOUND)
         self._paused_for_analysis = False
         self._last_step_id = None
+        self._pending_history_open = False
         self._wire_app()
 
     def _on_step_changed(
@@ -105,6 +107,7 @@ class FirstAnalysisJourneyController(QObject):
         if tour_id == FIRST_ANALYSIS_JOURNEY_ID:
             self._paused_for_analysis = False
             self._last_step_id = None
+            self._pending_history_open = False
             self._detach_fetch_panel()
             self._unwire_app()
 
@@ -130,6 +133,8 @@ class FirstAnalysisJourneyController(QObject):
                 hv.page_stack.currentChanged.connect(self._on_history_page_changed)
             if hasattr(hv, "import_view"):
                 hv.import_view.games_added.connect(self._on_import_games_added)
+            if hasattr(hv, "history_loaded"):
+                hv.history_loaded.connect(self._on_history_loaded)
 
         ac = getattr(self._host, "analysis_controller", None)
         if ac is not None:
@@ -167,6 +172,8 @@ class FirstAnalysisJourneyController(QObject):
                 signals.append(
                     (hv.import_view.games_added, self._on_import_games_added)
                 )
+            if hasattr(hv, "history_loaded"):
+                signals.append((hv.history_loaded, self._on_history_loaded))
 
         ac = getattr(self._host, "analysis_controller", None)
         if ac is not None:
@@ -358,12 +365,25 @@ class FirstAnalysisJourneyController(QObject):
         if step is None or step.id not in _IMPORT_STEPS:
             return
         hv = getattr(self._host, "history_view", None)
+        self._pending_history_open = True
         if hv is not None:
             if hasattr(hv, "close_import_workspace"):
                 hv.close_import_workspace()
             if hasattr(hv, "load_history"):
                 hv.load_history()
-        self._manager.jump_to("journey.history_open")
+        if not getattr(hv, "is_loading", False):
+            self._on_history_loaded()
+
+    def _on_history_loaded(self) -> None:
+        if not self._pending_history_open or not self.active:
+            return
+        self._pending_history_open = False
+        hv = getattr(self._host, "history_view", None)
+        if hv is None or not getattr(hv, "games", []):
+            return
+        step = self._manager.current_step
+        if step is not None and step.id in _IMPORT_STEPS:
+            self._manager.jump_to("journey.history_open")
 
     def _on_game_loaded(self, _game: object) -> None:
         if not self.active:

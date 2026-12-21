@@ -21,6 +21,7 @@ from src.gui.board import MiniBoardConfig, MiniBoardWidget
 from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.controls.checkbox import Checkbox, CheckboxVariant
 from src.gui.components.display.card import Card, CardSize, CardVariant
+from src.gui.components.display.chip_label import ChipLabel
 from src.gui.components.display.elided_label import ElidedLabel
 from src.gui.components.display.icon_label import IconLabel
 from src.gui.components.display.label import Label
@@ -31,6 +32,7 @@ from src.gui.styles import Styles
 from src.gui.theme.typography import TextRole, TextTone
 from src.gui.utils.assets import asset_path, icon_path
 from src.gui.utils.result_ui import format_termination_description
+from src.gui.utils.tag_colors import tag_colors
 from src.i18n import tr, trn
 from src.utils.time_control import classify_time_control, format_time_control
 
@@ -42,6 +44,9 @@ class GameListItemWidget(QWidget):
     action_requested = pyqtSignal(
         object, str
     )  # emits (game, action: "reanalyze" | "resume" | "analyze")
+    favorite_toggled = pyqtSignal(str, bool)  # emits (game_id, is_favorite)
+    tags_requested = pyqtSignal(str)  # emits game_id
+    tag_filter_requested = pyqtSignal(str)  # emits tag name
 
     # Standard starting FEN
 
@@ -64,6 +69,9 @@ class GameListItemWidget(QWidget):
         self._status_badge = None
         self._action_button = None
         self._delete_button = None
+        self._favorite_button = None
+        self._tag_button = None
+        self._is_favorite = bool(getattr(game, "is_favorite", False))
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(
@@ -178,17 +186,31 @@ class GameListItemWidget(QWidget):
         players_layout.addLayout(b_row)
         card_layout.addWidget(players_widget)
 
-        # 3. Opening Name (aligned)
+        # 3. Opening Name + tags stacked in one flexible column so tags never
+        # steal horizontal room from the opening line.
         opening = game.metadata.opening or ""
         eco = game.metadata.eco or ""
         opening_text = f"{eco}: {opening}" if eco and opening else (opening or eco)
+        opening_column = QWidget()
+        Styles.apply_transparent(opening_column)
+        opening_layout = QVBoxLayout(opening_column)
+        opening_layout.setContentsMargins(0, 0, 0, 0)
+        opening_layout.setSpacing(3)
         op_lbl = ElidedLabel(
             opening_text if opening_text else "-",
             role=TextRole.MICRO,
             tone=TextTone.SECONDARY,
         )
         op_lbl.setMinimumWidth(50)
-        card_layout.addWidget(op_lbl, stretch=1)
+        opening_layout.addWidget(op_lbl)
+        tags_summary = self._create_tags_summary(game)
+        if tags_summary is not None:
+            opening_layout.addWidget(
+                tags_summary, 0, Qt.AlignmentFlag.AlignLeft
+            )
+        card_layout.addWidget(
+            opening_column, stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter
+        )
 
         # 4. Result
         result_label = Label(
@@ -234,9 +256,11 @@ class GameListItemWidget(QWidget):
             )
             card_layout.addWidget(moves_lbl)
 
-        # 7. Status Badge & Action Button
+        # 7. Status Badge, Favorite & Action Button
         status_lbl, action_btn = self._create_status_and_action_widgets(btn_size=22)
         card_layout.addWidget(status_lbl)
+        card_layout.addWidget(self._create_favorite_button(btn_size=22))
+        card_layout.addWidget(self._create_tag_button(btn_size=22))
         card_layout.addWidget(action_btn)
 
         # 8. Delete button
@@ -312,9 +336,11 @@ class GameListItemWidget(QWidget):
         )
         header_layout.addWidget(result_label)
 
-        # Status Badge & Action Button
+        # Status Badge, Favorite & Action Button
         status_lbl, action_btn = self._create_status_and_action_widgets(btn_size=26)
         header_layout.addWidget(status_lbl)
+        header_layout.addWidget(self._create_favorite_button(btn_size=26))
+        header_layout.addWidget(self._create_tag_button(btn_size=26))
         header_layout.addWidget(action_btn)
 
         # Delete button on card
@@ -370,6 +396,10 @@ class GameListItemWidget(QWidget):
         tc_icon = self._get_time_control_icon(game.metadata.time_control)
         tc_widget = self._create_meta_item(tc_icon, speed_display)
         meta_layout.addWidget(tc_widget)
+
+        tags_summary = self._create_tags_summary(game)
+        if tags_summary is not None:
+            meta_layout.addWidget(tags_summary)
 
         # Date
         if game.metadata.date:
@@ -504,6 +534,109 @@ class GameListItemWidget(QWidget):
         self._status_badge = status_lbl
         return status_lbl, action_btn
 
+    def _create_tag_button(self, btn_size: int = 22):
+        tag_btn = Button(
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            icon="tag",
+            icon_position="only",
+            tooltip=tr("history.card.tags_tooltip"),
+            on_click=self._request_tags,
+        )
+        tag_btn.setFixedSize(btn_size, btn_size)
+        tag_btn.setAccessibleName(tr("history.card.tags_tooltip"))
+        self._tag_button = tag_btn
+        return tag_btn
+
+    def _request_tags(self) -> None:
+        game_id = getattr(self._game, "game_id", None)
+        if game_id:
+            self.tags_requested.emit(str(game_id))
+
+    def _create_tags_summary(self, game):
+        tags = [str(tag) for tag in (getattr(game, "tags", ()) or ())]
+        if not tags:
+            return None
+        compact = self.view_mode == "compact"
+        summary = QWidget()
+        Styles.apply_transparent(summary)
+        layout = QHBoxLayout(summary)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3 if compact else 4)
+        for tag in tags[:3]:
+            foreground, background = tag_colors(tag)
+            if compact:
+                display = tag if len(tag) <= 10 else f"{tag[:9]}…"
+                chip = ChipLabel(
+                    display,
+                    foreground=foreground,
+                    background=background,
+                    font_size=9,
+                    weight=500,
+                    padding="0px 4px",
+                    radius=4,
+                    clickable=True,
+                )
+            else:
+                chip = ChipLabel(
+                    f"#{tag}",
+                    foreground=foreground,
+                    background=background,
+                    font_size=10,
+                    weight=600,
+                    padding="1px 6px",
+                    radius=7,
+                    clickable=True,
+                )
+            chip.setToolTip(tr("history.card.tag_filter_tooltip", tag=tag))
+            chip.clicked.connect(
+                lambda name=tag: self.tag_filter_requested.emit(name)
+            )
+            layout.addWidget(chip)
+        summary.setToolTip("\n".join(f"#{tag}" for tag in tags[:3]))
+        return summary
+
+    def _create_favorite_button(self, btn_size: int = 22):
+        favorite_btn = Button(
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            icon_position="only",
+        )
+        favorite_btn.setFixedSize(btn_size, btn_size)
+        favorite_btn.clicked.connect(self._toggle_favorite)
+        self._favorite_button = favorite_btn
+        self._update_favorite_button()
+        return favorite_btn
+
+    def _update_favorite_button(self) -> None:
+        if self._favorite_button is None:
+            return
+        if self._is_favorite:
+            tooltip = tr("history.card.favorite.remove_tooltip")
+            color = Styles.COLOR_STAR_ACTIVE
+        else:
+            tooltip = tr("history.card.favorite.add_tooltip")
+            color = Styles.COLOR_STAR_INACTIVE
+        self._favorite_button.setToolTip(tooltip)
+        self._favorite_button.setAccessibleName(tooltip)
+        self._favorite_button.set_icon_spec(IconSpec("star", color=color))
+
+    def _toggle_favorite(self) -> None:
+        game_id = getattr(self._game, "game_id", None)
+        if not game_id:
+            return
+        self._is_favorite = not self._is_favorite
+        self._update_favorite_button()
+        self.favorite_toggled.emit(str(game_id), self._is_favorite)
+
+    def set_favorite(self, favorite: bool) -> None:
+        """Update the star state without emitting a toggle signal."""
+        favorite = bool(favorite)
+        if favorite == self._is_favorite:
+            return
+        self._is_favorite = favorite
+        self._update_favorite_button()
+
     def set_selection_mode(self, enabled: bool, selected: bool = False) -> None:
         """Show a visual checkbox and hide card actions while bulk-selecting."""
         self._selection_mode = bool(enabled)
@@ -532,6 +665,10 @@ class GameListItemWidget(QWidget):
             self._action_button.setVisible(not enabled)
         if self._delete_button is not None:
             self._delete_button.setVisible(not enabled)
+        if self._favorite_button is not None:
+            self._favorite_button.setVisible(not enabled)
+        if self._tag_button is not None:
+            self._tag_button.setVisible(not enabled)
         self.setToolTip(tr("history.card.select_tooltip") if enabled else "")
 
     def set_selected(self, selected: bool) -> None:

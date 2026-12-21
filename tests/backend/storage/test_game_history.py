@@ -534,6 +534,7 @@ def test_schema_migration_creates_backup_and_sets_user_version(tmp_path):
     assert "white_pieces_hung" in game
     assert "termination_mode" in game
     assert game["analysis_status"] == "not_started"
+    assert game["is_favorite"] == 0
 
 
 def test_tactics_version_changes_require_a_schema_bump():
@@ -541,7 +542,7 @@ def test_tactics_version_changes_require_a_schema_bump():
     from src.backend.analysis.tactics.constants import TACTICS_VERSION
     from src.backend.storage.schema_constants import CURRENT_SCHEMA_VERSION
 
-    assert (TACTICS_VERSION, CURRENT_SCHEMA_VERSION) == (2, 10), (
+    assert (TACTICS_VERSION, CURRENT_SCHEMA_VERSION) == (2, 11), (
         "Bump CURRENT_SCHEMA_VERSION when TACTICS_VERSION changes so the "
         "one-time tactics backfill runs."
     )
@@ -858,6 +859,8 @@ def test_clear_all_data_wipes_games_and_every_cache_table(temp_db):
         pgn_content="1. e4 e5 1-0",
     )
     manager.save_game(game, "1. e4 e5 1-0")
+    manager.create_tag("opening")
+    manager.set_game_tags("keep_me", ["opening"])
     manager.save_explorer_cache("fen_a", '{"moves": []}')
     manager.save_cached_profile("chesscom", "Hikaru", {"username": "Hikaru"})
 
