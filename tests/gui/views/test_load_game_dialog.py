@@ -70,6 +70,47 @@ def test_shell_has_tabs_and_pgn_modes(dialog):
     assert dialog.pgn_mode.value() == "file"
 
 
+def test_scaled_load_game_overlay_fits_its_controls(qtbot, qapp):
+    from PyQt6.QtCore import QPoint
+    from PyQt6.QtWidgets import QWidget
+
+    from src.gui.components import OverlayManager
+    from src.gui.dialogs.load_game_dialog import open_load_game_overlay
+    from src.gui.theme import ThemeManager
+
+    previous_scale = ThemeManager.text_scale()
+    try:
+        ThemeManager.set_text_scale(1.55)
+        host = QWidget()
+        host.resize(1600, 1000)
+        host.show()
+        trigger = QWidget(host)
+        qtbot.addWidget(host)
+
+        open_load_game_overlay(trigger)
+        qapp.processEvents()
+        manager = OverlayManager.for_window(trigger)
+        card = manager.top_card
+        assert card is not None
+        assert card.max_width == ThemeManager.scaled_px(680)
+        online = card.content._online_fetch_panel
+        assert online.form_card.width() == ThemeManager.scaled_px(520)
+        for selector in (online.platform_selector, online.mode_selector):
+            pos = selector.mapTo(card, QPoint(0, 0))
+            assert pos.x() >= 0
+            assert pos.x() + selector.width() <= card.width()
+
+        ThemeManager.set_text_scale(1.0)
+        qapp.processEvents()
+        qapp.processEvents()
+        assert card.max_width == 680
+        assert online.form_card.width() == 520
+        manager.close_top()
+        qapp.processEvents()
+    finally:
+        ThemeManager.set_text_scale(previous_scale)
+
+
 def test_switching_tabs_preserves_pgn_text(dialog):
     dialog.tabs.set_current_index(1)
     dialog.pgn_mode.set_value("text")

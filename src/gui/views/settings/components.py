@@ -32,6 +32,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 
 # Central size tokens for settings controls.
@@ -41,6 +42,7 @@ CONTROL_WIDE = 520
 CONTROL_PATH = 600
 LABEL_WIDTH = 160
 ROW_SPACING = 10
+_MAX_WIDGET_WIDTH = 16777215
 
 # Distinguishes "derive width from the spec" from "no maximum width".
 _UNSET = object()
@@ -55,6 +57,9 @@ class SettingsForm(QWidget):
     def __init__(self, parent=None, label_width: int = LABEL_WIDTH):
         super().__init__(parent)
         self._label_width = label_width
+        self._row_labels: list[Label] = []
+        self._hint_layouts: list[QVBoxLayout] = []
+        self._stacked = False
         self._advanced_rows: list[tuple[Label, QWidget]] = []
         self._advanced_visible = True
         self._forced_visible: set[QWidget] = set()
@@ -64,6 +69,8 @@ class SettingsForm(QWidget):
         self.form.setSpacing(ROW_SPACING)
         self.form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
 
     def add_row(
         self,
@@ -80,8 +87,10 @@ class SettingsForm(QWidget):
         ``inline_hint`` places the description beside the control (as used for
         boolean toggles) instead of stacking it underneath.
         """
-        lbl = Label(label, role=TextRole.BODY)
-        lbl.setFixedWidth(self._label_width)
+        lbl = Label(label, role=TextRole.BODY, wrap=True)
+        lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self._row_labels.append(lbl)
+        self._configure_label(lbl)
 
         wrapper = QWidget()
         Styles.apply_transparent(wrapper)
@@ -110,7 +119,8 @@ class SettingsForm(QWidget):
         else:
             box = QVBoxLayout(wrapper)
             box.setContentsMargins(0, 0, 0, 0)
-            box.setSpacing(3)
+            box.setSpacing(self._hint_spacing())
+            self._hint_layouts.append(box)
             box.addWidget(control)
             if hint_lbl is not None:
                 box.addWidget(hint_lbl)
@@ -152,6 +162,73 @@ class SettingsForm(QWidget):
             shown = self._advanced_visible or wrapper in self._forced_visible
             lbl.setVisible(shown)
             wrapper.setVisible(shown)
+
+    def _label_px(self) -> int:
+        return ThemeManager.scaled_px(self._label_width, minimum=1)
+
+    @staticmethod
+    def _hint_spacing() -> int:
+        return ThemeManager.scaled_px(10, minimum=1)
+
+    def _row_wrap_threshold(self) -> int:
+        return ThemeManager.scaled_px(
+            self._label_width + CONTROL_DEFAULT + ROW_SPACING + 24,
+            minimum=1,
+        )
+
+    def _stacked_label_max_width(self) -> int:
+        if self.width() <= 0:
+            return _MAX_WIDGET_WIDTH
+        margins = self.form.contentsMargins()
+        return max(1, self.width() - margins.left() - margins.right())
+
+    def _configure_label(self, label: Label) -> None:
+        if self._stacked:
+            label.setMinimumWidth(0)
+            label.setMaximumWidth(self._stacked_label_max_width())
+            # QLabel caches its size hint from the last constrained width:
+            # re-assert wrapping so the natural wrapped width is recomputed.
+            label.setWordWrap(False)
+            label.setWordWrap(True)
+            label.updateGeometry()
+        else:
+            label.setFixedWidth(self._label_px())
+
+    def _apply_responsive_layout(self) -> None:
+        """Stack labels above fields when the panel cannot fit two columns."""
+        width = self.width()
+        stacked = width > 0 and width < self._row_wrap_threshold()
+        if stacked != self._stacked:
+            self._stacked = stacked
+            self.form.setRowWrapPolicy(
+                QFormLayout.RowWrapPolicy.WrapAllRows
+                if stacked
+                else QFormLayout.RowWrapPolicy.DontWrapRows
+            )
+            for label in self._row_labels:
+                self._configure_label(label)
+            self.form.invalidate()
+            self.updateGeometry()
+        elif stacked:
+            max_width = self._stacked_label_max_width()
+            for label in self._row_labels:
+                if label.maximumWidth() != max_width:
+                    label.setMaximumWidth(max_width)
+            self.form.invalidate()
+
+    def _on_theme_changed(self, *_args) -> None:
+        for label in self._row_labels:
+            self._configure_label(label)
+        spacing = self._hint_spacing()
+        for box in self._hint_layouts:
+            box.setSpacing(spacing)
+        self._apply_responsive_layout()
+        self.form.invalidate()
+        self.updateGeometry()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._apply_responsive_layout()
 
     def refresh_styles(self) -> None:
         """Labels follow the global stylesheet; retained for call-site compatibility."""

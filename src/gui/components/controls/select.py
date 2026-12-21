@@ -206,8 +206,10 @@ class _SelectPopup(QFrame):
     option_activated = pyqtSignal(int)
     dismissed = pyqtSignal()
 
-    def __init__(self) -> None:
-        super().__init__(None, Qt.WindowType.Popup)
+    def __init__(self, parent: QWidget | None = None) -> None:
+        # A transient parent keeps the popup in the owner's window group on
+        # macOS; a parentless popup can pull the app out of native full screen.
+        super().__init__(parent, Qt.WindowType.Popup)
         self.setObjectName("SelectPopup")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
@@ -720,7 +722,7 @@ class Select(QWidget):
 
     def _ensure_popup(self) -> _SelectPopup:
         if self._popup is None:
-            self._popup = _SelectPopup()
+            self._popup = _SelectPopup(self)
             self._popup.option_activated.connect(self._on_popup_selected)
             self._popup.dismissed.connect(self.hidePopup)
         return self._popup

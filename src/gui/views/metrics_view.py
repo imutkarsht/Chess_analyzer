@@ -89,8 +89,8 @@ class MetricsWidget(QWidget):
     drill_down_closed = pyqtSignal()
     dashboard_ready = pyqtSignal()
 
-    def __init__(self, config_manager, history_manager):
-        super().__init__()
+    def __init__(self, config_manager, history_manager, parent: QWidget | None = None):
+        super().__init__(parent)
         self.config_manager = config_manager
         self.history_manager = history_manager
         self.usernames = []

@@ -669,8 +669,14 @@ def test_dashboard_applies_saved_chart_order(qapp, qtbot):
     assert widget.charts_layout.itemAt(1).widget() is ai_card
 
 
-def test_metrics_widget_smart_invalidation_and_filter_cache(qapp, qtbot):
+def test_metrics_widget_smart_invalidation_and_filter_cache(qapp, qtbot, monkeypatch):
     """Test that MetricsWidget dirty flag avoids redundant recalculations and caches filter states."""
+    # Run the stats worker synchronously; a real QThread with a hard waitUntil
+    # timeout flakes on loaded CI runners even after the worker has finished.
+    monkeypatch.setattr(
+        "src.gui.views.metrics_view.StatsWorker.start",
+        lambda self: self.run(),
+    )
     mock_config = make_config(
         metrics_card_order=[], chesscom_username="PlayerA", lichess_username=""
     )

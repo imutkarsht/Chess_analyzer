@@ -15,10 +15,11 @@ without rebuilding per-widget stylesheets.
 
 from __future__ import annotations
 
+import math
 from enum import StrEnum
 
 from PyQt6.QtCore import QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from src.gui.icons import IconSpec, IconStyleManager, icon_qicon
@@ -123,7 +124,7 @@ class Button(QPushButton):
             self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         if icon_position == "only":
             self.setText("")
-        self._sync_minimum_height()
+        self._sync_minimum_size()
 
         # Theme/accent changes must retint the icon and regenerate the QSS even
         # when a parent widget forgets to call refresh_styles().
@@ -163,7 +164,7 @@ class Button(QPushButton):
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt override
         super().setText(text)
-        self._sync_minimum_height()
+        self._sync_minimum_size()
 
     def set_accent(self, accent: str | None) -> None:
         """Override the palette accent for this instance only."""
@@ -191,6 +192,13 @@ class Button(QPushButton):
     def set_icon_spec(self, icon: QIcon | str | IconSpec | None) -> None:
         self._icon_spec = icon
         self._apply_icon()
+        self._sync_minimum_size()
+
+    def set_icon_size(self, size: int | None) -> None:
+        """Override the icon edge length (typically for scaled navigation rails)."""
+        self._icon_size_override = size
+        self._apply_icon()
+        self._sync_minimum_size()
 
     def is_loading(self) -> bool:
         return self._loading
@@ -242,7 +250,7 @@ class Button(QPushButton):
             self._apply_style_overrides()
         self.style().unpolish(self)
         self.style().polish(self)
-        self._sync_minimum_height()
+        self._sync_minimum_size()
         self._apply_icon()
 
     def _effective_font(self) -> QFont:
@@ -255,15 +263,36 @@ class Button(QPushButton):
         font.setPixelSize(ThemeManager.scaled_px(base_font_px))
         return font
 
-    def _sync_minimum_height(self) -> None:
+    def _sync_minimum_size(self) -> None:
+        """Keep text, icon, and padding inside the button at any font scale."""
         spec = _SIZE_SPECS[self._size]
         base_height = ThemeManager.scaled_px(spec["height"])
         if self._icon_position == "only":
             self.setFixedSize(base_height, base_height)
             return
-        text_height = ThemeManager.measure_text_height(self._effective_font(), self.text())
+        font = self._effective_font()
+        text = self.text()
+        text_height = ThemeManager.measure_text_height(font, text)
+        text_width = 0
+        if text:
+            metrics = QFontMetrics(font)
+            text_width = max(
+                metrics.horizontalAdvance(text),
+                math.ceil(metrics.tightBoundingRect(text).width()),
+            )
+        icon_width = 0
+        if self._icon_spec is not None or self._loading or not self.icon().isNull():
+            side = self._icon_pixel_size()
+            icon_width = side + max(3, side // 4)
+        pad_h = ThemeManager.scaled_px(spec["pad_h"], minimum=1)
         chrome = 2 * ThemeManager.scaled_px(spec["pad_v"], minimum=1) + 2
         self.setMinimumHeight(max(base_height, text_height + chrome))
+        if text:
+            self.setMinimumWidth(text_width + icon_width + 2 * pad_h + 2)
+        else:
+            # Icon-only layouts (e.g. a collapsed sidebar) may need to shrink
+            # below the full horizontal padding.
+            self.setMinimumWidth(0)
 
     def _publish_style_properties(self) -> None:
         self.setProperty("btnVariant", self._variant.value)

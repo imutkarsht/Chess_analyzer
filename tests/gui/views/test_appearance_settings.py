@@ -1,6 +1,7 @@
 """Appearance cards: board display, layout, theme, and sound controls."""
 
 import pytest
+from PyQt6.QtCore import QEvent, QObject
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QColorDialog
 
@@ -11,6 +12,30 @@ from src.gui.views.settings.sound_settings import SoundSettings
 from src.gui.views.settings.theme_accent_settings import ThemeAccentSettings
 from src.gui.views.settings.window_layout_settings import WindowLayoutSettings
 from tests.support.fakes import make_config
+
+
+class _TopLevelShowWatcher(QObject):
+    def __init__(self):
+        super().__init__()
+        self.shown: list[object] = []
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Show and obj.isWindow():
+            self.shown.append(obj)
+        return False
+
+
+def test_board_settings_never_shows_a_stray_top_level_window(qapp):
+    """Gallery swatches must be parented before show so macOS stays full screen."""
+    watcher = _TopLevelShowWatcher()
+    qapp.installEventFilter(watcher)
+    try:
+        widget = BoardPiecesSettings(make_config())
+        qapp.processEvents()
+    finally:
+        qapp.removeEventFilter(watcher)
+    assert watcher.shown == []
+    widget.deleteLater()
 
 
 def test_board_display_toggles_reflect_saved_config(qapp):

@@ -85,6 +85,7 @@ from src.gui.components.feedback.tooltip import (
     format_state,
     tooltip_for,
 )
+from src.gui.components.layout.flow_layout import FlowLayout
 from src.gui.components.layout.masonry_layout import MasonryLayout
 from src.gui.components.layout.sidebar import Sidebar
 from src.gui.components.layout.stats_layout import StatsLayout
@@ -148,6 +149,7 @@ __all__ = [
     'EngineScoreBadge',
     'FadedStackedWidget',
     'FilterChip',
+    'FlowLayout',
     'FormField',
     'GameListItemWidget',
     'GameListWidget',

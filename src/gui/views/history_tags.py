@@ -5,10 +5,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from PyQt6.QtCore import QEvent, QRect, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QHBoxLayout,
-    QLayout,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -20,6 +19,7 @@ from src.gui.components import (
     ButtonSize,
     ButtonVariant,
     ChipLabel,
+    FlowLayout,
     Input,
     InputSize,
     InputVariant,
@@ -29,113 +29,6 @@ from src.gui.components import (
 )
 from src.gui.utils.tag_colors import tag_colors
 from src.i18n import tr
-
-
-class FlowLayout(QLayout):
-    """Left-to-right wrapping layout for variable-width tag chips."""
-
-    def __init__(
-        self,
-        parent: QWidget | None = None,
-        *,
-        horizontal_spacing: int = 6,
-        vertical_spacing: int = 6,
-    ) -> None:
-        super().__init__(parent)
-        self._items: list = []
-        self._h_space = horizontal_spacing
-        self._v_space = vertical_spacing
-        self.setContentsMargins(0, 0, 0, 0)
-
-    def addItem(self, item) -> None:  # noqa: N802 - Qt override
-        self._items.append(item)
-
-    def count(self) -> int:
-        return len(self._items)
-
-    def itemAt(self, index: int):  # noqa: N802 - Qt override
-        if 0 <= index < len(self._items):
-            return self._items[index]
-        return None
-
-    def takeAt(self, index: int):  # noqa: N802 - Qt override
-        if 0 <= index < len(self._items):
-            return self._items.pop(index)
-        return None
-
-    def expandingDirections(self):  # noqa: N802 - Qt override
-        return Qt.Orientation(0)
-
-    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt override
-        return True
-
-    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt override
-        return self._do_layout(QRect(0, 0, width, 0), test_only=True)
-
-    def setGeometry(self, rect: QRect) -> None:  # noqa: N802 - Qt override
-        super().setGeometry(rect)
-        self._do_layout(rect, test_only=False)
-
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        return self.minimumSize()
-
-    def minimumSize(self) -> QSize:  # noqa: N802 - Qt override
-        size = QSize()
-        for item in self._items:
-            widget = item.widget()
-            if widget is not None and widget.isHidden():
-                continue
-            size = size.expandedTo(item.sizeHint())
-        margins = self.contentsMargins()
-        return size + QSize(
-            margins.left() + margins.right(),
-            margins.top() + margins.bottom(),
-        )
-
-    def _do_layout(self, rect: QRect, *, test_only: bool) -> int:
-        margins = self.contentsMargins()
-        effective = rect.adjusted(
-            margins.left(),
-            margins.top(),
-            -margins.right(),
-            -margins.bottom(),
-        )
-        x = effective.x()
-        y = effective.y()
-        line_height = 0
-        for item in self._items:
-            widget = item.widget()
-            if widget is not None and widget.isHidden():
-                continue
-            hint = item.sizeHint()
-            if widget is not None and bool(widget.property("fullRow")):
-                if x > effective.x():
-                    y += line_height + self._v_space
-                    x = effective.x()
-                    line_height = 0
-                width = max(effective.width(), 1)
-                height = hint.height()
-                if widget.hasHeightForWidth():
-                    height = max(height, widget.heightForWidth(width))
-                if not test_only:
-                    item.setGeometry(QRect(effective.x(), y, width, height))
-                y += height + self._v_space
-                x = effective.x()
-                line_height = 0
-                continue
-            if x > effective.x() and x + hint.width() > effective.right() + 1:
-                x = effective.x()
-                y += line_height + self._v_space
-                line_height = 0
-            if not test_only:
-                item.setGeometry(
-                    QRect(x, y, hint.width(), hint.height())
-                )
-            x += hint.width() + self._h_space
-            line_height = max(line_height, hint.height())
-        if line_height == 0 and y > effective.y():
-            y -= self._v_space
-        return y + line_height - rect.y() + margins.bottom()
 
 
 class TagPickerPanel(QWidget):
@@ -542,4 +435,4 @@ class TagPickerPanel(QWidget):
         self._rebuild()
 
 
-__all__ = ["FlowLayout", "TagPickerPanel"]
+__all__ = ["TagPickerPanel"]

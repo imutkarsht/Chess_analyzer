@@ -22,6 +22,7 @@ from src.gui.components import (
     CardSize,
     CardVariant,
     DatePicker,
+    FlowLayout,
     FormField,
     IconLabel,
     Input,
@@ -217,22 +218,29 @@ class OnlineFetchPanel(QWidget):
                 QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
             )
 
-        toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(0, 0, 0, 0)
-        toolbar.setSpacing(12)
-        toolbar.addWidget(self.platform_selector)
-        toolbar.addWidget(self.mode_selector)
-        toolbar.addStretch(1)
-        controls.addLayout(toolbar)
+        self.toolbar_host = QWidget(self.controls_widget)
+        toolbar_policy = QSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        toolbar_policy.setHeightForWidth(True)
+        self.toolbar_host.setSizePolicy(toolbar_policy)
+        self.toolbar_layout = FlowLayout(
+            self.toolbar_host,
+            horizontal_spacing=12,
+            vertical_spacing=8,
+        )
+        self.toolbar_layout.addWidget(self.platform_selector)
+        self.toolbar_layout.addWidget(self.mode_selector)
+        controls.addWidget(self.toolbar_host)
 
-        # Form card, capped and centered.
+        # Form card, capped and centered; scales with the UI text zoom.
         self.form_card = Card(
             variant=CardVariant.DEFAULT,
             size=CardSize.MD,
             padding=20,
             spacing=16,
             radius=12,
-            width=520,
+            width=ThemeManager.scaled_px(520),
             object_name="FetchCard",
         )
         card = self.form_card.body_layout
@@ -439,6 +447,10 @@ class OnlineFetchPanel(QWidget):
         """Chrome and label typography are global; re-tint the state icons."""
         self._error_icon.set_icon("exclamation-circle")
         self._empty_icon.set_icon("search")
+        if hasattr(self, "form_card"):
+            self.form_card.setFixedWidth(ThemeManager.scaled_px(520))
+            self.form_card.updateGeometry()
+            self.controls_widget.updateGeometry()
 
     # ------------------------------------------------------------------
     # Form state

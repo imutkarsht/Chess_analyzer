@@ -414,7 +414,10 @@ class BoardPiecesSettings(QGroupBox):
         board_texture = normalize_board_texture(self.config_manager.board_texture)
         strength = self._texture_strength()
         for name in BOARD_THEMES:
-            button = QPushButton()
+            # Parent immediately: a parentless QPushButton is a top-level
+            # window, and showing one during Settings build pulls macOS out of
+            # native full screen.
+            button = QPushButton(self)
             button.setObjectName("BoardSwatch")
             button.setCheckable(True)
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -627,13 +630,13 @@ class BoardPiecesSettings(QGroupBox):
         while self.gallery_layout.count():
             self.gallery_layout.takeAt(0)
         for index, item in enumerate(items):
-            item.show()
             self.gallery_layout.addWidget(
                 item,
                 index // columns,
                 index % columns,
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
             )
+            item.show()
 
     def _render_gallery(self) -> None:
         active = self.tabs.current_index()

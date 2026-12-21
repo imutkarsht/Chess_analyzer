@@ -8,9 +8,12 @@ from PyQt6.QtWidgets import QHBoxLayout, QSlider, QWidget
 
 from src.gui.components.controls.button import Button, ButtonSize, ButtonVariant
 from src.gui.components.display.label import Label
-from src.gui.theme import Motion, MotionPresets
+from src.gui.theme import Motion, MotionPresets, ThemeManager
 from src.gui.theme.typography import TextRole
 from src.i18n import tr
+
+_STEP_BUTTON_BASE_PX = 28
+_VALUE_LABEL_BASE_PX = 44
 
 
 class SliderCounter(QWidget):
@@ -73,12 +76,10 @@ class SliderCounter(QWidget):
         )
         self.minus_btn.setObjectName("SliderStepButton")
         self.minus_btn.setAccessibleName(tr("controls.slider.decrease"))
-        self.minus_btn.setFixedSize(28, 28)
 
         self.value_label = Label("0", role=TextRole.BODY, weight=700)
         self.value_label.setObjectName("SliderValue")
         self.value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.value_label.setFixedWidth(44)
 
         self.plus_btn = Button(
             variant=ButtonVariant.HOLLOW,
@@ -91,7 +92,6 @@ class SliderCounter(QWidget):
         )
         self.plus_btn.setObjectName("SliderStepButton")
         self.plus_btn.setAccessibleName(tr("controls.slider.increase"))
-        self.plus_btn.setFixedSize(28, 28)
 
         counter_layout.addWidget(self.minus_btn)
         counter_layout.addWidget(self.value_label)
@@ -103,7 +103,22 @@ class SliderCounter(QWidget):
         self.slider.sliderReleased.connect(self.editingFinished.emit)
         self.slider.sliderPressed.connect(self._stop_value_animation)
 
+        ThemeManager.instance().theme_changed.connect(self.refresh_styles)
         self.refresh_styles()
+
+    def _apply_scaled_sizes(self) -> None:
+        """Match the step buttons and value slot to the active text scale."""
+        side = ThemeManager.scaled_px(_STEP_BUTTON_BASE_PX, minimum=1)
+        self.minus_btn.setFixedSize(side, side)
+        self.plus_btn.setFixedSize(side, side)
+        # Force the parent row to re-measure when zoom changes at runtime.
+        self.setMinimumHeight(side)
+        self.value_label.setMinimumWidth(
+            ThemeManager.scaled_px(_VALUE_LABEL_BASE_PX, minimum=1)
+        )
+        layout = self.layout()
+        if layout is not None:
+            layout.invalidate()
 
     def _on_slider_changed(self, val):
         actual_val = val / self._scale
@@ -203,9 +218,11 @@ class SliderCounter(QWidget):
     def setText(self, val_str: str):
         self.setValue(val_str)
 
-    def refresh_styles(self):
-        """Inputs self-refresh via theme signals; nothing to rebuild here."""
-        return
+    def refresh_styles(self, *_args):
+        """Re-apply scaled control metrics after theme or text-scale changes."""
+        if hasattr(self, "minus_btn"):
+            self._apply_scaled_sizes()
+            self.updateGeometry()
 
 
 __all__ = ["SliderCounter"]

@@ -131,10 +131,12 @@ def test_mainwindow_lifecycle_and_page_switch(qapp, qtbot, monkeypatch):
     window._do_switch_page(PAGE_SETTINGS, user_initiated=False)
     assert window._settings_view is not None
     assert window.stack.widget(PAGE_SETTINGS) is window._settings_view
+    assert window._settings_view.parent() is window.stack
     settings_view = window._settings_view
     window._do_switch_page(PAGE_SETTINGS, user_initiated=False)
     assert window._settings_view is settings_view
     assert window._ensure_metrics_view() is True
+    assert window.metrics_view.parent() is window.stack
     assert window._ensure_metrics_view() is False
 
     classifier = MagicMock()

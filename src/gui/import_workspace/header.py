@@ -53,20 +53,20 @@ class ImportHeader(QFrame):
         self.badge_count = StatusBadge(
             trn("import.header.game_count", 0, count=0),
             TextTone.ACCENT,
-            variant="quiet",
-            font_size=11,
+            variant="tonal",
+            font_size=13,
             weight=700,
-            padding="4px 10px",
-            radius=10,
+            padding="7px 14px",
+            radius=12,
         )
         self.badge_saved = StatusBadge(
             tr("import.header.in_history", count=0),
             TextTone.SECONDARY,
-            variant="quiet",
-            font_size=11,
+            variant="tonal",
+            font_size=13,
             weight=600,
-            padding="4px 10px",
-            radius=10,
+            padding="7px 14px",
+            radius=12,
         )
         layout.addWidget(self.badge_count)
         layout.addWidget(self.badge_saved)
