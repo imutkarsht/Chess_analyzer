@@ -2,18 +2,29 @@ import os
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
+    QButtonGroup,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
 )
 
-from src.constants import DEFAULT_ACCENT, DEFAULT_BOARD_THEME, PROVIDERS
+from src.config.analysis_presets import DEFAULT_PRESET, PRESETS
+from src.constants import (
+    DEFAULT_ACCENT,
+    DEFAULT_BOARD_THEME,
+    DEFAULT_UI_TEXT_SCALE,
+    PROVIDERS,
+    UI_TEXT_SCALE_PRESETS,
+)
 from src.gui.components import (
+    AccentSwatch,
     Button,
     ButtonSize,
     ButtonVariant,
     Card,
+    CardGroup,
     CardSize,
     CardVariant,
     IconLabel,
@@ -25,11 +36,22 @@ from src.gui.components import (
     Select,
     TextRole,
     TextTone,
+    ThemeCard,
 )
 from src.gui.icons import HAS_QTAWESOME
 from src.gui.styles import Styles
-from src.gui.theme import ThemeManager
+from src.gui.theme import ACCENT_PRESETS, DARK, LIGHT, ThemeManager
 from src.gui.utils.assets import app_logo_path
+from src.gui.views.settings.analysis_preset_settings import AnalysisPresetCard
+from src.gui.views.settings.board_preview import BoardThemePreview
+from src.gui.views.settings.theme_gallery import (
+    _BASE_THEME_IDS,
+    _SYSTEM_THEME,
+    _THEME_ORDER,
+    _bundle_description,
+    _bundle_display_name,
+    _bundle_mode_label,
+)
 from src.i18n import tr
 
 
@@ -53,6 +75,15 @@ _PROVIDER_KEY_PH_FNS = {
 
 _PROVIDER_MODEL_PH_FNS = {
     "custom": lambda: tr("settings.api.provider.custom.model_placeholder"),
+}
+
+_TEXT_SCALE_LABEL_FNS = {
+    "90": lambda: tr("settings.ui_text_scale.choice.90"),
+    "100": lambda: tr("settings.ui_text_scale.choice.100"),
+    "115": lambda: tr("settings.ui_text_scale.choice.115"),
+    "125": lambda: tr("settings.ui_text_scale.choice.125"),
+    "140": lambda: tr("settings.ui_text_scale.choice.140"),
+    "155": lambda: tr("settings.ui_text_scale.choice.155"),
 }
 
 
@@ -127,7 +158,7 @@ def build_welcome_page(wizard) -> QWidget:
     layout.addWidget(subtitle)
 
     btn_space = QWidget()
-    btn_space.setFixedHeight(12)
+    btn_space.setFixedHeight(8)
     layout.addWidget(btn_space)
 
     wizard.get_started_btn = Button(
@@ -218,11 +249,32 @@ def build_profile_page(wizard) -> QWidget:
     return page
 
 
+def _theme_preview_colors(mode: str) -> list[str]:
+    if mode == _SYSTEM_THEME:
+        accent = ThemeManager.accent()
+        light = LIGHT.with_accent(accent)
+        dark = DARK.with_accent(accent)
+        return [light.background, dark.background, light.surface, dark.surface, accent]
+    palette = ThemeManager.preview_palette(mode)
+    if palette is None:
+        return []
+    return [palette.background, palette.surface, palette.accent]
+
+
+def _wizard_theme_label(mode: str) -> str:
+    if mode == _SYSTEM_THEME:
+        return tr("settings.theme_gallery.system_title")
+    bundle = ThemeManager.registered_bundles().get(mode)
+    if bundle is not None:
+        return _bundle_display_name(bundle)
+    return mode.replace("_", " ").title()
+
+
 def build_appearance_page(wizard) -> QWidget:
     page = QWidget()
     page.setObjectName("wizardPage")
     layout = QVBoxLayout(page)
-    layout.setContentsMargins(50, 30, 50, 30)
+    layout.setContentsMargins(44, 22, 44, 20)
     layout.setSpacing(10)
 
     heading = Label(tr("wizard.appearance.title"), role=TextRole.SECTION_TITLE)
@@ -236,100 +288,228 @@ def build_appearance_page(wizard) -> QWidget:
     )
     layout.addWidget(helper)
 
-    card = _wizard_card("appearanceCard", padding=16, spacing=12)
-    card_layout = card.body_layout
+    # Compact visual theme picker (System + Base + Built-in bundles)
+    theme_card = _wizard_card("appearanceCard", padding=(14, 12), spacing=10)
+    theme_layout = theme_card.body_layout
 
-    # App theme mode (Dark / Light / System)
     mode_lbl = Label(tr("wizard.appearance.app_theme"), role=TextRole.BODY, weight=600)
-    card_layout.addWidget(mode_lbl)
+    theme_layout.addWidget(mode_lbl)
 
-    wizard.wizard_theme_mode_combo = Select()
-    wizard.wizard_theme_mode_combo.addItem(tr("wizard.appearance.theme_system"), "system")
-    wizard.wizard_theme_mode_combo.addItem(tr("wizard.appearance.theme_dark"), "dark")
-    wizard.wizard_theme_mode_combo.addItem(tr("wizard.appearance.theme_light"), "light")
-    wizard.wizard_theme_mode_combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-    wizard.wizard_theme_mode_combo.currentIndexChanged.connect(lambda: _on_theme_mode_changed(wizard))
-    card_layout.addWidget(wizard.wizard_theme_mode_combo)
+    wizard.wizard_theme_group = CardGroup(mode="single", parent=theme_card)
+    wizard.wizard_theme_cards: dict[str, ThemeCard] = {}
 
-    theme_lbl = Label(tr("settings.board_theme.label"), role=TextRole.BODY, weight=600)
-    card_layout.addWidget(theme_lbl)
+    bundles = ThemeManager.registered_bundles()
+    entries: list[tuple[str, str, str, str]] = [
+        (
+            _SYSTEM_THEME,
+            tr("settings.theme_gallery.system_title"),
+            tr("settings.theme_gallery.system_badge"),
+            tr("settings.theme_gallery.system_description"),
+        ),
+    ]
+    for bundle_id in _BASE_THEME_IDS:
+        bundle = bundles.get(bundle_id)
+        if bundle is not None:
+            entries.append(
+                (
+                    bundle.id,
+                    _bundle_display_name(bundle),
+                    _bundle_mode_label(bundle),
+                    _bundle_description(bundle),
+                )
+            )
+    for bundle_id in _THEME_ORDER:
+        bundle = bundles.get(bundle_id)
+        if bundle is not None:
+            entries.append(
+                (
+                    bundle.id,
+                    _bundle_display_name(bundle),
+                    _bundle_mode_label(bundle),
+                    _bundle_description(bundle),
+                )
+            )
+
+    grid = QGridLayout()
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(10)
+    grid.setVerticalSpacing(8)
+    columns = 3
+    for idx, (value, title, mode_label, description) in enumerate(entries):
+        card = ThemeCard(
+            value,
+            title,
+            mode_label,
+            description,
+            _theme_preview_colors(value),
+            theme_card,
+        )
+        card.setMinimumWidth(210)
+        wizard.wizard_theme_cards[value] = card
+        wizard.wizard_theme_group.add_card(card, value)
+        grid.addWidget(card, idx // columns, idx % columns)
+    theme_layout.addLayout(grid)
+
+    wizard.wizard_theme_group.card_clicked.connect(
+        lambda theme_id: _on_theme_mode_changed(wizard, theme_id)
+    )
+    layout.addWidget(theme_card)
+
+    # Bottom row: Live Board Preview + Board/Text Scale/Accent controls
+    details_card = _wizard_card("appearanceDetailsCard", padding=(14, 12), spacing=10)
+    details_row = QHBoxLayout()
+    details_row.setContentsMargins(0, 0, 0, 0)
+    details_row.setSpacing(16)
+
+    wizard.wizard_board_preview = BoardThemePreview(details_card)
+    wizard.wizard_board_preview.setFixedSize(112, 112)
+    details_row.addWidget(wizard.wizard_board_preview, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    controls_col = QVBoxLayout()
+    controls_col.setContentsMargins(0, 0, 0, 0)
+    controls_col.setSpacing(8)
+
+    top_selects = QHBoxLayout()
+    top_selects.setSpacing(12)
+
+    board_col = QVBoxLayout()
+    board_col.setSpacing(4)
+    board_col.addWidget(Label(tr("settings.board_theme.label"), role=TextRole.BODY, weight=600))
     wizard.wizard_theme_combo = Select()
     wizard.wizard_theme_combo.addItems(list(Styles.BOARD_THEMES.keys()))
     wizard.wizard_theme_combo.setCurrentText(DEFAULT_BOARD_THEME)
     wizard.wizard_theme_combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-    card_layout.addWidget(wizard.wizard_theme_combo)
+    wizard.wizard_theme_combo.currentTextChanged.connect(
+        lambda name: _update_board_preview(wizard, name)
+    )
+    board_col.addWidget(wizard.wizard_theme_combo)
+    top_selects.addLayout(board_col, 1)
 
-    accent_lbl = Label(tr("wizard.appearance.accent_color"), role=TextRole.BODY, weight=600)
-    card_layout.addWidget(accent_lbl)
+    scale_col = QVBoxLayout()
+    scale_col.setSpacing(4)
+    scale_col.addWidget(Label(tr("settings.ui_text_scale.label"), role=TextRole.BODY, weight=600))
+    wizard.wizard_text_scale_combo = Select()
+    for pct in UI_TEXT_SCALE_PRESETS:
+        label_fn = _TEXT_SCALE_LABEL_FNS.get(pct)
+        wizard.wizard_text_scale_combo.addItem(
+            label_fn() if label_fn else f"{pct}%", pct
+        )
+    wizard.wizard_text_scale_combo.setCurrentIndex(
+        max(0, UI_TEXT_SCALE_PRESETS.index(DEFAULT_UI_TEXT_SCALE))
+    )
+    wizard.wizard_text_scale_combo.currentIndexChanged.connect(
+        lambda: _on_text_scale_changed(wizard)
+    )
+    scale_col.addWidget(wizard.wizard_text_scale_combo)
+    top_selects.addLayout(scale_col, 1)
+    controls_col.addLayout(top_selects)
 
+    controls_col.addWidget(Label(tr("wizard.appearance.accent_color"), role=TextRole.BODY, weight=600))
     accent_row = QHBoxLayout()
-    wizard.wizard_accent_btn = Button(
-        variant=ButtonVariant.FILLED,
-        align="left",
-        on_click=lambda: _pick_accent_color(wizard),
-    )
-    _apply_min_height(wizard.wizard_accent_btn, 38)
-    accent_row.addWidget(wizard.wizard_accent_btn, 1)
+    accent_row.setContentsMargins(0, 2, 0, 0)
+    accent_row.setSpacing(10)
+    wizard.wizard_accent_group = QButtonGroup(details_card)
+    wizard.wizard_accent_group.setExclusive(True)
+    wizard.wizard_accent_swatches: dict[str, AccentSwatch] = {}
+    runtime_mode = ThemeManager.mode()
+    for preset in ACCENT_PRESETS:
+        swatch = AccentSwatch(preset.color(runtime_mode), preset.name, details_card)
+        wizard.wizard_accent_group.addButton(swatch)
+        swatch.clicked.connect(
+            lambda _checked=False, choice=preset: _apply_accent(
+                wizard, choice.color(ThemeManager.mode()), mode="custom"
+            )
+        )
+        accent_row.addWidget(swatch)
+        wizard.wizard_accent_swatches[preset.name] = swatch
 
-    # Reset button
     wizard.wizard_reset_accent_btn = Button(
-        tr("wizard.appearance.reset_accent_btn"),
-        ButtonVariant.FILLED,
+        tr("settings.theme_accent.system_accent_btn"),
+        ButtonVariant.GHOST,
+        ButtonSize.SM,
+        checkable=True,
+        tooltip=tr("settings.theme_accent.system_accent_tooltip"),
         on_click=lambda: _reset_accent_color(wizard),
+        parent=details_card,
     )
-    _apply_min_height(wizard.wizard_reset_accent_btn, 38)
+    accent_row.addSpacing(8)
     accent_row.addWidget(wizard.wizard_reset_accent_btn)
+    accent_row.addStretch(1)
+    controls_col.addLayout(accent_row)
 
-    card_layout.addLayout(accent_row)
-    layout.addWidget(card)
+    details_row.addLayout(controls_col, 1)
+    details_card.body_layout.addLayout(details_row)
+    layout.addWidget(details_card)
 
     wizard.wizard_accent_color = DEFAULT_ACCENT
     wizard.wizard_accent_mode = "system"
+    wizard.wizard_theme_mode = _SYSTEM_THEME
+    wizard.wizard_theme_group.set_selected_ids([_SYSTEM_THEME], emit=False)
     _apply_accent_button_style(wizard, wizard.wizard_accent_color, wizard.wizard_accent_mode)
+    _update_board_preview(wizard, DEFAULT_BOARD_THEME)
     layout.addStretch()
     return page
 
 
-def _on_theme_mode_changed(wizard):
-    idx = wizard.wizard_theme_mode_combo.currentIndex()
-    mode = wizard.wizard_theme_mode_combo.itemData(idx) or "system"
-    wizard.settings["theme_mode"] = mode
-    from src.gui.theme import ThemeManager
-    ThemeManager.set_theme_mode(mode)
+def _update_board_preview(wizard, board_theme: str) -> None:
+    if not hasattr(wizard, "wizard_board_preview"):
+        return
+    cfg = wizard.config_manager
+    wizard.wizard_board_preview.set_themes(
+        board_theme,
+        getattr(cfg, "piece_theme", "Standard"),
+        getattr(cfg, "board_texture", None),
+        getattr(cfg, "board_texture_strength", None),
+    )
+
+
+def _on_text_scale_changed(wizard) -> None:
+    if getattr(wizard, "_populating", False):
+        return
+    pct = wizard.wizard_text_scale_combo.currentData() or DEFAULT_UI_TEXT_SCALE
+    wizard.settings["ui_text_scale"] = str(pct)
+    ThemeManager.set_text_scale(int(pct) / 100.0)
+
+
+def _on_theme_mode_changed(wizard, mode: str) -> None:
+    selected = mode or _SYSTEM_THEME
+    wizard.wizard_theme_mode = selected
+    wizard.settings["theme_mode"] = selected
+    ThemeManager.set_theme_mode(selected)
     wizard.refresh_accent()
 
 
-def _pick_accent_color(wizard):
-    from PyQt6.QtGui import QColor
-    from PyQt6.QtWidgets import QColorDialog
-    color = QColorDialog.getColor(
-        initial=QColor(wizard.wizard_accent_color),
-        parent=wizard,
-        title=tr("settings.theme_accent.color_dialog_title"),
-    )
-    if color.isValid():
-        _apply_accent(wizard, color.name(), mode="custom")
+def _refresh_wizard_theme_swatches(wizard) -> None:
+    cards = getattr(wizard, "wizard_theme_cards", {})
+    for value, card in cards.items():
+        card.set_swatches(_theme_preview_colors(value))
+    swatches = getattr(wizard, "wizard_accent_swatches", {})
+    mode = ThemeManager.mode()
+    for preset in ACCENT_PRESETS:
+        swatch = swatches.get(preset.name)
+        if swatch is not None:
+            swatch.set_color(preset.color(mode))
 
 
 def _reset_accent_color(wizard):
-    from src.gui.theme import ThemeManager
     ThemeManager.set_accent_mode("system")
     detected = ThemeManager.accent() or DEFAULT_ACCENT
     _apply_accent(wizard, detected, mode="system")
 
 
 def _apply_accent_button_style(wizard, hex_code: str, mode: str):
-    if not hasattr(wizard, "wizard_accent_btn"):
-        return
-    btn = wizard.wizard_accent_btn
-    if mode == "custom":
-        btn.set_variant(ButtonVariant.PRIMARY)
-        btn.set_accent(hex_code)
-        btn.setText(hex_code)
-    else:
-        btn.set_variant(ButtonVariant.FILLED)
-        btn.set_accent(None)
-        btn.setText(tr("wizard.appearance.system_accent_btn"))
+    swatches = getattr(wizard, "wizard_accent_swatches", {})
+    reset_btn = getattr(wizard, "wizard_reset_accent_btn", None)
+    if reset_btn is not None:
+        reset_btn.setChecked(mode != "custom")
+    normalized = (hex_code or "").lower()
+    runtime_mode = ThemeManager.mode()
+    for preset in ACCENT_PRESETS:
+        swatch = swatches.get(preset.name)
+        if swatch is not None:
+            swatch.setChecked(
+                mode == "custom" and preset.color(runtime_mode).lower() == normalized
+            )
 
 
 def _apply_accent(wizard, hex_code: str, mode: str = "custom"):
@@ -431,6 +611,41 @@ def build_stockfish_page(wizard) -> QWidget:
     card_layout.addLayout(btn_row)
 
     layout.addWidget(card)
+
+    # Performance preset picker (defaults to Light for thermal-safe laptop runs)
+    preset_card = _wizard_card("stockfishPresetCard", padding=(16, 14), spacing=10)
+    preset_layout = preset_card.body_layout
+    preset_layout.addWidget(
+        Label(tr("wizard.stockfish.preset_label"), role=TextRole.BODY, weight=600)
+    )
+
+    wizard.wizard_preset_group = CardGroup(mode="single", parent=preset_card)
+    wizard.wizard_preset_cards: dict[str, AnalysisPresetCard] = {}
+    preset_row = QHBoxLayout()
+    preset_row.setContentsMargins(0, 0, 0, 0)
+    preset_row.setSpacing(10)
+    for preset in PRESETS:
+        pcard = AnalysisPresetCard(preset, preset_card)
+        pcard.set_group(wizard.wizard_preset_group)
+        wizard.wizard_preset_cards[preset.key] = pcard
+        wizard.wizard_preset_group.add_card(pcard, preset.key)
+        preset_row.addWidget(pcard, 1)
+    preset_layout.addLayout(preset_row)
+    preset_layout.addWidget(
+        Label(
+            tr("wizard.stockfish.preset_hint"),
+            role=TextRole.MICRO,
+            tone=TextTone.MUTED,
+            wrap=True,
+        )
+    )
+    wizard.wizard_preset_group.card_clicked.connect(
+        lambda key: wizard.settings.__setitem__("analysis_preset", key)
+    )
+    wizard.wizard_preset_group.set_selected_ids([DEFAULT_PRESET], emit=False)
+    wizard.settings["analysis_preset"] = DEFAULT_PRESET
+    layout.addWidget(preset_card)
+
     layout.addStretch()
     page._on_show = wizard._detect_stockfish
     return page

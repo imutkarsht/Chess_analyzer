@@ -12,10 +12,22 @@ from PyQt6.QtWidgets import (
 
 from src.backend.analysis.engine import invalidate_engine_cache, resolve_engine_path
 from src.backend.engine.downloader import probe_engine_binary
-from src.constants import DEFAULT_ACCENT, PROVIDERS
+from src.config.analysis_presets import (
+    DEFAULT_PRESET,
+    MANAGED_KEYS,
+    PRESET_BY_KEY,
+    infer_preset,
+)
+from src.constants import DEFAULT_ACCENT, DEFAULT_UI_TEXT_SCALE, PROVIDERS
 from src.gui.components import TextTone
 from src.gui.dialogs.wizard.wizard_nav_bar import WizardNavBar
 from src.gui.dialogs.wizard.wizard_pages import (
+    _apply_accent,
+    _apply_accent_button_style,
+    _refresh_wizard_theme_swatches,
+    _update_board_preview,
+    _update_llm_ui_hints,
+    _wizard_theme_label,
     build_appearance_page,
     build_done_page,
     build_gatekeeper_page,
@@ -26,6 +38,7 @@ from src.gui.dialogs.wizard.wizard_pages import (
 )
 from src.gui.icons import HAS_QTAWESOME
 from src.gui.styles import Styles
+from src.gui.theme import ThemeManager
 from src.i18n import tr
 from src.utils.logger import logger
 from src.utils.path_utils import get_engine_data_dir
@@ -33,8 +46,8 @@ from src.workers import LLMTestWorker, StockfishDownloadWorker
 
 
 class SetupWizard(QDialog):
-    WIZARD_WIDTH = 640
-    WIZARD_HEIGHT = 560
+    WIZARD_WIDTH = 820
+    WIZARD_HEIGHT = 680
 
     def __init__(self, config_manager, parent=None):
         super().__init__(parent)
@@ -43,6 +56,13 @@ class SetupWizard(QDialog):
         self.current_page = 0
         self._llm_worker = None
         self._download_worker = None
+        self._populating = False
+        self._original_appearance = (
+            config_manager.theme_mode,
+            config_manager.accent_mode,
+            config_manager.accent_color,
+            config_manager.get("ui_text_scale", DEFAULT_UI_TEXT_SCALE),
+        )
 
         self.setWindowTitle(tr("wizard.window_title"))
         self.setMinimumSize(self.WIZARD_WIDTH, self.WIZARD_HEIGHT)
@@ -82,11 +102,11 @@ class SetupWizard(QDialog):
         self.nav_bar.refresh_theme()
         self.nav_bar.update(self.current_page)
 
-        if hasattr(self, "wizard_accent_btn"):
-            accent_col = getattr(self, "wizard_accent_color", DEFAULT_ACCENT)
-            accent_mode = getattr(self, "wizard_accent_mode", "system")
-            from src.gui.dialogs.wizard.wizard_pages import _apply_accent_button_style
-            _apply_accent_button_style(self, accent_col, accent_mode)
+        accent_col = getattr(self, "wizard_accent_color", DEFAULT_ACCENT)
+        accent_mode = getattr(self, "wizard_accent_mode", "system")
+        _apply_accent_button_style(self, accent_col, accent_mode)
+
+        _refresh_wizard_theme_swatches(self)
 
         if hasattr(self, "sf_icon_label") and (self._download_worker is None or not self._download_worker.isRunning()):
             self._detect_stockfish()
@@ -94,7 +114,6 @@ class SetupWizard(QDialog):
         self._update_done_icon()
         self._update_lichess_tok_link()
 
-        from src.gui.dialogs.wizard.wizard_pages import _update_llm_ui_hints
         if hasattr(self, "llm_provider_combo"):
             _update_llm_ui_hints(self)
 
@@ -124,11 +143,34 @@ class SetupWizard(QDialog):
             QTimer.singleShot(150, self._run_gatekeeper)
         elif index == 6:
             parts = []
-            engine = self.settings.get("engine_path") or self.config_manager.engine_path
-            if engine and engine != "stockfish":
-                parts.append(
-                    tr("wizard.done.engine_ready", name=Path(engine).name)
+            theme_mode = self.settings.get("theme_mode") or self.config_manager.theme_mode
+            scale_pct = self.settings.get("ui_text_scale") or self.config_manager.get(
+                "ui_text_scale", DEFAULT_UI_TEXT_SCALE
+            )
+            parts.append(
+                tr(
+                    "wizard.done.theme",
+                    theme=_wizard_theme_label(theme_mode),
+                    scale=scale_pct,
                 )
+            )
+
+            engine = self.settings.get("engine_path") or self.config_manager.engine_path
+            preset_key = self.settings.get("analysis_preset", DEFAULT_PRESET)
+            preset_obj = PRESET_BY_KEY.get(preset_key)
+            if engine and engine != "stockfish":
+                if preset_obj is not None:
+                    parts.append(
+                        tr(
+                            "wizard.done.engine_ready_preset",
+                            name=Path(engine).name,
+                            preset=preset_obj.title,
+                        )
+                    )
+                else:
+                    parts.append(
+                        tr("wizard.done.engine_ready", name=Path(engine).name)
+                    )
             else:
                 parts.append(tr("wizard.done.engine_missing"))
 
@@ -194,10 +236,18 @@ class SetupWizard(QDialog):
         elif idx == 3:
             if hasattr(self, "wizard_theme_combo"):
                 self.settings["board_theme"] = self.wizard_theme_combo.currentText()
-            if hasattr(self, "wizard_theme_mode_combo"):
-                self.settings["theme_mode"] = self.wizard_theme_mode_combo.currentData() or "system"
+            if hasattr(self, "wizard_theme_mode"):
+                self.settings["theme_mode"] = self.wizard_theme_mode
+            if hasattr(self, "wizard_text_scale_combo"):
+                self.settings["ui_text_scale"] = str(
+                    self.wizard_text_scale_combo.currentData() or DEFAULT_UI_TEXT_SCALE
+                )
             self.settings["accent_color"] = getattr(self, "wizard_accent_color", DEFAULT_ACCENT)
             self.settings["accent_mode"] = getattr(self, "wizard_accent_mode", "system")
+        elif idx == 4 and hasattr(self, "wizard_preset_group"):
+            selected_ids = self.wizard_preset_group.selected_ids()
+            if selected_ids:
+                self.settings["analysis_preset"] = selected_ids[0]
         elif idx == 5:
             prov_idx = self.llm_provider_combo.currentIndex()
             prov_key = self.llm_provider_combo.itemData(prov_idx) or "groq"
@@ -217,29 +267,54 @@ class SetupWizard(QDialog):
                 }
 
     def _populate_from_config(self):
-        self.chesscom_input.setText(self.config_manager.chesscom_username)
-        self.lichess_input.setText(self.config_manager.lichess_username)
-        self.lichess_token_input.setText(self.config_manager.lichess_token)
+        self._populating = True
+        try:
+            self.chesscom_input.setText(self.config_manager.chesscom_username)
+            self.lichess_input.setText(self.config_manager.lichess_username)
+            self.lichess_token_input.setText(self.config_manager.lichess_token)
 
-        # Pre-populate appearance preferences
-        saved_board_theme = self.config_manager.board_theme
-        if hasattr(self, "wizard_theme_combo"):
-            self.wizard_theme_combo.setCurrentText(saved_board_theme)
+            # Pre-populate appearance preferences
+            saved_board_theme = self.config_manager.board_theme
+            if hasattr(self, "wizard_theme_combo"):
+                self.wizard_theme_combo.setCurrentText(saved_board_theme)
+                _update_board_preview(self, saved_board_theme)
 
-        saved_theme_mode = self.config_manager.theme_mode
-        if hasattr(self, "wizard_theme_mode_combo"):
-            for i in range(self.wizard_theme_mode_combo.count()):
-                if self.wizard_theme_mode_combo.itemData(i) == saved_theme_mode:
-                    self.wizard_theme_mode_combo.setCurrentIndex(i)
-                    break
+            saved_theme_mode = self.config_manager.theme_mode
+            self.wizard_theme_mode = saved_theme_mode
+            if hasattr(self, "wizard_theme_group"):
+                target_mode = (
+                    saved_theme_mode
+                    if saved_theme_mode in self.wizard_theme_cards
+                    else "system"
+                )
+                self.wizard_theme_group.set_selected_ids([target_mode], emit=False)
 
-        saved_accent = self.config_manager.accent_color
-        saved_accent_mode = self.config_manager.accent_mode
-        from src.gui.dialogs.wizard.wizard_pages import _apply_accent
-        if saved_accent_mode == "custom" and saved_accent:
-            _apply_accent(self, saved_accent, mode="custom")
-        else:
-            _apply_accent(self, DEFAULT_ACCENT, mode="system")
+            saved_scale = str(
+                self.config_manager.get("ui_text_scale", DEFAULT_UI_TEXT_SCALE)
+            )
+            if hasattr(self, "wizard_text_scale_combo"):
+                for i in range(self.wizard_text_scale_combo.count()):
+                    if self.wizard_text_scale_combo.itemData(i) == saved_scale:
+                        self.wizard_text_scale_combo.setCurrentIndex(i)
+                        break
+
+            saved_preset = infer_preset(
+                {key: self.config_manager.get(key) for key in MANAGED_KEYS}
+            )
+            if saved_preset not in PRESET_BY_KEY:
+                saved_preset = DEFAULT_PRESET
+            if hasattr(self, "wizard_preset_group"):
+                self.wizard_preset_group.set_selected_ids([saved_preset], emit=False)
+            self.settings["analysis_preset"] = saved_preset
+
+            saved_accent = self.config_manager.accent_color
+            saved_accent_mode = self.config_manager.accent_mode
+            if saved_accent_mode == "custom" and saved_accent:
+                _apply_accent(self, saved_accent, mode="custom")
+            else:
+                _apply_accent(self, DEFAULT_ACCENT, mode="system")
+        finally:
+            self._populating = False
 
         # Pre-populate active LLM profile if configured
         active_prof = self.config_manager.get_active_profile()
@@ -463,6 +538,19 @@ class SetupWizard(QDialog):
             self.llm_test_result.setText(tr("wizard.llm.test_failed", message=message))
             self.llm_test_result.set_tone(TextTone.BLUNDER)
 
+    def reject(self):
+        """Restore live-previewed theme settings if the wizard is cancelled."""
+        orig_theme, orig_accent_mode, orig_accent_color, orig_scale = (
+            self._original_appearance
+        )
+        ThemeManager.set_theme_mode(orig_theme)
+        if orig_accent_mode == "custom" and orig_accent_color:
+            Styles.set_accent_color(orig_accent_color)
+        else:
+            ThemeManager.set_accent_mode("system")
+        ThemeManager.set_text_scale(int(str(orig_scale)) / 100.0)
+        super().reject()
+
     def _persist_settings(self):
         cfg = self.config_manager
 
@@ -474,6 +562,15 @@ class SetupWizard(QDialog):
             cfg.set("lichess_token", self.settings["lichess_token"])
         if "engine_path" in self.settings:
             cfg.set("engine_path", self.settings["engine_path"])
+        if "analysis_preset" in self.settings:
+            preset = PRESET_BY_KEY.get(self.settings["analysis_preset"])
+            if preset is not None:
+                for key, value in preset.values().items():
+                    cfg.set(key, value)
+        if "ui_text_scale" in self.settings:
+            scale_pct = str(self.settings["ui_text_scale"])
+            cfg.set("ui_text_scale", scale_pct)
+            ThemeManager.set_text_scale(int(scale_pct) / 100.0)
 
         if "llm_profile" in self.settings:
             prof = self.settings["llm_profile"]
@@ -499,7 +596,6 @@ class SetupWizard(QDialog):
 
         if "theme_mode" in self.settings:
             cfg.set("theme_mode", self.settings["theme_mode"])
-            from src.gui.theme import ThemeManager
             ThemeManager.set_theme_mode(self.settings["theme_mode"])
 
         accent_mode = self.settings.get("accent_mode", getattr(self, "wizard_accent_mode", "system"))
@@ -509,7 +605,6 @@ class SetupWizard(QDialog):
             cfg.set("accent_color", accent_col)
             Styles.set_accent_color(accent_col)
         else:
-            from src.gui.theme import ThemeManager
             ThemeManager.set_accent_mode("system")
         cfg.set("setup_completed", True)
 
