@@ -174,7 +174,7 @@ tests, and the review checklist.
 | Bug fix | `fix/<short-description>` | `fix/eval-bar-teardown` |
 | Documentation | `docs/<short-description>` | `docs/update-readme-badges` |
 | Refactor or chore | `chore/<short-description>` | `chore/split-requirements` |
-| Release | `release/v<version>` | `release/v2.7.0` |
+| Release | `release/v<version>` | `release/v2.8.0` |
 
 ## Code style
 

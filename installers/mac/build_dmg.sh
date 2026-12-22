@@ -10,7 +10,7 @@
 #   ./build_dmg.sh
 #
 # Output:
-#   installers/mac/Output/ChessAnalyzerPro-2.7.0-macOS.dmg
+#   installers/mac/Output/ChessAnalyzerPro-2.8.0-macOS.dmg
 # ==============================================================================
 
 set -euo pipefail
