@@ -4,16 +4,16 @@
 
 # Chess Analyzer Pro
 
-> Professional-grade, local-first chess analysis for your desktop — Stockfish, PyQt6, SQLite.
+> Local-first desktop chess analyzer — Stockfish engine, opening explorer, playable variations, and AI coaching, all on your machine.
 
 [![Test Suite](https://github.com/imutkarsht/Chess_analyzer/actions/workflows/test.yml/badge.svg?style=flat)](https://github.com/imutkarsht/Chess_analyzer/actions/workflows/test.yml)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=flat)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg?style=flat)
-![Version](https://img.shields.io/badge/version-2.7.0-green.svg?style=flat)
+![Version](https://img.shields.io/badge/version-2.8.0-green.svg?style=flat)
 
 <p align="center">
   <a href="https://ik.imagekit.io/hghxc7q4v/Chess%20Analyzer/v2.1/showcasevideo.mp4" target="_blank">
-    <img src="https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/analyze-loaded.png" alt="Chess Analyzer Pro analysis view" width="90%">
+    <img src="https://ik.imagekit.io/hghxc7q4v/captures/2p8p0-docs-dark/analyze-loaded_3QOjXcBvn.jpg" alt="Chess Analyzer Pro analysis view" width="90%">
     <br>
     <sub>▶ Watch the showcase video</sub>
   </a>
@@ -57,6 +57,8 @@ Documentation and downloads: **[chessanalyzer.xyz](https://chessanalyzer.xyz/)**
   live Lichess data, win/draw/loss bars, and an independent analysis board.
 - **Playable variations** — branch from the best move, a refutation, or any engine line, with
   persistent variation trees and a branch graph.
+- **Multi-language UI** — available in English, French (Français), and Hindi (हिन्दी), with
+  extensible language packs documented in [docs/i18n-guide.md](docs/i18n-guide.md).
 
 Every feature is documented in [docs/How_to_use.md](docs/How_to_use.md).
 
@@ -64,15 +66,15 @@ Every feature is documented in [docs/How_to_use.md](docs/How_to_use.md).
 
 | History | Stats Dashboard |
 | :-: | :-: |
-| ![History](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/history-detailed.png) | ![Stats Dashboard](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/metrics-overview.png) |
+| ![History](https://ik.imagekit.io/hghxc7q4v/captures/2p8p0-docs-dark/history-detailed_KMAMYYk-W.png) | ![Stats Dashboard](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/metrics-overview.png) |
 
 | Opening Explorer | Appearance Settings |
 | :-: | :-: |
-| ![Opening Explorer](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/explorer-engine.png) | ![Appearance Settings](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/settings-appearance-board-pieces.png) |
+| ![Opening Explorer](https://ik.imagekit.io/hghxc7q4v/captures/2p8p0-docs-dark/explorer-engine_UduJYo34L.jpg) | ![Appearance Settings](https://ik.imagekit.io/hghxc7q4v/captures/2p8p0-docs-dark/settings-appearance-board-pieces_QvDsgWiRxH.jpg) |
 
 | Load Game | Batch Analysis |
 | :-: | :-: |
-| ![Load Game](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/dialog-load-game-online.png) | ![Batch Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/history-batch-running.png) |
+| ![Load Game](https://ik.imagekit.io/hghxc7q4v/captures/2p7p0-docs-dark/dialog-load-game-online.png) | ![Batch Analysis](https://ik.imagekit.io/hghxc7q4v/captures/2p8p0-docs-dark/history-batch-running_4ZVyKFWtX.jpg) |
 
 ## Installation
 

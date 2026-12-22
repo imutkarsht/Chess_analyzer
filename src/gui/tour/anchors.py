@@ -101,6 +101,18 @@ def variation_entry(host: Any) -> QWidget | None:
     return _first(_widget(host, "variation_graph"), engine_lines(host))
 
 
+def settings_display(host: Any) -> QWidget | None:
+    return _widget(host, "settings_view", "display_settings")
+
+
+def settings_board_pieces(host: Any) -> QWidget | None:
+    return _widget(host, "settings_view", "board_pieces_settings")
+
+
+def settings_book(host: Any) -> QWidget | None:
+    return _widget(host, "settings_view", "book_settings")
+
+
 def settings_analysis_presets(host: Any) -> QWidget | None:
     return _widget(host, "settings_view", "analysis_preset_settings")
 
@@ -154,6 +166,10 @@ def explorer_header(host: Any) -> QWidget | None:
 
 def explorer_board(host: Any) -> QWidget | None:
     return _widget(host, "explorer_view", "board_widget")
+
+
+def explorer_book_source(host: Any) -> QWidget | None:
+    return _widget(host, "explorer_view", "book_source_control")
 
 
 def explorer_book_toggle(host: Any) -> QWidget | None:

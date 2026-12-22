@@ -1,54 +1,54 @@
 # Changelog
 
-## v2.8.0 - Unreleased
+## v2.8.0 - 2026-12-22
 
 ### Features
 
-- **History tags**: organize games with up to three autosaved custom tags per game, shown as individual colored chips. Add tags inline with Enter/comma, delete them with inline confirmation, click any card chip to filter by that tag, filter directly in the Filter games panel (including All selected / Any selected matching), and search with `tag:name`, quoted `tag:"two words"`, and `-tag:name` syntax. Adding a fourth tag saves it to the tag list with clear feedback without applying it to the game.
-- **History favorites**: star/unstar games directly from History cards, filter the list to favorites only, and preserve favorite state across analysis re-saves, imports, and duplicate merges.
-- **Opening Explorer variations & reset**: diverging from an earlier move in Explorer now opens the shared Variation graph below the board instead of truncating subsequent moves, with clickable branch badges on the Explorer move list, live opening book/engine/captured-piece updates inside branches, shared variation keyboard navigation, and a compact **Reset** button next to Moves to return to the initial board.
-- **Playable analysis board moves**: legal moves can now be played directly on the Analysis board (disabled while full-game analysis runs). Playing the next main-line move steps forward in the game; playing any other legal move enters Variation Mode automatically while preserving move classification badges.
-- **UI text scaling, font selector, and cleaner Settings layout**: adjust interface text size across presets (`90%`, `100%`, `115%`, `125%`, `140%`, `155%`) or choose any installed **UI font** (with **System default** fallback) under Settings → Appearance → Display & Text (`Ctrl+=` / `Ctrl++`, `Ctrl+-`, `Ctrl+0` zoom shortcuts). Split Appearance into **Appearance** (Display & Text, Theme & Accent, Window & Layout, Dashboard Layout) and **Board & Sound** (Board & Pieces, Sound & Feedback), moving Language out of Keyboard into Display & Text.
-- **Extended sound system**: new **Stone** and **Soft** sound packs alongside Classic Wood, per-category sound controls with cue previews under Settings → Board & Sound, and folder-based import of custom sound packs.
-- **Board surface textures**: choose between `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` textures over any board color theme with a live **Texture strength** (`0–100%`) slider under Settings → Board & Sound; applies live across analysis/explorer boards, mini boards, previews, and share reports.
-- **Polyglot book library**: manage multiple `.bin` books with enable/disable toggles, priority ordering, active-book selection, and First-match or Merge lookup. Existing single-path configs migrate automatically.
-- **Polyglot book inspector**: inspect file metadata, starting/current-position moves, normalized weight shares, and optionally scan for unique positions, move codes, branching, zero-weight entries, and learn data.
-- **Polyglot book builder**: build standard `.bin` books from PGNs with background progress, cancellation, side/depth/minimum-game/weighting controls, atomic validation, and one-click Add to Library.
-- **Explorer opening-source selector**: switch between Auto, Lichess, Polyglot, and Built-in ECO, choose a specific book, and see normalized weight bars and shares for local book moves.
-- **Piece theme management**: imported themes can be deleted from the gallery with confirmation; the built-in Standard theme is protected. Re-importing the same 12 piece files is blocked by a content fingerprint, while same-name themes with different artwork remain allowed.
+- **History tags**: organize games with up to 3 autosaved custom tags per game as colored chips. Add inline with Enter/comma, filter from any card chip or the Filter panel (All / Any), and search with `tag:name`, `tag:"two words"`, or `-tag:name`.
+- **History favorites**: star/unstar games directly on History cards, filter to favorites only, and keep favorite state across re-saves, imports, and duplicate merges.
+- **Opening Explorer variations & reset**: branching from an earlier move opens the shared Variation graph below the board instead of truncating moves, with clickable branch badges, live book/engine updates, and a **Reset** button above Moves.
+- **Playable analysis board moves**: play legal moves directly on the Analysis board (disabled during full-game analysis) to step forward on the main line or automatically enter Variation Mode.
+- **UI text scaling, font selector, and Settings split**: scale text across presets (`90%`–`155%`, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`) and pick any installed **UI font** under Settings → Appearance → Display & Text. Appearance is split into **Appearance** and **Board & Sound**, with Language moved into Display & Text.
+- **Multi-language UI**: added **French** (`Français`) and **Hindi** (`हिन्दी`) alongside English, backed by an extensible JSON language-pack system.
+- **Extended sound system**: new **Stone** and **Soft** sound packs, per-category toggles with cue previews, and folder-based custom sound pack import under Settings → Board & Sound.
+- **Board surface textures**: `Plain`, `Wood`, `Rock`, `Steel`, and `Marble` overlays with a live **Texture strength** (`0–100%`) slider across boards, mini boards, previews, and share reports.
+- **Polyglot book library, inspector & builder**: manage multiple `.bin` books (enable/disable, priority, First-match or Merge), inspect weights and scan books, and compile PGNs into `.bin` books in the background with one-click Add to Library.
+- **Explorer opening-source selector**: switch between Auto, Lichess, Polyglot, and Built-in ECO, choose a specific `.bin` book, and view normalized weight bars and shares.
+- **Piece theme management**: delete imported themes with confirmation (Standard stays protected) and block exact duplicate imports via content fingerprints.
 
 ### Improvements
 
-- **History performance and paging**: History now loads 30-game pages asynchronously with keyset cursors, preserves scroll position during refresh and deep-history navigation, supports around-anchor browsing, updates rows in place, and materializes only visible cards for large libraries.
-- **Cleaner compact History cards**: tags render as compact individual clickable micro-chips tucked under the opening name so the opening keeps its full width. Card tag clicks filter by that tag without opening or loading the game.
-- **Captured-pieces and player bars polish**: replaced Unicode captured-piece glyphs with crisp miniature SVGs from the active piece theme rendered directly on the bar with contrast shadows and top-right accent count badges, paired with a standalone material advantage pill, player name/rating and White/Black swatches, active-turn clock highlights, and a non-redundant outcome + result header above the board.
-- **Source-faithful piece rendering**: pieces render directly from their original SVGs into bounded square pixmaps, preserving viewBox scaling, gradients, relative sizes, and high-DPI sharpness. Mini boards now use the selected piece theme and render at the device pixel ratio.
-- **Responsive theme gallery**: board and piece galleries now use a responsive four-column grid with bounded height, internal scrolling, a pinned Import button, and the live preview beside the gallery.
-- **Centralized card system (`Card`, `CardGroup`, `CardList`)**: unified dashboard metric cards, history/drill-down rows, batch cards, engine lines, coach cards, tactic rows, tour bubbles, theme gallery cards, analysis presets, and piece-theme cards onto one central `Card` primitive and `CardGroup` selection coordinator with consistent animated hover and selection styling.
-- **Unified import table selection**: clicking anywhere on a selectable import row or pressing `Space` toggles its selection, and every checked row highlights across all columns to match History's bulk-selection experience while keeping `QTableView` delegates virtualized.
+- **Modern Setup Wizard**: refreshed onboarding with a 3-column visual theme gallery, live board preview, text-size selector, predefined accent swatches, Stockfish analysis presets (`Light` default, `Balanced`, `Deep`), enriched summary card, and rollback on cancel.
+- **Animated `ProgressBar` component**: custom-painted pill bars with subtle accent gradients, smooth `Motion`-driven value interpolation, active shimmer sweep, gliding indeterminate mode, and contrast-aware centered labels.
+- **Cleaner update popup**: redesigned into a flat hairline-divided layout with version badges, borderless theme-aware release notes, aligned footer actions, a **Cancel** option on auto-install, proper HTML escaping, and the corrected GitHub Releases fallback URL.
+- **History performance and paging**: loads 30-game pages asynchronously with keyset cursors, preserves scroll position across refresh/anchor jumps, updates rows in place, and materializes only visible cards.
+- **Cleaner compact History cards**: tags appear as compact clickable chips under the opening name, filtering by tag without opening the game.
+- **Captured-pieces and player bars polish**: replaced Unicode glyphs with crisp theme SVG miniatures, contrast shadows, top-right count badges, material advantage pill, player name/rating swatches, active-turn clock highlight, and a single outcome + result header above the board.
+- **Source-faithful piece rendering**: pieces render directly from original SVGs into bounded HiDPI pixmaps, preserving viewBox scaling, gradients, and sharpness across main and mini boards.
+- **Responsive theme gallery**: board and piece galleries use a 4-column scrolling grid with a pinned Import button and live preview beside the gallery.
+- **Centralized card system (`Card`, `CardGroup`, `CardList`)**: unified cards across Dashboard, History, Batch, Engine, Coach, Tactics, Tours, Themes, Presets, and Piece galleries with consistent hover and selection states.
+- **Unified import table selection**: click anywhere on a row or press `Space` to toggle selection with full-row checked highlighting on the virtualized `QTableView`.
 
 ### Bug Fixes
 
-- **Reliability and cross-platform correctness hardening**: aligned runtime metadata with the code (`Python >= 3.11`, `PyQt6 >= 6.5`, `keyring` dependency), suppressed Windows console windows when launching/probing Stockfish, fixed CSV import worker signal shadowing and cleanup registration, and fixed the Brilliancy Hall move index, delete-all-data tag cleanup, Chess960 local-book/termination replay, and annotated PGN export toast.
-- **Smooth, consistent scrolling across mouse, touchpad, and OS**: pixel and fine-grained wheel deltas now stream proportionally with sub-pixel accumulation, while discrete wheel notches share one retargetable eased follower instead of restarting an animation per event. This removes choppy Windows/Linux scrolling and makes Shift-horizontal scrolling and nested scroll-area edge handoff behave the same everywhere.
-- **Duplicate-free History**: game identity now uses normalized mainline content (players, result, starting position, and moves) instead of raw PGN bytes, so the same Chess.com game imported with full API headers, minimal PGN headers, clock comments, or local-vs-UTC dates updates the existing row instead of creating a duplicate. Existing duplicates are merged automatically on startup while keeping the analyzed copy, favorite flag, AI summary, batch references, and tags; the import picker’s “already in history” check now recognizes these PGN/date variants too.
-- **Prevent scaled-text window overflow on startup**: capped `ElidedLabel`'s minimum width and switched Explorer's header opening badge to `ElidedLabel`, so long opening text or enlarged text scales (`125%`–`155%`) no longer push `MainWindow` wider than the screen on launch.
-- **Stable Explorer move classification**: classification now runs in a dedicated background worker with the same depth, time cap, and Multi-PV settings as full analysis. It never moves the board, continues across navigation and new moves, resumes after leaving the page, retries orphaned pending entries, and shuts down cleanly on exit.
-- **Polyglot book matching correctness**: book checks now use the position before the move, ignore zero-weight entries, sort weighted candidates, support multiple enabled books and Chess960 boards, and expose candidate weights on book results.
-- **ECO move rows elide long opening names** instead of forcing horizontal scrolling.
-- **Explorer polish**: Black/White player rows now align with the board, Book/Best classification badges are restored when navigating classified moves, and stale classification callbacks can no longer push an already-played move and crash the app.
-- **Annotated PGN export no longer freezes the UI**: rendering runs in a separate process, so the window stays responsive with visible progress and working cancellation. Export now scales linearly with move count instead of replaying the game for every ply.
-- **Fixed a scroll-time crash**: removed a Python callback that ran while Qt animations were being destroyed.
-- **Faster PGN parsing and import**: SAN is generated from the live board, termination reuses the final position, and stored games are no longer re-serialized. Parsing is roughly 5× faster and imports about 2× faster on the 1,000-game benchmark.
-- **Bulk CSV import is bounded and faster**: files are streamed in 200-row chunks, existing rows are checked in bulk instead of one by one, and summary/move JSON is decoded once per game. The 500-row memory spike dropped from ~114 MB to under 10 MB.
-- **Improved export responsiveness**: progress updates every 250 ms and multi-game export no longer competes with the GUI for the GIL.
-- **Flat database startup and shutdown**: up-to-date databases no longer re-scan games or run integrity checks on every open, and exit reuses the live database handle instead of re-running migrations.
-- **Faster legacy migration**: 1,000-game schema upgrades normalize termination with one board replay and batched updates, taking about 0.6 s instead of several seconds.
+- **Reliability and cross-platform hardening**: aligned metadata (`Python >= 3.11`, `PyQt6 >= 6.5`, `keyring`), hid Windows console windows for Stockfish probes, fixed CSV import signal/cleanup bugs, and fixed Brilliancy Hall indexing, delete-all-data tag cleanup, Chess960 book/termination replay, and annotated PGN export toasts.
+- **Smooth cross-platform scrolling**: proportional pixel deltas with sub-pixel accumulation and a shared retargetable follower for wheel notches eliminate choppy Windows/Linux scrolling and smooth nested edge handoff.
+- **Duplicate-free History**: game identity uses normalized mainline content instead of raw PGN bytes so re-imports update existing rows; startup auto-merges legacy duplicates while preserving analysis, favorites, AI summary, batch links, and tags.
+- **Scaled-text window overflow fix**: capped `ElidedLabel` minimum width and elided Explorer's opening badge so `125%`–`155%` text scales never push `MainWindow` off-screen at launch.
+- **Stable Explorer move classification**: runs in a background worker matching full-analysis settings without moving the board, resumes across navigation, retries orphaned entries, and shuts down cleanly on exit.
+- **Polyglot book matching correctness**: checks the pre-move position, ignores zero-weight entries, sorts weighted candidates, supports multiple books and Chess960, and exposes candidate weights.
+- **ECO & Explorer polish**: elided long ECO opening names, aligned player rows with the board, restored Book/Best badges on navigation, and prevented stale classification callbacks from crashing.
+- **Non-blocking export & faster I/O**: annotated PGN export runs in a separate process with progress/cancel; PGN parsing is ~5× faster and imports ~2× faster; bulk CSV import streams in 200-row chunks (<10 MB vs ~114 MB peak); database startup skips redundant scans and legacy migrations run in ~0.6 s.
+- **Scroll-time crash fix**: removed a Python callback firing during Qt animation teardown.
 
 ### Under the Hood
 
-- **Language-ready interface and i18n guardrails**: extracted all user-facing GUI copy (Stats, Settings schema/cards, dialogs/wizards/empty states, window chrome, tours, Explorer, History, Analysis, and share reports) into the key-based English JSON catalog under `src/i18n/catalog/en/` with a Language selector under Settings → Appearance → Display & Text. Adding a language is data-only (`catalog/<code>/` + `languages.json`). Added stdlib parity/placeholder/duplicate validation (`scripts/i18n_catalog.py check --strict`), blocking AST literal/dynamic-key architecture guardrails (`tests/architecture/test_i18n_guardrails.py`), release-gate catalog checks, external-data passthrough tests, and [docs/i18n-guide.md](docs/i18n-guide.md).
-- Removed duplicated per-card button/frame QSS chrome rules and added architecture and changed-line hygiene guardrails (`tests/architecture/test_widget_ownership.py` and `scripts/check_changed_hygiene.py`) enforcing central `Card` ownership, card object names, `selected`/`card*` properties, and `#*Card` QSS selectors.
+- **Language-ready catalog & i18n guardrails**: moved all GUI copy into `src/i18n/catalog/` with stdlib parity/placeholder/duplicate validation (`scripts/i18n_catalog.py check --strict`), blocking AST literal/dynamic-key tests, release-gate checks, and [docs/i18n-guide.md](docs/i18n-guide.md).
+- **Widget & card ownership guardrails**: removed duplicate per-card QSS chrome and enforced central `Card` ownership via `tests/architecture/test_widget_ownership.py` and `scripts/check_changed_hygiene.py`.
+
+### Contributors
+
+- Thanks to **@LouisB88** for contributing and maintaining the French (`Français`) translation!
 
 ## v2.7.0 - 2026-11-29
 

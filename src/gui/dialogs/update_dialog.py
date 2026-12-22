@@ -14,6 +14,7 @@ ERROR       -> shows error text + "Open in Browser" fallback
 
 from __future__ import annotations
 
+import html
 import os
 import re
 
@@ -35,13 +36,13 @@ from src.backend.updater.updater import (
 )
 from src.gui.components import (
     Button,
+    ButtonSize,
     ButtonVariant,
     IconLabel,
     Label,
     OverlayManager,
     ProgressBar,
     ProgressBarVariant,
-    RichTextLabel,
     StatusBadge,
     TextRole,
     TextTone,
@@ -79,29 +80,43 @@ class UpdateNotificationPanel(QWidget):
         ThemeManager.instance().theme_changed.connect(self._refresh_changelog_theme)
         self._build_ui()
 
+    @staticmethod
+    def _divider() -> QWidget:
+        line = QWidget()
+        line.setFixedHeight(1)
+        line.setObjectName("ReportDivider")
+        return line
+
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
 
         root.addLayout(self._build_version_row())
+        root.addWidget(self._divider())
         if self.update_info.changelog:
             root.addWidget(self._build_changelog(), 1)
+            root.addWidget(self._divider())
         root.addWidget(self._build_footer())
 
     def _build_version_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
+
         row.addWidget(
             Label(f"v{self.update_info.current}", role=TextRole.BODY, tone=TextTone.MUTED)
         )
-        row.addWidget(Label("→", role=TextRole.BODY, tone=TextTone.MUTED))
+        row.addWidget(IconLabel("arrow-right", size=11, tone=TextTone.MUTED))
         row.addWidget(
-            Label(
+            StatusBadge(
                 f"v{self.update_info.latest}",
-                role=TextRole.BODY,
+                TextTone.ACCENT,
+                variant="soft",
+                font_size=12,
                 weight=700,
-                tone=TextTone.ACCENT,
+                padding="2px 9px",
+                radius=6,
             )
         )
         row.addStretch()
@@ -112,15 +127,7 @@ class UpdateNotificationPanel(QWidget):
             "linux": ".AppImage",
         }.get(PLATFORM, ".pkg")
         row.addWidget(
-            StatusBadge(
-                short_fmt,
-                TextTone.ACCENT,
-                variant="outline",
-                font_size=11,
-                weight=700,
-                padding="2px 8px",
-                radius=8,
-            )
+            Label(short_fmt, role=TextRole.CAPTION, tone=TextTone.MUTED, weight=600)
         )
         return row
 
@@ -131,6 +138,7 @@ class UpdateNotificationPanel(QWidget):
         layout.setSpacing(8)
 
         top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
         top_row.addWidget(Label(tr("dialog.update.whats_new"), role=TextRole.BODY, weight=600))
         top_row.addStretch()
         if self.update_info.html_url:
@@ -143,10 +151,13 @@ class UpdateNotificationPanel(QWidget):
             )
         layout.addLayout(top_row)
 
-        changelog_text = QTextBrowser()
+        changelog_text = QTextBrowser(w)
         changelog_text.setObjectName("changelogText")
+        Styles.apply_transparent(changelog_text, borderless=True)
+        changelog_text.viewport().setAutoFillBackground(False)
         changelog_text.setReadOnly(True)
         changelog_text.setOpenExternalLinks(True)
+        changelog_text.setFrameShape(QTextBrowser.Shape.NoFrame)
         changelog_text.setMinimumHeight(180)
         changelog_text.setHtml(self.format_changelog_html(self.update_info.changelog))
         changelog_text.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -184,7 +195,16 @@ class UpdateNotificationPanel(QWidget):
         layout.setSpacing(10)
         layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        layout.addStretch()
+        if self.update_info.install_hint:
+            hint = Label(
+                self.update_info.install_hint,
+                role=TextRole.MICRO,
+                tone=TextTone.MUTED,
+                wrap=True,
+            )
+            layout.addWidget(hint, 1, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            layout.addStretch(1)
 
         btn_later = Button(
             tr("dialog.review.remind_btn"),
@@ -194,41 +214,26 @@ class UpdateNotificationPanel(QWidget):
         )
         layout.addWidget(btn_later, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        dl_col = QVBoxLayout()
-        dl_col.setSpacing(4)
-
         self._btn_download = Button(
             tr("dialog.update.download_btn"),
             ButtonVariant.PRIMARY,
             icon="download",
             on_click=self._start_download,
         )
-        dl_col.addWidget(self._btn_download)
-
-        if self.update_info.install_hint:
-            hint = RichTextLabel(
-                f"<i>{self.update_info.install_hint}</i>",
-                role=TextRole.MICRO,
-                size=10,
-                tone=TextTone.MUTED,
-            )
-            hint.setAlignment(Qt.AlignmentFlag.AlignRight)
-            dl_col.addWidget(hint)
-
-        layout.addLayout(dl_col)
+        layout.addWidget(self._btn_download, 0, Qt.AlignmentFlag.AlignVCenter)
         return w
 
     def _page_progress(self) -> QWidget:
         w = QWidget(self._footer_stack)
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 2, 0, 0)
         layout.setSpacing(8)
 
         top_row = QHBoxLayout()
         self._lbl_status = Label(tr("dialog.update.downloading"), role=TextRole.BODY, weight=600)
         top_row.addWidget(self._lbl_status)
         top_row.addStretch()
-        self._lbl_pct = Label("0 %", role=TextRole.CAPTION, tone=TextTone.MUTED)
+        self._lbl_pct = Label("0 %", role=TextRole.CAPTION, weight=700, tone=TextTone.ACCENT)
         top_row.addWidget(self._lbl_pct)
         layout.addLayout(top_row)
 
@@ -236,64 +241,86 @@ class UpdateNotificationPanel(QWidget):
         self._progress_bar.setValue(0)
         layout.addWidget(self._progress_bar)
 
-        btn_cancel = Button(tr("action.cancel"), ButtonVariant.HOLLOW, on_click=self.cancel_download)
         cancel_row = QHBoxLayout()
         cancel_row.addStretch()
-        cancel_row.addWidget(btn_cancel)
+        cancel_row.addWidget(
+            Button(
+                tr("action.cancel"),
+                ButtonVariant.GHOST,
+                size=ButtonSize.SM,
+                on_click=self.cancel_download,
+            )
+        )
         layout.addLayout(cancel_row)
         return w
 
     def _page_done(self) -> QWidget:
         w = QWidget(self._footer_stack)
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout = QHBoxLayout(w)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(10)
 
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        row.addWidget(IconLabel("check-circle", size=22, tone=TextTone.BEST))
+        layout.addWidget(IconLabel("check-circle", size=20, tone=TextTone.BEST))
 
+        text_col = QVBoxLayout()
+        text_col.setSpacing(2)
         self._lbl_done_title = Label("", role=TextRole.BODY, weight=600)
-        row.addWidget(self._lbl_done_title)
-        row.addStretch()
+        text_col.addWidget(self._lbl_done_title)
+        self._lbl_done_sub = Label("", role=TextRole.MICRO, tone=TextTone.MUTED, wrap=True)
+        text_col.addWidget(self._lbl_done_sub)
+        layout.addLayout(text_col, 1)
 
+        layout.addWidget(
+            Button(
+                tr("action.cancel"),
+                ButtonVariant.GHOST,
+                size=ButtonSize.SM,
+                on_click=self.cancel_download,
+            )
+        )
         self._btn_open_finder = Button(
             tr("dialog.update.open_finder"),
             ButtonVariant.PRIMARY,
+            size=ButtonSize.SM,
             icon="folder-open",
             on_click=self._open_in_finder,
         )
         self._btn_open_finder.hide()
-        row.addWidget(self._btn_open_finder)
-        layout.addLayout(row)
-
-        self._lbl_done_sub = Label("", role=TextRole.MICRO, tone=TextTone.MUTED, wrap=True)
-        layout.addWidget(self._lbl_done_sub)
+        layout.addWidget(self._btn_open_finder)
         return w
 
     def _page_error(self) -> QWidget:
         w = QWidget(self._footer_stack)
         layout = QHBoxLayout(w)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 2, 0, 0)
         layout.setSpacing(12)
 
+        layout.addWidget(
+            IconLabel("exclamation-triangle", size=20, tone=TextTone.BLUNDER),
+            0,
+            Qt.AlignmentFlag.AlignVCenter,
+        )
+
         err_col = QVBoxLayout()
-        err_col.setSpacing(4)
+        err_col.setSpacing(2)
         self._lbl_error = Label(tr("dialog.update.download_failed"), role=TextRole.BODY, weight=600)
         err_col.addWidget(self._lbl_error)
         self._lbl_error_detail = Label(
             "", role=TextRole.MICRO, tone=TextTone.MUTED, wrap=True
         )
         err_col.addWidget(self._lbl_error_detail)
-
         layout.addLayout(err_col, 1)
+
         layout.addWidget(
             Button(
                 tr("dialog.update.open_browser"),
                 ButtonVariant.PRIMARY,
+                size=ButtonSize.SM,
                 icon="external-link-alt",
                 on_click=self._open_in_browser,
-            )
+            ),
+            0,
+            Qt.AlignmentFlag.AlignVCenter,
         )
         return w
 
@@ -409,7 +436,7 @@ class UpdateNotificationPanel(QWidget):
     def _open_github_release(self) -> None:
         url = (
             self.update_info.html_url
-            or "https://github.com/imutkarsht/chess-analyzer/releases"
+            or "https://github.com/imutkarsht/Chess_analyzer/releases"
         )
         open_url(url)
 
@@ -490,20 +517,19 @@ class UpdateNotificationPanel(QWidget):
 
         body_html = "\n".join(html_parts)
         custom_family = ThemeManager.font_family()
-        font_stack = (
-            f"'{custom_family}', " if custom_family else ""
-        ) + "'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        family_css = f"font-family: '{custom_family}';" if custom_family else ""
         return f"""
-        <div style="font-family: {font_stack}; color: {Styles.COLOR_TEXT_SECONDARY};">
+        <div style="{family_css} color: {Styles.COLOR_TEXT_SECONDARY};">
             {body_html}
         </div>
         """
 
     @classmethod
     def _inline_format(cls, text: str) -> str:
+        text = html.escape(text, quote=True)
         text = re.sub(
             r"`([^`]+)`",
-            rf"<code style='background-color: {Styles.COLOR_SURFACE}; color: {Styles.COLOR_TEXT_PRIMARY}; padding: 1px 4px; border-radius: 3px; font-family: monospace;'>\1</code>",
+            rf"<code style='background-color: {Styles.COLOR_SURFACE}; color: {Styles.COLOR_TEXT_PRIMARY}; padding: 1px 5px; border-radius: 4px; font-family: monospace;'>\1</code>",
             text,
         )
         text = re.sub(
