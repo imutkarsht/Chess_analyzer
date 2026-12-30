@@ -21,7 +21,10 @@ import chess.engine
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.backend.analysis.engine_line import MATE_SCORE_CP
-from src.backend.engine.process import hidden_console_kwargs
+from src.backend.engine.process import (
+    force_stop_engine_process,
+    hidden_console_kwargs,
+)
 from src.backend.storage.cache import AnalysisCache
 from src.constants import DEFAULT_ENGINE_HASH_MB
 from src.utils.logger import logger
@@ -248,9 +251,14 @@ class ExplorerClassifierWorker(QThread):
         self._cancel_event.set()
         self._queue.put(None)
         if wait and self.isRunning() and not self.wait(3000):
-            logger.warning("Explorer classifier worker did not stop in time.")
-            self.terminate()
-            self.wait(1000)
+            logger.warning(
+                "Explorer classifier worker did not stop in time; stopping engine process."
+            )
+            force_stop_engine_process(self._engine)
+            if not self.wait(2000):
+                logger.warning(
+                    "Explorer classifier worker is still exiting after engine stop."
+                )
 
     # ------------------------------------------------------------------
     # Worker loop
@@ -373,3 +381,4 @@ class ExplorerClassifierWorker(QThread):
                 engine.quit()
             except Exception as exc:
                 logger.debug("Failed to stop Explorer classifier engine: %s", exc)
+                force_stop_engine_process(engine)

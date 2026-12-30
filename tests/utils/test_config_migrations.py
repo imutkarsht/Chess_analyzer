@@ -131,7 +131,10 @@ def test_missing_active_profile_falls_back_to_first(config_dir):
 def test_save_failure_is_logged_not_raised(config_dir, mocker):
     manager = ConfigManager()
     error_log = mocker.patch("src.utils.config.logger.error")
-    mocker.patch("builtins.open", side_effect=OSError("read-only filesystem"))
+    mocker.patch(
+        "src.utils.config.tempfile.NamedTemporaryFile",
+        side_effect=OSError("read-only filesystem"),
+    )
 
     manager.set("theme", "dark")
 

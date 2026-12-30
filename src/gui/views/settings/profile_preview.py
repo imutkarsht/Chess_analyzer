@@ -39,6 +39,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.styles import Styles
+from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.i18n import tr
 from src.utils.date_utils import format_cache_age
 from src.utils.logger import logger
@@ -414,6 +415,7 @@ class ProfilePreview(Card):
             lambda: load_profile(self.platform, username, force=force)
         )
         ACTIVE_PROFILE_WORKERS.add(worker)
+        register_worker(worker)
         worker.completed.connect(self._on_loaded)
         worker.failed.connect(self._on_worker_failed)
         worker.finished.connect(lambda: self._on_worker_finished(worker))
@@ -442,7 +444,7 @@ class ProfilePreview(Card):
 
     def _on_worker_finished(self, worker: BackgroundTaskWorker) -> None:
         ACTIVE_PROFILE_WORKERS.discard(worker)
-        worker.deleteLater()
+        remove_worker(worker)
         if worker is not self._worker:
             return
         self._worker = None

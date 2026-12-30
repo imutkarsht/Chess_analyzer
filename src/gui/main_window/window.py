@@ -307,6 +307,11 @@ class MainWindow(
         except Exception as e:  # pragma: no cover - defensive
             logger.error(f"Failed to save window state: {e}")
 
+        # Check if we are already shutting down to make repeated closes harmless.
+        if getattr(self, "_closing", False):
+            event.accept()
+            return
+
         # Apply any queued analysis payload before widgets go away.
         try:
             self.analysis_controller._flush_analysis_updates()
@@ -337,6 +342,8 @@ class MainWindow(
                 return
             if batch_running:
                 self.batch_controller._stop_batch_for_exit()
+
+        self._closing = True
 
         # Stop any open tours (persisting active dismissals) and in-window overlays
         try:
@@ -427,6 +434,15 @@ class MainWindow(
                 timeout=1000,
                 signals=(getattr(self.update_worker, "update_checked", None),),
             )
+
+        # Stop all remaining registered workers (History, import workspace,
+        # settings tasks, dialogs, Coach/Metrics) before releasing DB resources.
+        from src.gui.utils.worker_registry import shutdown_all
+
+        try:
+            shutdown_all()
+        except Exception as e:
+            logger.error(f"Failed to stop registered background workers: {e}")
 
         # Clean up analyzer and database resources
         if hasattr(self, "analyzer") and self.analyzer:

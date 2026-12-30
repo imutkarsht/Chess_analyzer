@@ -316,3 +316,22 @@ class TestConfigManager:
             assert manager.ui_text_scale == 125
             manager.config["ui_text_scale"] = "999"
             assert manager.ui_text_scale == 100
+
+    def test_atomic_write_preserves_previous_config_and_cleans_temp_on_failure(
+        self, tmp_path
+    ):
+        """A failed save leaves the previous config.json intact and removes temp files."""
+        with patch("src.utils.config.get_user_data_dir", return_value=str(tmp_path)):
+            from src.utils.config import ConfigManager
+
+            manager = ConfigManager()
+            manager.set("custom_key", "stable")
+            config_file = tmp_path / "config.json"
+            original = config_file.read_text(encoding="utf-8")
+
+            with patch("src.utils.config.os.replace", side_effect=OSError("disk full")):
+                manager.set("custom_key", "new_value")
+
+            assert config_file.read_text(encoding="utf-8") == original
+            assert list(tmp_path.glob("*.tmp")) == []
+

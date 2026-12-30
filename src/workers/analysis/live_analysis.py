@@ -13,7 +13,10 @@ import chess.engine
 from PyQt6.QtCore import QMutex, QThread, QWaitCondition, pyqtSignal
 
 from src.backend.analysis.engine_line import line_from_engine_info
-from src.backend.engine.process import hidden_console_kwargs
+from src.backend.engine.process import (
+    force_stop_engine_process,
+    hidden_console_kwargs,
+)
 from src.constants import (
     DEFAULT_ANALYSIS_DEPTH,
     DEFAULT_ENGINE_HASH_MB,
@@ -193,9 +196,12 @@ class LiveAnalysisWorker(QThread):
         self.condition.wakeAll()
         self.mutex.unlock()
         if wait and self.isRunning() and not self.wait(3000):
-            logger.warning("Live analysis worker did not stop in time; terminating it.")
-            self.terminate()
-            self.wait(1000)
+            logger.warning(
+                "Live analysis worker did not stop in time; stopping engine process."
+            )
+            force_stop_engine_process(self.engine)
+            if not self.wait(2000):
+                logger.warning("Live analysis worker is still exiting after engine stop.")
 
     # ------------------------------------------------------------------
     # Worker loop
@@ -273,5 +279,5 @@ class LiveAnalysisWorker(QThread):
                 try:
                     engine.quit()
                 except Exception:
-                    pass
+                    force_stop_engine_process(engine)
             logger.info("LiveAnalysisWorker stopped")
