@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import tempfile
 from copy import deepcopy
 from pathlib import Path
 
@@ -238,12 +239,30 @@ class ConfigManager:
             if api_key and self.secrets.get(f"{SECRET_PROFILE_PREFIX}{name}") == api_key:
                 profile.pop("api_key", None)
 
+        config_path = Path(self.config_path)
+        temp_path: Path | None = None
         try:
-            with open(self.config_path, "w") as f:
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=config_path.parent,
+                prefix=f".{config_path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as f:
+                temp_path = Path(f.name)
                 json.dump(payload, f, indent=4)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, config_path)
+            temp_path = None
             logger.debug("Configuration saved successfully")
         except Exception as e:
             logger.error(f"Failed to save config: {e}")
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
 
     def _ensure_default_profile(self, cfg: dict) -> None:
         if not cfg.get("llm_profiles"):

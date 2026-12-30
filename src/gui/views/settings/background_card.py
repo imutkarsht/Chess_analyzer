@@ -6,6 +6,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGroupBox
 
 from src.gui.components import ToastHandle, ToastManager
+from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.i18n import tr
 from src.workers.settings import BackgroundTaskWorker
 
@@ -17,7 +18,7 @@ _ACTIVE_WORKERS: set[BackgroundTaskWorker] = set()
 
 def _retire_worker(worker: BackgroundTaskWorker) -> None:
     _ACTIVE_WORKERS.discard(worker)
-    worker.deleteLater()
+    remove_worker(worker)
 
 
 class BackgroundTaskCard(QGroupBox):
@@ -63,10 +64,11 @@ class BackgroundTaskCard(QGroupBox):
             )
         worker = BackgroundTaskWorker(task)
         _ACTIVE_WORKERS.add(worker)
+        register_worker(worker, protected=True)
         worker.completed.connect(on_success)
         worker.failed.connect(on_error or self._report_error)
         worker.finished.connect(self._on_task_finished)
-        worker.finished.connect(lambda: _retire_worker(worker))
+        worker.finished.connect(lambda w=worker: _retire_worker(w))
         self._worker = worker
         worker.start()
 

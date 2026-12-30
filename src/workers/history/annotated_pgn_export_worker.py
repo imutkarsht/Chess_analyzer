@@ -170,15 +170,31 @@ class SingleGamePgnExportWorker(QThread):
 
     def run(self) -> None:
         pool = None
+        temporary_path: Path | None = None
         try:
+            output_path = Path(self.file_path)
             pool = multiprocessing.get_context("spawn").Pool(processes=1)
             pgn = pool.apply(render_analyzed_game, (self.game,))
-            Path(self.file_path).write_text(pgn, encoding="utf-8", newline="\n")
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                newline="\n",
+                dir=output_path.parent,
+                prefix=f".{output_path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as output:
+                temporary_path = Path(output.name)
+                output.write(pgn)
+            os.replace(temporary_path, output_path)
+            temporary_path = None
             self.exported.emit()
         except Exception as e:
             logger.error("Annotated PGN export failed: %s", e, exc_info=True)
             self.error.emit(str(e))
         finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
             if pool is not None:
                 pool.terminate()
                 pool.join()

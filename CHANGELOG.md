@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.9.0 - Unreleased
+
+### Bug Fixes
+
+- **Clean shutdown & atomic settings saves**: closing the app during active background work now cooperatively stops registered workers via a centralized `shutdown_all()` contract before releasing engine and database resources, protects Settings backup/restore/maintenance tasks so they finish safely, guards against repeated close events, removes `QThread.terminate()` from live analysis and Explorer classifier workers in favor of stopping only the child engine process, adds cooperative cancellation to bulk import, writes single-game PGN exports atomically with temp-file cleanup, and saves `config.json` atomically (`flush` + `fsync` + `os.replace`) so failed writes preserve the previous configuration (#231).
+
 ## v2.8.0 - 2026-12-22
 
 ### Features

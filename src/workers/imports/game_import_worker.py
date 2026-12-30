@@ -1,5 +1,7 @@
 """Bulk import worker for adding selected games to history unanalyzed."""
 
+from threading import Event
+
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.backend.models.import_candidates import GameCandidate
@@ -23,6 +25,10 @@ class BulkGameImportWorker(QThread):
         super().__init__(None)
         self._candidates = candidates
         self._history_manager = history_manager
+        self._cancel_requested = Event()
+
+    def request_cancel(self) -> None:
+        self._cancel_requested.set()
 
     def run(self) -> None:
         total = len(self._candidates)
@@ -30,6 +36,8 @@ class BulkGameImportWorker(QThread):
         batch = []
         try:
             for position, candidate in enumerate(self._candidates, start=1):
+                if self._cancel_requested.is_set() or self.isInterruptionRequested():
+                    return
                 if candidate.in_history:
                     skipped += 1
                 else:
