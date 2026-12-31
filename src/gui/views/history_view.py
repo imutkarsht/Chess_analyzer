@@ -19,7 +19,7 @@ from src.backend.models.analysis_batch import (
     BATCH_PAUSED,
     BATCHABLE_GAME_STATUSES,
 )
-from src.backend.storage.game_history import GAME_CSV_COLUMNS, GameHistoryManager
+from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.game_query import FAVORITE_ONLY, TAG_MATCH_ALL, GameQuery
 from src.backend.storage.tags_repo import MAX_TAGS_PER_GAME
 from src.gui.components import (
@@ -1533,9 +1533,9 @@ class HistoryView(QWidget):
 
     def export_games(self):
         try:
-            import csv
-
             from PyQt6.QtWidgets import QFileDialog
+
+            from src.workers.history.csv_export_worker import CsvExportWorker
 
             file_name, _ = QFileDialog.getSaveFileName(
                 self,
@@ -1545,30 +1545,30 @@ class HistoryView(QWidget):
             )
             if not file_name:
                 return
+            if not Path(file_name).suffix:
+                file_name = f"{file_name}.csv"
 
-            query = self._current_query()
-            total = self.history_manager.count_games(query)
-            if not total:
-                ToastManager.warning(self, tr("toast.export.no_games"))
-                return
-
-            exported_count = 0
-            with open(file_name, mode="w", newline="", encoding="utf-8") as csvfile:
-                writer = csv.DictWriter(csvfile, fieldnames=GAME_CSV_COLUMNS)
-                writer.writeheader()
-
-                for game_dict in self.history_manager.iter_games_for_export(query):
-                    row = {
-                        k: game_dict.get(k) if game_dict.get(k) is not None else ""
-                        for k in GAME_CSV_COLUMNS
-                    }
-                    writer.writerow(row)
-                    exported_count += 1
-
-            logger.info(f"Exported {exported_count} games to {file_name}")
-            ToastManager.success(
-                self, trn("toast.export.csv_done", exported_count)
+            worker = CsvExportWorker(
+                self.history_manager,
+                file_name,
+                self._current_query(),
             )
+            self._csv_export_worker = worker
+            worker.exported.connect(
+                lambda count: (
+                    ToastManager.success(self, trn("toast.export.csv_done", count))
+                    if count
+                    else ToastManager.warning(self, tr("toast.export.no_games"))
+                )
+            )
+            worker.error.connect(
+                lambda msg: ToastManager.error(
+                    self, tr("toast.export.failed", error=msg)
+                )
+            )
+            worker.finished.connect(lambda w=worker: remove_worker(w))
+            register_worker(worker)
+            worker.start()
 
         except Exception as e:
             logger.error(f"Export failed: {e}")

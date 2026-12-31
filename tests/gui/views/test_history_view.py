@@ -136,11 +136,18 @@ def test_history_export_buttons_preserve_csv_and_export_annotated_pgn(
         ToastManager, "loading", lambda *_args, **_kwargs: _StubToast()
     )
 
+    from src.workers.history.csv_export_worker import CsvExportWorker
+
+    csv_workers = []
+    monkeypatch.setattr(CsvExportWorker, "start", lambda w: csv_workers.append(w))
     view.export_csv_action.trigger()
+    assert len(csv_workers) == 1
+    csv_workers[0].run()
+    csv_workers[0].finished.emit()
 
     with csv_path.open(encoding="utf-8", newline="") as csv_file:
         reader = csv.DictReader(csv_file)
-        assert reader.fieldnames == GAME_CSV_COLUMNS
+        assert reader.fieldnames == [*GAME_CSV_COLUMNS, "tags"]
         assert [row["id"] for row in reader] == ["history-export"]
 
     workers = []

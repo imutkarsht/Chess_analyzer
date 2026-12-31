@@ -789,18 +789,25 @@ class MetricsWidget(QWidget):
 
         items = get_drill_down_items(self.current_stats, category, subcategory)
 
+        from src.backend.analysis.metrics.constants import MAX_DRILL_DOWN_ITEMS
+
+        display_count: int | str = (
+            f"{MAX_DRILL_DOWN_ITEMS}+"
+            if len(items) >= MAX_DRILL_DOWN_ITEMS
+            else len(items)
+        )
         title = custom_title or self._get_drill_down_title(category, subcategory)
         if category in ("clean_games", "openings"):
             subtitle = custom_subtitle or trn(
                 "stats.drilldown.subtitle.games",
                 len(items),
-                count=len(items),
+                count=display_count,
             )
         else:
             subtitle = custom_subtitle or trn(
                 "stats.drilldown.subtitle.positions",
                 len(items),
-                count=len(items),
+                count=display_count,
             )
 
         self.header_bar.setVisible(False)

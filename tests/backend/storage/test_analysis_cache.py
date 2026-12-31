@@ -38,6 +38,28 @@ def test_multi_pv_is_part_of_the_cache_key(cache):
     assert cache.get_analysis(FEN, {"depth": 10, "multi_pv": 2}) is None
 
 
+def test_variant_and_time_limit_are_part_of_the_cache_key(cache):
+    cache.save_analysis(FEN, {"depth": 10, "multi_pv": 2}, {"mode": "std"})
+    cache.save_analysis(
+        FEN, {"depth": 10, "multi_pv": 2, "chess960": True}, {"mode": "960"}
+    )
+    cache.save_analysis(
+        FEN, {"depth": 10, "multi_pv": 2, "time_limit": 2.0}, {"mode": "t2"}
+    )
+
+    assert cache.get_analysis(FEN, {"depth": 10, "multi_pv": 2}) == {"mode": "std"}
+    assert cache.get_analysis(
+        FEN, {"depth": 10, "multi_pv": 2, "chess960": True}
+    ) == {"mode": "960"}
+    assert cache.get_analysis(
+        FEN, {"depth": 10, "multi_pv": 2, "time_limit": 2.0}
+    ) == {"mode": "t2"}
+    assert (
+        cache.get_analysis(FEN, {"depth": 10, "multi_pv": 2, "time_limit": 5.0})
+        is None
+    )
+
+
 def test_missing_depth_is_treated_as_zero(cache):
     cache.save_analysis(FEN, {"multi_pv": 2}, {"value": 1})
 

@@ -105,9 +105,24 @@ class AnalysisCache:
         )
         self.conn.commit()
 
-    def _generate_key(self, fen: str, multi_pv: int) -> str:
-        """Generate cache key based on FEN and multi_pv only (not depth)."""
-        key_str = f"{fen}|multipv:{multi_pv}"
+    def _generate_key(
+        self,
+        fen: str,
+        multi_pv: int,
+        engine_params: dict[str, Any] | None = None,
+    ) -> str:
+        """Generate cache key from FEN, multi_pv, and relevant analysis options."""
+        parts = [fen, f"multipv:{multi_pv}"]
+        if engine_params:
+            if engine_params.get("chess960"):
+                parts.append("chess960:1")
+            time_limit = engine_params.get("time_limit")
+            if time_limit is not None:
+                parts.append(f"time:{time_limit}")
+            engine_id = engine_params.get("engine_id")
+            if engine_id:
+                parts.append(f"engine:{engine_id}")
+        key_str = "|".join(parts)
         return hashlib.sha256(key_str.encode("utf-8")).hexdigest()
 
     def get_analysis(self, fen: str, engine_params: dict[str, Any]) -> Any | None:
@@ -119,7 +134,7 @@ class AnalysisCache:
             self._ensure_connection()
             requested_depth = engine_params.get("depth", 0) or 0
             multi_pv = engine_params.get("multi_pv", DEFAULT_MULTI_PV)
-            key = self._generate_key(fen, multi_pv)
+            key = self._generate_key(fen, multi_pv, engine_params)
 
             cursor = self.conn.cursor()
             cursor.execute("SELECT result, depth FROM analysis WHERE id = ?", (key,))
@@ -140,7 +155,7 @@ class AnalysisCache:
             self._ensure_connection()
             new_depth = engine_params.get("depth", 0) or 0
             multi_pv = engine_params.get("multi_pv", DEFAULT_MULTI_PV)
-            key = self._generate_key(fen, multi_pv)
+            key = self._generate_key(fen, multi_pv, engine_params)
 
             cursor = self.conn.cursor()
 

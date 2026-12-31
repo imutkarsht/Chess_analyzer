@@ -236,6 +236,7 @@ class GameListWidget(QWidget):
         added = len(games)
         first_item = self.list_widget.item(0)
         uniform_hint = first_item.sizeHint() if first_item is not None else None
+        previous_suspend = self._suspend_page_requests
         self._suspend_page_requests = True
         try:
             self.list_widget.setUpdatesEnabled(False)
@@ -266,7 +267,7 @@ class GameListWidget(QWidget):
                 self.list_widget.viewport().update()
             self._update_count()
         finally:
-            self._suspend_page_requests = False
+            self._suspend_page_requests = previous_suspend
         return added
 
     def set_has_older(self, has_older: bool) -> None:
