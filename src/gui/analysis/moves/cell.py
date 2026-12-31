@@ -285,9 +285,11 @@ class MoveCellWidget(QWidget):
         ):
             safe_max = max(1.0, self._last_max_seconds)
             ratio = min(1.0, self._last_time_spent / safe_max)
-            colour = self._bar_colour(ratio)
-            track = Styles.COLOR_SURFACE_LIGHT
-            self._bar.setStyleSheet(Styles.get_think_time_bar_style(colour, track, ratio))
+            self._bar.set_bar(
+                self._bar_qcolor(ratio),
+                QColor(Styles.COLOR_SURFACE_LIGHT),
+                ratio,
+            )
             self._bar.show()
         else:
             self._bar.hide()
