@@ -680,6 +680,31 @@ def test_checkpoint_does_not_rerun_migrations(temp_db, monkeypatch):
     assert manager.get_game("missing") is None
 
 
+def test_deduplicate_game_content_runs_only_during_migration(tmp_path, monkeypatch):
+    """Legacy opens deduplicate once; up-to-date repeat opens skip the scan."""
+    import src.backend.storage.migrations as migrations
+
+    db_path = str(tmp_path / "dedup_guard.db")
+    calls = 0
+    real_dedup = migrations._deduplicate_game_content
+
+    def _counting_dedup(cursor):
+        nonlocal calls
+        calls += 1
+        return real_dedup(cursor)
+
+    monkeypatch.setattr(migrations, "_deduplicate_game_content", _counting_dedup)
+
+    # First open on a fresh/legacy DB runs deduplication once.
+    migrations.init_db(db_path)
+    assert calls == 1
+
+    # Subsequent opens on the up-to-date DB skip the full-table scan.
+    migrations.init_db(db_path)
+    migrations.init_db(db_path)
+    assert calls == 1
+
+
 def test_row_to_game_analysis_preserves_starting_fen_and_metadata(temp_db):
     """Test that get_game_analysis preserves starting_fen, speed_category, and termination_mode."""
     manager = GameHistoryManager(temp_db)

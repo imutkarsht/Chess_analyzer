@@ -173,6 +173,10 @@ def test_startup_cleanup_merges_existing_duplicate_content(tmp_path):
     manager.set_game_tags("analyzed-id", ["keep"])
     manager.set_game_tags("stub-id", ["extra"])
 
+    # Simulate a legacy database awaiting migration so startup dedup runs once.
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("PRAGMA user_version = 10")
+
     reopened = GameHistoryManager(db_path)
 
     assert [game["id"] for game in reopened.get_all_games()] == ["analyzed-id"]

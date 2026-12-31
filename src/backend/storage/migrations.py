@@ -962,15 +962,17 @@ def init_db(db_path: str) -> None:
                     _create_performance_indexes(cursor)
                 _backfill_legacy_tactics(cursor)
                 _backfill_analysis_status(cursor)
-                _quick_check(cursor)
-                cursor.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
             elif _needs_analysis_status_backfill(cursor):
                 _backfill_analysis_status(cursor)
 
             _init_cache_tables(cursor)
             _init_batch_tables(cursor)
             _init_tag_tables(cursor)
-            _deduplicate_game_content(cursor)
+
+            if current_version < CURRENT_SCHEMA_VERSION:
+                _deduplicate_game_content(cursor)
+                _quick_check(cursor)
+                cursor.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
             conn.commit()
     except Exception as e:
         logger.error("Failed to initialize game history DB: %s", e)

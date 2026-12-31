@@ -14,7 +14,6 @@ from src.utils.sound_events import (
     MOVE_SOUND,
     SOUND_THEME_CLASSIC,
     SOUND_THEME_STONE,
-    SOUND_THEMES,
 )
 
 
@@ -99,7 +98,9 @@ def test_play_sound_routes_to_the_selected_theme(qapp, monkeypatch):
     manager.play_sound("move")
 
     assert manager._sound_index[(SOUND_THEME_STONE, "move")] == 2
-    assert manager._sound_index[(SOUND_THEME_CLASSIC, "move")] == 0
+    assert (SOUND_THEME_CLASSIC, "move") not in manager._sound_index
+    assert set(manager.sounds) == {SOUND_THEME_STONE}
+    assert set(manager.sounds[SOUND_THEME_STONE]) == {"move"}
 
 
 def test_unknown_theme_falls_back_to_the_default_pack(qapp, monkeypatch):
@@ -127,7 +128,7 @@ def test_rapid_retrigger_steals_the_oldest_instance(qapp, monkeypatch):
     )
     monkeypatch.setattr(manager, "_get_config", lambda: config)
 
-    pool = manager.sounds[SOUND_THEME_CLASSIC]["move"]
+    pool = manager._ensure_event_pool(SOUND_THEME_CLASSIC, "move")
     pool_size = len(pool)
     for _ in range(pool_size):
         manager.play_sound("move")
@@ -234,7 +235,7 @@ def test_preview_sound_uses_the_requested_theme(qapp, monkeypatch):
     manager.preview_sound("move")
 
     assert manager.sounds[SOUND_THEME_STONE]["move"][0].plays == 1
-    assert manager.sounds[SOUND_THEME_CLASSIC]["move"][0].plays == 0
+    assert SOUND_THEME_CLASSIC not in manager.sounds
 
 
 def test_user_pack_pools_load_and_fall_back_per_event(qapp, monkeypatch, tmp_path):
@@ -255,21 +256,45 @@ def test_user_pack_pools_load_and_fall_back_per_event(qapp, monkeypatch, tmp_pat
     monkeypatch.setattr(resources, "_SOUND_AVAILABLE", True)
     manager = resources.ResourceManager()
 
-    assert "MyPack" in manager.sounds
-    # Only the shipped event has a pool; the rest fall back at play time.
-    assert set(manager.sounds["MyPack"]) == {"move"}
+    # Lazy startup: pack is registered without building any QSoundEffect pools.
+    assert manager.sounds == {}
 
     config = _config(sound_theme="MyPack")
     monkeypatch.setattr(manager, "_get_config", lambda: config)
     manager.play_sound("move")
     manager.play_sound("capture")  # missing in the pack
 
+    assert set(manager.sounds["MyPack"]) == {"move"}
     assert manager.sounds["MyPack"]["move"][0].plays == 1
     assert manager.sounds[SOUND_THEME_CLASSIC]["capture"][0].plays == 1
 
 
+def test_startup_creates_no_effects_and_switching_themes_releases_old_pool(
+    qapp, monkeypatch
+):
+    """No QSoundEffect is created at boot or when sound is off; switching drops old theme."""
+    manager = _manager_with_fake_effects(monkeypatch)
+    assert manager.sounds == {}
+
+    off_config = _config(sound_enabled=False, sound_theme=SOUND_THEME_CLASSIC)
+    monkeypatch.setattr(manager, "_get_config", lambda: off_config)
+    manager.play_sound("move")
+    assert manager.sounds == {}
+
+    classic_cfg = _config(sound_enabled=True, sound_theme=SOUND_THEME_CLASSIC)
+    monkeypatch.setattr(manager, "_get_config", lambda: classic_cfg)
+    manager.play_sound("move")
+    assert set(manager.sounds) == {SOUND_THEME_CLASSIC}
+
+    stone_cfg = _config(sound_enabled=True, sound_theme=SOUND_THEME_STONE)
+    monkeypatch.setattr(manager, "_get_config", lambda: stone_cfg)
+    manager.play_sound("move")
+    assert set(manager.sounds) == {SOUND_THEME_STONE}
+    assert SOUND_THEME_CLASSIC not in manager.sounds
+
+
 def _manager_with_fake_effects(monkeypatch):
-    """A ResourceManager whose effects are fakes, with every pool preloaded."""
+    """A ResourceManager whose effects are fakes and built lazily on demand."""
     monkeypatch.setattr(resources.ResourceManager, "_instance", None)
     monkeypatch.setattr(resources, "QSoundEffect", _FakeEffect)
     monkeypatch.setattr(resources, "_SOUND_AVAILABLE", True)
@@ -277,8 +302,5 @@ def _manager_with_fake_effects(monkeypatch):
     monkeypatch.setattr(resources, "scan_user_packs", lambda: [])
 
     manager = resources.ResourceManager()
-    # Every bundled theme is complete, so the full preload succeeds.
-    assert set(manager.sounds) == set(SOUND_THEMES)
-    for theme, pools in manager.sounds.items():
-        assert set(pools) == set(resources.SOUND_EVENTS), f"{theme} has holes"
+    assert manager.sounds == {}
     return manager
