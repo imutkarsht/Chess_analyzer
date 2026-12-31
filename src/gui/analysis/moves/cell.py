@@ -3,8 +3,8 @@ Custom widget representing a compact move cell that packs the classification ico
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtGui import QColor, QIcon, QPainter
+from PyQt6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 
 from src.gui.components import IconLabel, Label, TextRole, TextTone
 from src.gui.icons import icon_qicon
@@ -17,6 +17,35 @@ from src.utils.format_utils import format_duration
 # and weight; routine classes (Book/Best/Excellent/Good) stay neutral so a page
 # of solid moves does not turn into a wall of green.
 EMPHASIS_CLASSES = frozenset({"Brilliant", "Great", "Inaccuracy", "Mistake", "Blunder", "Miss"})
+
+
+class _ThinkTimeBar(QWidget):
+    """Lightweight painted 2px think-time bar (zero per-cell QSS parsing)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setFixedHeight(2)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._ratio: float = 0.0
+        self._fill: QColor = QColor(Styles.COLOR_TEXT_MUTED)
+        self._track: QColor = QColor(Styles.COLOR_SURFACE_LIGHT)
+
+    def set_bar(self, colour: QColor, track: QColor, ratio: float) -> None:
+        self._fill = colour
+        self._track = track
+        self._ratio = max(0.0, min(1.0, ratio))
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        painter = QPainter(self)
+        w = self.width()
+        h = self.height()
+        if w <= 0 or h <= 0:
+            return
+        painter.fillRect(0, 0, w, h, self._track)
+        fill_w = int(round(w * self._ratio))
+        if fill_w > 0:
+            painter.fillRect(0, 0, fill_w, h, self._fill)
 
 
 class MoveCellWidget(QWidget):
@@ -77,10 +106,8 @@ class MoveCellWidget(QWidget):
 
         outer.addLayout(top_row, 1)
 
-        # Bottom row: a 2-pixel-tall think-time bar (shown only if time_spent is present)
-        self._bar = QFrame(self)
-        self._bar.setFixedHeight(2)
-        Styles.apply_transparent(self._bar)
+        # Bottom row: a 2-pixel-tall painted think-time bar (no per-cell QSS)
+        self._bar = _ThinkTimeBar(self)
         self._bar.hide()
         outer.addWidget(self._bar)
 
@@ -147,9 +174,11 @@ class MoveCellWidget(QWidget):
 
             safe_max = max(1.0, self._last_max_seconds)
             ratio = min(1.0, time_spent_val / safe_max)
-            colour = self._bar_colour(ratio)
-            track = Styles.COLOR_SURFACE_LIGHT
-            self._bar.setStyleSheet(Styles.get_think_time_bar_style(colour, track, ratio))
+            self._bar.set_bar(
+                self._bar_qcolor(ratio),
+                QColor(Styles.COLOR_SURFACE_LIGHT),
+                ratio,
+            )
             self._bar.show()
             prefix = self._tooltip_prefix()
             tooltip = (
@@ -297,7 +326,7 @@ class MoveCellWidget(QWidget):
         self._apply_background()
         super().leaveEvent(event)
 
-    def _bar_colour(self, ratio: float) -> str:
+    def _bar_qcolor(self, ratio: float) -> QColor:
         """Neutral ramp: length carries the time, colour stays out of the
         classification palette (green/yellow/orange already mean move quality)."""
         ratio = max(0.0, min(1.0, ratio))
@@ -306,7 +335,11 @@ class MoveCellWidget(QWidget):
         r = int(start.red() + (end.red() - start.red()) * ratio)
         g = int(start.green() + (end.green() - start.green()) * ratio)
         b = int(start.blue() + (end.blue() - start.blue()) * ratio)
-        return f"rgb({r},{g},{b})"
+        return QColor(r, g, b)
+
+    def _bar_colour(self, ratio: float) -> str:
+        c = self._bar_qcolor(ratio)
+        return f"rgb({c.red()},{c.green()},{c.blue()})"
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
