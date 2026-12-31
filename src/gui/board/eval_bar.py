@@ -3,17 +3,22 @@ from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QWidget
 
 from src.gui.styles import Styles
-from src.gui.theme import Motion, MotionPresets
+from src.gui.theme import Motion, MotionPresets, ThemeManager
 
 
 class EvalBarWidget(QWidget):
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(24)
+        self.apply_text_scale()
         self.cp = 0.0
         self.target_cp = 0.0
         self.mate = None  # None, positive int (White mate), negative int (Black mate)
         self._animation = None
+
+    def apply_text_scale(self) -> None:
+        """Keep bar width and label legible across UI text scaling presets."""
+        self.setFixedWidth(ThemeManager.scaled_px(24))
+        self.update()
 
     def set_eval(self, cp=None, mate=None):
         try:
@@ -89,8 +94,7 @@ class EvalBarWidget(QWidget):
         # Draw numeric label if space permits
         if height > 50:
             font = painter.font()
-            # Use setPointSize to avoid "Point size <= 0" warnings on some systems
-            font.setPointSize(8)
+            font.setPixelSize(max(8, ThemeManager.scaled_px(10)))
             font.setBold(True)
             painter.setFont(font)
 

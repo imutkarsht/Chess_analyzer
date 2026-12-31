@@ -249,7 +249,7 @@ class MainWindow(
         )
 
     def _restore_window_state(self):
-        """Restore the main window's last-known position and size."""
+        """Restore the main window's last-known position, size, and window mode."""
         if not self.config_manager.remember_window_geometry:
             return
         state = self.config_manager.window_state
@@ -258,6 +258,8 @@ class MainWindow(
             y = state.get("y")
             w = state.get("width")
             h = state.get("height")
+            maximized = bool(state.get("maximized", False))
+            fullscreen = bool(state.get("fullscreen", False))
         except AttributeError:
             return
 
@@ -273,30 +275,47 @@ class MainWindow(
         pos_x = _coerce(x)
         pos_y = _coerce(y)
 
+        screens = QGuiApplication.screens()
+        target_screen = QGuiApplication.primaryScreen()
+        if pos_x is not None and pos_y is not None and screens:
+            probe = self.frameGeometry()
+            probe.moveTopLeft(QPoint(pos_x, pos_y))
+            for screen in screens:
+                if screen.availableGeometry().intersects(probe):
+                    target_screen = screen
+                    break
+
+        avail = target_screen.availableGeometry() if target_screen is not None else None
         if width and height:
+            if avail is not None:
+                width = min(width, avail.width())
+                height = min(height, avail.height())
             self.resize(width, height)
-        if pos_x is not None and pos_y is not None:
-            target = self.frameGeometry()
-            target.moveTopLeft(QPoint(pos_x, pos_y))
-            on_screen = any(
-                screen.availableGeometry().intersects(target)
-                for screen in QGuiApplication.screens()
-            )
-            if on_screen:
-                self.move(pos_x, pos_y)
+        if pos_x is not None and pos_y is not None and avail is not None:
+            clamped_x = max(avail.left(), min(pos_x, avail.right() - self.width() + 1))
+            clamped_y = max(avail.top(), min(pos_y, avail.bottom() - self.height() + 1))
+            self.move(clamped_x, clamped_y)
+        if fullscreen:
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowFullScreen)
+        elif maximized:
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 
     def _save_window_state(self):
-        """Persist the current window geometry to the user config."""
+        """Persist the current window geometry and mode to the user config."""
         if not self.config_manager.remember_window_geometry:
             return
-        frame = self.frameGeometry()
+        maximized = self.isMaximized()
+        fullscreen = self.isFullScreen()
+        geom = self.normalGeometry() if (maximized or fullscreen) else self.frameGeometry()
         self.config_manager.set(
             "window_state",
             {
-                "x": frame.x(),
-                "y": frame.y(),
-                "width": self.width(),
-                "height": self.height(),
+                "x": geom.x(),
+                "y": geom.y(),
+                "width": geom.width() if (maximized or fullscreen) else self.width(),
+                "height": geom.height() if (maximized or fullscreen) else self.height(),
+                "maximized": maximized,
+                "fullscreen": fullscreen,
             },
         )
 

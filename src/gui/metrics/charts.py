@@ -268,10 +268,13 @@ def create_accuracy_trend_figure(
     return fig
 
 
-def fig_to_pixmap(fig: Figure) -> QPixmap:
+def fig_to_pixmap(fig: Figure, *, dpr: float | None = None) -> QPixmap:
     """Render a matplotlib figure to a HiDPI-scaled QPixmap."""
-    app = QApplication.instance()
-    dpr = max(1.0, float(app.devicePixelRatio())) if app is not None else 1.0
+    if dpr is None:
+        app = QApplication.instance()
+        dpr = max(1.0, float(app.devicePixelRatio())) if app is not None else 1.0
+    else:
+        dpr = max(1.0, float(dpr))
     base_dpi = float(fig.get_dpi())
     fig.set_dpi(base_dpi * dpr)
     try:
@@ -308,6 +311,7 @@ class _ChartPixmapWidget(QWidget):
         self._pixmap = pixmap
         self._overlay = overlay
         self._figure_factory = figure_factory
+        self._last_dpr = max(1.0, float(pixmap.devicePixelRatio())) if not pixmap.isNull() else 1.0
         Styles.apply_transparent(self, borderless=False)
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
@@ -321,20 +325,24 @@ class _ChartPixmapWidget(QWidget):
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(120, 90)
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
-        super().resizeEvent(event)
-        if self._figure_factory is None:
+    def _rerender_for_size(self, w: int, h: int, *, force: bool = False) -> None:
+        if self._figure_factory is None or w < 120 or h < 80:
             return
-        w, h = self.width(), self.height()
-        if w < 120 or h < 80:
-            return
+        current_dpr = max(1.0, float(self.devicePixelRatioF()))
+        dpr_changed = abs(current_dpr - self._last_dpr) > 0.01
         logical = self._pixmap.deviceIndependentSize()
-        if abs(w - logical.width()) < 24 and abs(h - logical.height()) < 16:
+        size_changed = abs(w - logical.width()) >= 24 or abs(h - logical.height()) >= 16
+        if not force and not dpr_changed and not size_changed:
             return
         dpi = 100.0
         fig = self._figure_factory((w / dpi, h / dpi))
         self._overlay = getattr(fig, "_qt_center_overlay", None)
-        self._pixmap = fig_to_pixmap(fig)
+        self._pixmap = fig_to_pixmap(fig, dpr=current_dpr)
+        self._last_dpr = current_dpr
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._rerender_for_size(self.width(), self.height())
 
     def _paint_overlay(self, painter: QPainter, target: QRect) -> None:
         if self._overlay is None or not self._overlay.text:
