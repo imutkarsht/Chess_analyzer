@@ -982,6 +982,34 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     background: none;
 }}
 
+QScrollBar:horizontal {{
+    background: {BACKGROUND};
+    height: 8px;
+    margin: 0px;
+    border-radius: 4px;
+}}
+
+QScrollBar::handle:horizontal {{
+    background: {BORDER};
+    min-width: 20px;
+    border-radius: 4px;
+}}
+
+QScrollBar::handle:horizontal:hover {{
+    background: {BORDER_LIGHT};
+}}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+    width: 0px;
+    background: none;
+}}
+
+/* Keyboard focus rings (token-based for light and dark themes) */
+QPushButton:focus, QToolButton:focus {{
+    border: 1px solid {ACCENT};
+    outline: none;
+}}
+
 /* ═══════════════════════════════════════════════════════════════════
    PHASE 1 — Global chrome migrations
    These rules centralize styles that were previously rebuilt at

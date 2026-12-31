@@ -133,8 +133,8 @@ class MoveControls(QWidget):
             button.setText(fallback)
         button.setFixedSize(32, 30)
         button.setAccessibleName(tooltip)
-        # NoFocus prevents the buttons from stealing keyboard focus when clicked.
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # TabFocus keeps mouse clicks from stealing focus while staying Tab-reachable.
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         return button
 
     def _make_follow_button(self) -> Button:
@@ -151,7 +151,7 @@ class MoveControls(QWidget):
             button.setText(tr("moves.control.follow"))
         button.setFixedSize(32, 30)
         button.setAccessibleName(tooltip)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         button.setVisible(False)
         button.toggled.connect(self.follow_toggled.emit)
         return button
@@ -166,7 +166,7 @@ class MoveControls(QWidget):
         )
         # The visible glyph is not a usable screen-reader label.
         button.setAccessibleName(tooltip)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         return button
 
     # ------------------------------------------------------------------

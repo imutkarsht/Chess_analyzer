@@ -70,6 +70,7 @@ class GameListWidget(QWidget):
         self._batch_locked = False
         self._theme_dirty = False
         self._materializing = False
+        self._last_visible_range: tuple[int, int, int] | None = None
         self._fill_timer = QTimer(self)
         self._fill_timer.setSingleShot(True)
         self._fill_timer.setInterval(0)
@@ -191,6 +192,7 @@ class GameListWidget(QWidget):
             self._request_pending = False
             self._newer_pending = False
             self._materialized_rows.clear()
+            self._last_visible_range = None
             self.list_widget.clear()
             self.show_list()
             if total is not None:
@@ -236,6 +238,7 @@ class GameListWidget(QWidget):
         added = len(games)
         first_item = self.list_widget.item(0)
         uniform_hint = first_item.sizeHint() if first_item is not None else None
+        previous_suspend = self._suspend_page_requests
         self._suspend_page_requests = True
         try:
             self.list_widget.setUpdatesEnabled(False)
@@ -255,6 +258,7 @@ class GameListWidget(QWidget):
                 self._materialized_rows = {
                     row + added for row in self._materialized_rows
                 }
+                self._last_visible_range = None
                 self._rendered += added
                 self._loaded += added
                 self._newer_pending = False
@@ -266,7 +270,7 @@ class GameListWidget(QWidget):
                 self.list_widget.viewport().update()
             self._update_count()
         finally:
-            self._suspend_page_requests = False
+            self._suspend_page_requests = previous_suspend
         return added
 
     def set_has_older(self, has_older: bool) -> None:
@@ -630,6 +634,10 @@ class GameListWidget(QWidget):
             vis_rows = (vp_h // row_h) + 6
             lo = max(0, first_vis - 4)
             hi = min(count, len(self._all_games), first_vis + vis_rows)
+            vis_key = (lo, hi, count)
+            if vis_key == self._last_visible_range:
+                return
+            self._last_visible_range = vis_key
             for row in range(lo, hi):
                 item = self.list_widget.item(row)
                 if item is not None and self.list_widget.itemWidget(item) is None:
@@ -704,6 +712,7 @@ class GameListWidget(QWidget):
         try:
             self.list_widget.clear()
             self._materialized_rows.clear()
+            self._last_visible_range = None
             self._rendered = 0
             self._all_games = []
             self.append_rows(rows)

@@ -22,6 +22,7 @@ class CsvImportWorker(QThread):
     def run(self):
         try:
             import csv
+            import json
 
             max_limit = 2147483647
             try:
@@ -32,16 +33,37 @@ class CsvImportWorker(QThread):
             imported_count = 0
             skipped_count = 0
             batch: list[dict] = []
+            tag_updates: list[tuple[str, list[str]]] = []
 
             def flush() -> None:
                 nonlocal imported_count, skipped_count
                 inserted = self.history_manager.save_game_rows_bulk(batch)
                 imported_count += inserted
                 skipped_count += len(batch) - inserted
+                for game_id, tags in tag_updates:
+                    try:
+                        self.history_manager.set_game_tags(game_id, tags)
+                    except Exception as tag_exc:
+                        logger.debug(
+                            "Could not restore tags for %s: %s", game_id, tag_exc
+                        )
                 batch.clear()
+                tag_updates.clear()
 
             with open(self.file_path, newline="", encoding="utf-8") as csvfile:
                 for row in csv.DictReader(csvfile):
+                    raw_tags = row.pop("tags", None)
+                    if raw_tags and row.get("id"):
+                        try:
+                            parsed = json.loads(raw_tags)
+                            if isinstance(parsed, list) and parsed:
+                                tag_updates.append(
+                                    (str(row["id"]), [str(t) for t in parsed])
+                                )
+                        except (TypeError, ValueError):
+                            logger.debug(
+                                "Ignoring malformed tags column for %s", row.get("id")
+                            )
                     batch.append(row)
                     if len(batch) >= self._CHUNK_SIZE:
                         flush()

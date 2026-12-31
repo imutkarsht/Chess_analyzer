@@ -153,9 +153,9 @@ class BoardInteractionMixin:
                 self._start_drag_visuals()
 
         if self.is_dragging:
-            sq_size = self.svg_widget.width() / 8
-            self.drag_piece_label.resize(int(sq_size), int(sq_size))
-            self.drag_piece_label.move(int(x - sq_size / 2), int(y - sq_size / 2))
+            sq_size = self._rendered_square_size()
+            self.drag_piece_label.resize(int(round(sq_size)), int(round(sq_size)))
+            self.drag_piece_label.move(int(round(x - sq_size / 2)), int(round(y - sq_size / 2)))
 
     def handle_release(self, x: float, y: float) -> None:
         if self.is_dragging:
@@ -185,7 +185,7 @@ class BoardInteractionMixin:
         if not piece:
             return
 
-        sq_size = max(1.0, self.svg_widget.width() / 8)
+        sq_size = self._rendered_square_size()
         dpr = max(1.0, float(self.devicePixelRatioF()))
         pixmap = cached_piece_pixmap(
             self._render_piece_theme,
@@ -201,6 +201,11 @@ class BoardInteractionMixin:
 
         self.drag_piece_label.show()
         self.drag_piece_label.raise_()
+
+    def _rendered_square_size(self) -> float:
+        """Actual board square size matching SVG margin and aspect scaling."""
+        min_dim = min(self.svg_widget.width(), self.svg_widget.height())
+        return max(1.0, min_dim * SVG_SQUARE_SIZE / SVG_FULL_SIZE)
 
     def _get_square_from_coords(self, x: float, y: float) -> int | None:
         svg_w = self.svg_widget.width()

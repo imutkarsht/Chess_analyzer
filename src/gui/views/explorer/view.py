@@ -155,14 +155,18 @@ class ExplorerView(
             refresh_sources()
         if library_changed:
             self.update_opening_db(self.board.fen())
-        # Resume (or start on first visit at the initial board position) only
-        # when the user has engine lines enabled.
-        if self.chk_engine.isChecked() and not self._analysis_locked:
+        # Defer engine/classifier resume by one event-loop turn so switching
+        # to Explorer paints immediately without stalling on engine warmup.
+        QTimer.singleShot(0, self._resume_explorer_workers)
+
+    def _resume_explorer_workers(self) -> None:
+        if not self.isVisible() or self._analysis_locked:
+            return
+        if self.chk_engine.isChecked():
             self.session.resume()
             if self.session.current_fen is None:
                 self._refresh_engine(self.board.fen())
-        if not self._analysis_locked:
-            self.classifier.resume()
+        self.classifier.resume()
 
     def set_analysis_locked(self, locked: bool) -> None:
         """Pause and block live engine work while a batch owns the engine."""
