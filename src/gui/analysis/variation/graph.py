@@ -480,10 +480,19 @@ class VariationGraph(QFrame):
     # ------------------------------------------------------------------ rendering
     def _clear_children(self) -> None:
         self._finish_rename()
+        pool = getattr(self, "_pill_pool", None)
+        if pool is None:
+            pool = []
+            self._pill_pool = pool
+        for pill in self.canvas.pills.values():
+            try:
+                pill.clicked.disconnect()
+            except TypeError:
+                pass
+            pill.hide()
+            pool.append(pill)
         for widget in (
-            list(self.canvas.pills.values())
-            + list(self._chips.values())
-            + list(self._eval_labels.values())
+            list(self._chips.values()) + list(self._eval_labels.values())
         ):
             widget.setParent(None)
             widget.deleteLater()
@@ -578,18 +587,28 @@ class VariationGraph(QFrame):
         self._scroll_to_active(active_node)
 
     def _make_pill(self, text: str, color: str, node_id: int, active: bool) -> QPushButton:
-        pill = QPushButton(text, self.canvas)
-        pill.setObjectName("VariationPill")
+        pool = getattr(self, "_pill_pool", None)
+        if pool:
+            pill = pool.pop()
+            pill.setText(text)
+            pill.setToolTip("")
+            pill.setAccessibleName("")
+            pill.setProperty("variationRoot", False)
+        else:
+            pill = QPushButton(text, self.canvas)
+            pill.setObjectName("VariationPill")
+            pill.setFixedHeight(NODE_H)
+            pill.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            pill.setCursor(Qt.CursorShape.PointingHandCursor)
+            pill.installEventFilter(self.canvas)
         pill.setProperty("variationActive", bool(active))
         pill.setProperty("variationGhost", False)
-        pill.setFixedHeight(NODE_H)
-        pill.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        pill.setCursor(Qt.CursorShape.PointingHandCursor)
-        # Static chrome lives in the global template; only the branch colour
-        # is instance data.
-        pill.setStyleSheet(f"QPushButton#VariationPill {{ border-color: {color}; }}")
+        if pill.property("_branchColor") != color:
+            pill.setProperty("_branchColor", color)
+            # Static chrome lives in the global template; only the branch colour
+            # is instance data.
+            pill.setStyleSheet(f"QPushButton#VariationPill {{ border-color: {color}; }}")
         pill.clicked.connect(lambda _checked=False, nid=node_id: self.node_clicked.emit(nid))
-        pill.installEventFilter(self.canvas)
         pill.show()
         return pill
 

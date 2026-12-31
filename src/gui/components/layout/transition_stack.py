@@ -33,15 +33,16 @@ class FadedStackedWidget(QStackedWidget):
         if index == self.currentIndex():
             return
 
+        should_animate = self._should_animate()
         outgoing = self.currentWidget()
         snapshot = None
-        if outgoing is not None and outgoing.isVisible():
+        if should_animate and outgoing is not None and outgoing.isVisible():
             snapshot = outgoing.grab()
 
         self._clear_overlay()
         super().setCurrentIndex(index)
 
-        if snapshot is None or snapshot.isNull() or not self._should_animate():
+        if snapshot is None or snapshot.isNull() or not should_animate:
             return
         self._crossfade(snapshot)
 
