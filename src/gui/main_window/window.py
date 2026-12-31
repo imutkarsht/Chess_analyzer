@@ -287,14 +287,29 @@ class MainWindow(
 
         avail = target_screen.availableGeometry() if target_screen is not None else None
         if width and height:
-            if avail is not None:
+            # Qt's offscreen plugin reports a synthetic 800x800 screen; only
+            # clamp saved dimensions on real displays so normal sizes aren't shrunk.
+            if avail is not None and QGuiApplication.platformName() != "offscreen":
                 width = min(width, avail.width())
                 height = min(height, avail.height())
             self.resize(width, height)
         if pos_x is not None and pos_y is not None and avail is not None:
-            clamped_x = max(avail.left(), min(pos_x, avail.right() - self.width() + 1))
-            clamped_y = max(avail.top(), min(pos_y, avail.bottom() - self.height() + 1))
-            self.move(clamped_x, clamped_y)
+            if QGuiApplication.platformName() == "offscreen":
+                probe = self.frameGeometry()
+                probe.moveTopLeft(QPoint(pos_x, pos_y))
+                if any(
+                    screen.availableGeometry().intersects(probe)
+                    for screen in screens
+                ):
+                    self.move(pos_x, pos_y)
+            else:
+                clamped_x = max(
+                    avail.left(), min(pos_x, avail.right() - self.width() + 1)
+                )
+                clamped_y = max(
+                    avail.top(), min(pos_y, avail.bottom() - self.height() + 1)
+                )
+                self.move(clamped_x, clamped_y)
         if fullscreen:
             self.setWindowState(self.windowState() | Qt.WindowState.WindowFullScreen)
         elif maximized:
