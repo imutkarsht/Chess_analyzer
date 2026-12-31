@@ -407,6 +407,17 @@ class NavigationMixin:
     def _editing_text() -> bool:
         return isinstance(QApplication.focusWidget(), TEXT_INPUT_TYPES)
 
+    def _nav_shortcut_blocked(self) -> bool:
+        """Skip global arrow/Home/End shortcuts inside inputs, lists, or popups."""
+        if QApplication.activePopupWidget() is not None:
+            return True
+        if self._editing_text():
+            return True
+        from PyQt6.QtWidgets import QAbstractItemView, QComboBox
+
+        focus_widget = QApplication.focusWidget()
+        return isinstance(focus_widget, (QAbstractItemView, QComboBox))
+
     def _active_variation(self):
         if getattr(self, "stack", None) is not None and self.stack.currentIndex() == PAGE_EXPLORER:
             variation = getattr(getattr(self, "explorer_view", None), "variation", None)
@@ -460,6 +471,8 @@ class NavigationMixin:
             QTimer.singleShot(0, lambda: self.game_loading_controller.open_load_dialog(initial_source=1, initial_text=text))
 
     def _nav_prev(self):
+        if self._nav_shortcut_blocked():
+            return
         variation = self._active_variation()
         if variation is not None:
             self._stop_coach_line_autoplay()
@@ -477,6 +490,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_next(self):
+        if self._nav_shortcut_blocked():
+            return
         variation = self._active_variation()
         if variation is not None:
             self._stop_coach_line_autoplay()
@@ -494,6 +509,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_last(self):
+        if self._nav_shortcut_blocked():
+            return
         variation = self._active_variation()
         if variation is not None:
             self._stop_coach_line_autoplay()
@@ -511,6 +528,8 @@ class NavigationMixin:
             self.on_move_selected(idx)
 
     def _nav_first(self):
+        if self._nav_shortcut_blocked():
+            return
         variation = self._active_variation()
         if variation is not None:
             self._stop_coach_line_autoplay()

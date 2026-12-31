@@ -598,7 +598,7 @@ class VariationGraph(QFrame):
             pill = QPushButton(text, self.canvas)
             pill.setObjectName("VariationPill")
             pill.setFixedHeight(NODE_H)
-            pill.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            pill.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             pill.setCursor(Qt.CursorShape.PointingHandCursor)
             pill.installEventFilter(self.canvas)
         pill.setProperty("variationActive", bool(active))
