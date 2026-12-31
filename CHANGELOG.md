@@ -2,6 +2,10 @@
 
 ## v2.9.0 - Unreleased
 
+### Improvements
+
+- **Faster startup**: sound effect pools now build lazily per theme and event on first play instead of preloading all bundled themes at boot (and switching themes releases inactive pools), and `_deduplicate_game_content` now runs only during schema upgrades (`user_version < CURRENT_SCHEMA_VERSION`) instead of scanning on every database open.
+
 ### Bug Fixes
 
 - **Clean shutdown & atomic settings saves**: closing the app during active background work now cooperatively stops registered workers via a centralized `shutdown_all()` contract before releasing engine and database resources, protects Settings backup/restore/maintenance tasks so they finish safely, guards against repeated close events, removes `QThread.terminate()` from live analysis and Explorer classifier workers in favor of stopping only the child engine process, adds cooperative cancellation to bulk import, writes single-game PGN exports atomically with temp-file cleanup, and saves `config.json` atomically (`flush` + `fsync` + `os.replace`) so failed writes preserve the previous configuration (#231).

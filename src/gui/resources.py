@@ -81,6 +81,8 @@ class ResourceManager:
         self.SOUND_POOL_SIZE = 6
         self.sounds = {}              # theme -> name -> list[QSoundEffect]
         self._sound_index = {}        # (theme, name) -> next pool index
+        self._missing_events = set()  # (theme, name) known missing on disk
+        self._active_theme = None
         # ConfigManager is cached once: its config dict is shared at class
         # level, so live settings changes remain visible without re-creating
         # the instance (and its SecretStore) on every play.
@@ -88,56 +90,89 @@ class ResourceManager:
         self.icon_map = CLASSIFICATION_ICONS
         self.sound_map = {name: event.filename for name, event in SOUND_EVENTS.items()}
 
-        # Pre-load sounds
-        self._preload_sounds()
+        # Register imported user packs without creating QSoundEffect instances
+        # at startup; voice pools are built lazily on first play per theme.
+        self._register_user_packs()
 
-    def _preload_sounds(self):
-        """Pre-load every bundled theme and imported user pack."""
+    def _register_user_packs(self) -> None:
+        """Discover imported user packs so config validation accepts them."""
         if not _SOUND_AVAILABLE:
             logger.warning("QtMultimedia is unavailable; sound effects are disabled.")
             return
-        for theme in SOUND_THEMES:
-            self._preload_theme(theme, self.sounds_path / theme)
         user_packs = scan_user_packs()
         if user_packs:
             # Imported pack names become valid sound_theme values so they
             # survive ConfigManager validation and a restart.
             register_choice_values("sound_theme", user_packs)
-        for pack in user_packs:
-            self._preload_theme(pack, get_user_packs_dir() / pack)
 
-    def _preload_theme(self, theme: str, theme_dir):
-        """Build one theme's pools. Missing files degrade per event."""
+    def _theme_dir(self, theme: str) -> Path:
+        if theme in SOUND_THEMES:
+            return self.sounds_path / theme
+        return get_user_packs_dir() / theme
+
+    def _ensure_event_pool(self, theme: str, name: str):
+        """Lazily build and cache one event's voice pool for a theme."""
+        pools = self.sounds.get(theme)
+        if pools is not None and name in pools:
+            return pools[name]
+        if (theme, name) in self._missing_events:
+            return None
+        filename = self.sound_map.get(name)
+        if not filename:
+            return None
+        theme_dir = self._theme_dir(theme)
         bundled = theme in SOUND_THEMES
         if not theme_dir.exists():
             if bundled:
                 logger.warning(f"Sound theme directory not found: {theme_dir}")
+            self._missing_events.add((theme, name))
+            return None
+        path = theme_dir / filename
+        if not path.exists():
+            if bundled:
+                logger.warning(f"Sound file not found: {path}")
+            # Partial user packs are legitimate: missing events fall
+            # back to the default pack per event at play time.
+            self._missing_events.add((theme, name))
+            return None
+        pool = []
+        for _ in range(self.SOUND_POOL_SIZE):
+            effect = QSoundEffect()
+            effect.setSource(QUrl.fromLocalFile(str(path)))
+            effect.setVolume(0.5)
+            pool.append(effect)
+        self.sounds.setdefault(theme, {})[name] = pool
+        self._sound_index[(theme, name)] = 0
+        return pool
+
+    def _release_theme(self, theme: str) -> None:
+        """Stop and release all cached QSoundEffect pools for one theme."""
+        pools = self.sounds.pop(theme, None)
+        if not pools:
             return
-        pools = {}
-        for name, filename in self.sound_map.items():
-            path = theme_dir / filename
-            if not path.exists():
-                if bundled:
-                    logger.warning(f"Sound file not found: {path}")
-                # Partial user packs are legitimate: missing events fall
-                # back to the default pack per event at play time.
-                continue
-            pool = []
-            for _ in range(self.SOUND_POOL_SIZE):
-                effect = QSoundEffect()
-                effect.setSource(QUrl.fromLocalFile(str(path)))
-                effect.setVolume(0.5)
-                pool.append(effect)
-            pools[name] = pool
-            self._sound_index[(theme, name)] = 0
-        if pools:
-            self.sounds[theme] = pools
+        for name, pool in pools.items():
+            self._sound_index.pop((theme, name), None)
+            for effect in pool:
+                try:
+                    if effect.isPlaying():
+                        effect.stop()
+                except Exception:
+                    pass
+                delete_later = getattr(effect, "deleteLater", None)
+                if callable(delete_later):
+                    delete_later()
+
+    def _release_all_pools(self) -> None:
+        for theme in list(self.sounds):
+            self._release_theme(theme)
+        self._sound_index = {}
+        self._missing_events = set()
+        self._active_theme = None
 
     def reload_packs(self):
-        """Rebuild every pool after a user pack import or delete."""
-        self.sounds = {}
-        self._sound_index = {}
-        self._preload_sounds()
+        """Release cached pools and re-scan user packs after import or delete."""
+        self._release_all_pools()
+        self._register_user_packs()
 
     def get_icon(self, name: str) -> QIcon:
         """Returns QIcon for the given classification name."""
@@ -196,16 +231,32 @@ class ResourceManager:
         return max(0.0, min(1.0, volume / 100.0))
 
     def _resolve_pool(self, name: str, theme: str):
-        """Pool for one event, falling back to the default pack."""
-        pools = self.sounds.get(theme, {})
-        pool = pools.get(name)
-        if pool is None:
-            theme = DEFAULT_SOUND_THEME
-            pool = self.sounds.get(theme, {}).get(name)
-        return theme, pool
+        """Lazily resolve one event's pool, falling back to the default pack."""
+        pool = self._ensure_event_pool(theme, name)
+        if pool is not None:
+            return theme, pool
+        if theme != DEFAULT_SOUND_THEME:
+            return DEFAULT_SOUND_THEME, self._ensure_event_pool(
+                DEFAULT_SOUND_THEME, name
+            )
+        return theme, None
 
     def _emit(self, config, name: str, theme: str) -> None:
-        """Resolve, set level, and trigger one pool instance."""
+        """Resolve, release inactive themes on switch, and trigger one instance."""
+        if (
+            self._active_theme is not None
+            and self._active_theme != theme
+            and self._active_theme != DEFAULT_SOUND_THEME
+        ):
+            self._release_theme(self._active_theme)
+        elif (
+            self._active_theme == DEFAULT_SOUND_THEME
+            and theme != DEFAULT_SOUND_THEME
+            and theme in SOUND_THEMES
+        ):
+            self._release_theme(DEFAULT_SOUND_THEME)
+        self._active_theme = theme
+
         resolved_theme, pool = self._resolve_pool(name, theme)
         if not pool:
             return
