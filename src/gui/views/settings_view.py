@@ -592,6 +592,7 @@ class SettingsView(QWidget):
         page_index = item.data(Qt.ItemDataRole.UserRole)
         if isinstance(page_index, int):
             self.pages.setCurrentIndex(page_index)
+            self._flush_stale_style_cards()
 
     def select_category(self, category: str, card: QWidget | None = None) -> bool:
         """Select a Settings category by ID/name and ensure ``card`` is visible."""
@@ -889,6 +890,24 @@ class SettingsView(QWidget):
             getattr(self, 'tour_settings', None),
             getattr(self, 'shortcut_settings', None),
         )
+        stale_cards = getattr(self, "_stale_style_cards", None)
+        if stale_cards is None:
+            stale_cards = set()
+            self._stale_style_cards = stale_cards
         for card in cards:
-            if card and hasattr(card, 'refresh_styles'):
+            if not card or not hasattr(card, "refresh_styles"):
+                continue
+            if self.isVisible() and card.isVisible():
                 card.refresh_styles()
+                stale_cards.discard(card)
+            else:
+                stale_cards.add(card)
+
+    def _flush_stale_style_cards(self) -> None:
+        stale_cards = getattr(self, "_stale_style_cards", None)
+        if not stale_cards:
+            return
+        for card in list(stale_cards):
+            if card.isVisible():
+                card.refresh_styles()
+                stale_cards.discard(card)

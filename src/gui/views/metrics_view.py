@@ -111,6 +111,7 @@ class MetricsWidget(QWidget):
         self.current_insights = None
         self._needs_refresh: bool = True
         self._filter_cache: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+        self._raw_games_cache: tuple[tuple[str, ...], list] | None = None
 
         self.setup_ui()
         self.refresh()
@@ -124,6 +125,7 @@ class MetricsWidget(QWidget):
         """Marks the dashboard as dirty so it refreshes on the next view."""
         self._needs_refresh = True
         self._filter_cache.clear()
+        self._raw_games_cache = None
         self._stats_request_id += 1
 
     def showEvent(self, event):  # noqa: N802 - Qt override
@@ -350,6 +352,7 @@ class MetricsWidget(QWidget):
 
         self.filter_bar.setVisible(True)
         self._filter_cache.clear()
+        self._raw_games_cache = None
         self.on_filter_changed()
 
     def on_filter_changed(self, _=None):
@@ -384,6 +387,27 @@ class MetricsWidget(QWidget):
         self._stats_request_id += 1
         request_id = self._stats_request_id
         usernames = list(self.usernames)
+        usernames_key = tuple(usernames)
+        if self._needs_refresh or (
+            self._raw_games_cache is not None
+            and self._raw_games_cache[0] != usernames_key
+        ):
+            self._raw_games_cache = None
+
+        cached_games = (
+            self._raw_games_cache[1]
+            if self._raw_games_cache is not None
+            and self._raw_games_cache[0] == usernames_key
+            else None
+        )
+
+        def _load_games() -> list:
+            if cached_games is not None:
+                return cached_games
+            loaded = self.history_manager.get_games_for_stats(usernames)
+            self._raw_games_cache = (usernames_key, loaded)
+            return loaded
+
         worker = StatsWorker(
             None,
             usernames,
@@ -391,7 +415,7 @@ class MetricsWidget(QWidget):
             format_filter=fmt,
             source_filter=source,
             date_filter=period,
-            loader=lambda: self.history_manager.get_games_for_stats(usernames),
+            loader=_load_games,
         )
         self.stats_worker = worker
         register_worker(worker)
