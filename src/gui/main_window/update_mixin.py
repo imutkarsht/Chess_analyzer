@@ -17,9 +17,9 @@ class UpdateMixin:
         if last_check == today:
             return
 
-        self.config_manager.set("last_update_check", today)
-
-        # Delay update check by 2 seconds to ensure splash is gone
+        # Delay update check by 2 seconds to ensure splash is gone.
+        # Persist last_update_check only after a successful response so
+        # transient/offline failures retry on the next launch.
         self._update_timer = QTimer(self)
         self._update_timer.setSingleShot(True)
         self._update_timer.timeout.connect(self._start_update_check)
@@ -33,5 +33,8 @@ class UpdateMixin:
 
     def on_update_checked(self, update_info):
         """Handle update check result."""
+        if getattr(update_info, "succeeded", True):
+            today = datetime.now().strftime("%Y-%m-%d")
+            self.config_manager.set("last_update_check", today)
         if update_info.available:
             open_update_overlay(update_info, self)

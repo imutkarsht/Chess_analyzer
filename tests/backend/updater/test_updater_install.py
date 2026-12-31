@@ -187,15 +187,22 @@ class TestInstallLinux:
     def test_appimage_runtime_hot_swaps_and_relaunches(
         self, mocker, tmp_path, monkeypatch
     ):
+        import shlex
+        from pathlib import Path
+
         new_appimage, popen = self._prepare(mocker, tmp_path, monkeypatch, appimage=True)
 
         updater._install_linux(str(new_appimage))
 
-        script_path = tmp_path / "chess_analyzer_updater.sh"
+        script_path = Path(popen.call_args.args[0][1])
+        assert script_path.name.startswith("chess_analyzer_updater_")
+        assert script_path.name.endswith(".sh")
+        assert script_path.name != "chess_analyzer_updater.sh"
         script = script_path.read_text()
-        assert f'TARGET="{tmp_path / "current.AppImage"}"' in script
-        assert f'NEW_APPIMAGE="{new_appimage}"' in script
-        assert 'exec "' in script
+        target = str(tmp_path / "current.AppImage")
+        assert f"TARGET={shlex.quote(target)}" in script
+        assert f"NEW_APPIMAGE={shlex.quote(str(new_appimage))}" in script
+        assert f"exec {shlex.quote(target)}" in script
         # Windows only emulates the read-only bit; POSIX permission bits are
         # not meaningful there, so the mode assertions are Unix-only.
         if sys.platform != "win32":
@@ -208,15 +215,77 @@ class TestInstallLinux:
             stdout=mocker.ANY,
             stderr=mocker.ANY,
         )
+        script_path.unlink(missing_ok=True)
 
-    def test_development_mode_skips_relaunch(self, mocker, tmp_path, monkeypatch):
-        new_appimage, _ = self._prepare(mocker, tmp_path, monkeypatch, appimage=False)
+    def test_appimage_paths_with_spaces_and_quotes_are_shell_escaped(
+        self, mocker, tmp_path, monkeypatch
+    ):
+        import shlex
+        from pathlib import Path
+
+        weird_dir = tmp_path / "my app's dir"
+        weird_dir.mkdir()
+        new_appimage = weird_dir / "new build's.AppImage"
+        new_appimage.write_bytes(b"binary")
+        target = weird_dir / "current build's.AppImage"
+        monkeypatch.setenv("APPIMAGE", str(target))
+        popen = mocker.patch("src.backend.updater.updater.subprocess.Popen")
 
         updater._install_linux(str(new_appimage))
 
-        script = (tmp_path / "chess_analyzer_updater.sh").read_text()
+        script_path = Path(popen.call_args.args[0][1])
+        script = script_path.read_text()
+        assert f"TARGET={shlex.quote(str(target))}" in script
+        assert f"NEW_APPIMAGE={shlex.quote(str(new_appimage))}" in script
+        assert f"exec {shlex.quote(str(target))}" in script
+        script_path.unlink(missing_ok=True)
+
+    def test_development_mode_skips_relaunch(self, mocker, tmp_path, monkeypatch):
+        from pathlib import Path
+
+        new_appimage, popen = self._prepare(mocker, tmp_path, monkeypatch, appimage=False)
+
+        updater._install_linux(str(new_appimage))
+
+        script_path = Path(popen.call_args.args[0][1])
+        script = script_path.read_text()
         assert "swap complete" in script
-        assert 'exec "/usr/bin/python"' not in script
+        assert "exec /usr/bin/python" not in script
+        script_path.unlink(missing_ok=True)
+
+
+def test_update_check_persists_last_check_only_on_success(mocker):
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from src.backend.updater.update_checker import UpdateInfo
+    from src.gui.main_window.update_mixin import UpdateMixin
+
+    mixin = UpdateMixin()
+    saved = {}
+    mixin.config_manager = SimpleNamespace(
+        last_update_check="",
+        set=lambda k, v: saved.__setitem__(k, v),
+    )
+    mocker.patch("src.gui.main_window.update_mixin.open_update_overlay")
+
+    mixin.on_update_checked(UpdateInfo(available=False, succeeded=False))
+    assert "last_update_check" not in saved
+
+    mixin.on_update_checked(UpdateInfo(available=False, latest="2.8.0", succeeded=True))
+    assert saved["last_update_check"] == datetime.now().strftime("%Y-%m-%d")
+
+
+def test_update_checker_marks_network_failure_unsuccessful(mocker):
+    mocker.patch(
+        "src.backend.updater.update_checker.fetch_release",
+        side_effect=requests.ConnectionError("offline"),
+    )
+
+    info = UpdateChecker.check_for_updates()
+
+    assert info.available is False
+    assert info.succeeded is False
 
 
 class TestPickAssetFallbacks:

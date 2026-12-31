@@ -187,19 +187,22 @@ def main():
             while not app_bundle.endswith(".app") and app_bundle != "/":
                 app_bundle = os.path.dirname(app_bundle)
             if app_bundle.endswith(".app"):
-                result = subprocess.run(
-                    ["xattr", "-p", "com.apple.quarantine", app_bundle],
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-                if result.returncode == 0 and result.stdout.strip():
-                    subprocess.run(
-                        ["xattr", "-dr", "com.apple.quarantine", app_bundle],
-                        stderr=subprocess.DEVNULL,
+                try:
+                    result = subprocess.run(
+                        ["xattr", "-p", "com.apple.quarantine", app_bundle],
+                        capture_output=True,
+                        text=True,
                         timeout=5,
                     )
-                    logger.info("Gatekeeper: removed quarantine from .app bundle")
+                    if result.returncode == 0 and result.stdout.strip():
+                        subprocess.run(
+                            ["xattr", "-dr", "com.apple.quarantine", app_bundle],
+                            stderr=subprocess.DEVNULL,
+                            timeout=5,
+                        )
+                        logger.info("Gatekeeper: removed quarantine from .app bundle")
+                except (subprocess.TimeoutExpired, OSError) as exc:
+                    logger.warning(f"Gatekeeper: skipped xattr quarantine check: {exc}")
 
         # First-run setup wizard
         has_completed_setup = window.config_manager.get("setup_completed")
