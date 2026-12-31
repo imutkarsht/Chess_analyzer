@@ -699,6 +699,13 @@ class Select(QWidget):
         width, height = self._popup_geometry()
         popup.resize(width, height)
         popup.move(self._popup_position(width, height))
+        # Attach a transient parent window handle for Wayland-safe positioning.
+        owner = self.window()
+        if owner is not None and owner.windowHandle() is not None:
+            popup.winId()
+            popup_handle = popup.windowHandle()
+            if popup_handle is not None:
+                popup_handle.setTransientParent(owner.windowHandle())
         popup.show()
         popup.raise_()
         popup.setFocus(Qt.FocusReason.PopupFocusReason)

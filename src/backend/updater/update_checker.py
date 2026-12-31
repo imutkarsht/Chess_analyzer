@@ -77,6 +77,7 @@ class UpdateInfo:
         html_url: str | None = None,
         platform_label: str = "",
         install_hint: str = "",
+        succeeded: bool = True,
     ):
         self.available = available
         self.current = current
@@ -86,6 +87,7 @@ class UpdateInfo:
         self.html_url = html_url  # Always the GitHub release page
         self.platform_label = platform_label  # e.g. "Windows Installer (.exe)"
         self.install_hint = install_hint  # One-line user instruction
+        self.succeeded = succeeded
 
 
 class UpdateChecker:
@@ -142,10 +144,10 @@ class UpdateChecker:
 
         except requests.exceptions.RequestException as e:
             logger.warning(f"Failed to check for updates: {e}")
-            return UpdateInfo(available=False)
+            return UpdateInfo(available=False, succeeded=False)
         except Exception as e:
             logger.error(f"Error checking for updates: {e}")
-            return UpdateInfo(available=False)
+            return UpdateInfo(available=False, succeeded=False)
 
 
 

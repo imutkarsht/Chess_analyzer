@@ -21,6 +21,7 @@ Linux    → Download .AppImage to /tmp
 """
 
 import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -168,16 +169,17 @@ def _install_linux(new_appimage_path: str) -> None:
     os.chmod(new_appimage_path, new_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
     pid = os.getpid()
-    script_path = os.path.join(tempfile.gettempdir(), "chess_analyzer_updater.sh")
+    quoted_current = shlex.quote(current)
+    quoted_new = shlex.quote(new_appimage_path)
 
     if running_as_appimage:
-        relaunch_cmd = f'exec "{current}"'
+        relaunch_cmd = f"exec {quoted_current}"
     else:
         # Dev mode: just log that the swap happened; don't relaunch a raw interpreter
-        relaunch_cmd = (
-            f'echo "[updater] swap complete; '
-            f'relaunch {current} manually (dev mode)"'
+        dev_msg = shlex.quote(
+            f"[updater] swap complete; relaunch {current} manually (dev mode)"
         )
+        relaunch_cmd = f"echo {dev_msg}"
 
     script = f"""\
 #!/usr/bin/env bash
@@ -186,8 +188,8 @@ def _install_linux(new_appimage_path: str) -> None:
 
 set -euo pipefail
 
-TARGET="{current}"
-NEW_APPIMAGE="{new_appimage_path}"
+TARGET={quoted_current}
+NEW_APPIMAGE={quoted_new}
 PID={pid}
 
 # Wait for the running app to exit (max 30 s)
@@ -211,7 +213,14 @@ echo "[updater] AppImage updated successfully."
 {relaunch_cmd}
 """
 
-    with open(script_path, "w") as f:
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        prefix="chess_analyzer_updater_",
+        suffix=".sh",
+        delete=False,
+    ) as f:
+        script_path = f.name
         f.write(script)
     os.chmod(script_path, 0o700)
 

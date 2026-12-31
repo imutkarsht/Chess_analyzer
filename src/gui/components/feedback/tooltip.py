@@ -856,6 +856,13 @@ class _TooltipPopup(QWidget):
         self.setGeometry(final)
         self._surface.setGeometry(self.rect())
         self._surface.update()
+        # Attach a transient parent window handle for Wayland-safe positioning.
+        owner = QApplication.activeWindow()
+        if owner is not None and owner is not self and owner.windowHandle() is not None:
+            self.winId()
+            popup_handle = self.windowHandle()
+            if popup_handle is not None:
+                popup_handle.setTransientParent(owner.windowHandle())
         self.show()
         if QGuiApplication.platformName() != "offscreen":
             self.raise_()

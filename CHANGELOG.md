@@ -8,6 +8,7 @@
 
 ### Bug Fixes
 
+- **Platform hardening & update retry**: `last_update_check` is now saved only after a successful update check so offline/failed checks retry; Windows uninstaller now prompts (default **No**, skipped on silent uninstall) before removing `%APPDATA%\ChessAnalyzerPro` instead of deleting `%LOCALAPPDATA%` unconditionally; macOS startup `xattr` quarantine checks catch timeouts and OS errors without aborting launch; Linux updater scripts use unique `0o700` temp files with shell-escaped paths; and `Select` / tooltip popups attach transient parent window handles for Wayland (#239).
 - **Clean shutdown & atomic settings saves**: closing the app during active background work now cooperatively stops registered workers via a centralized `shutdown_all()` contract before releasing engine and database resources, protects Settings backup/restore/maintenance tasks so they finish safely, guards against repeated close events, removes `QThread.terminate()` from live analysis and Explorer classifier workers in favor of stopping only the child engine process, adds cooperative cancellation to bulk import, writes single-game PGN exports atomically with temp-file cleanup, and saves `config.json` atomically (`flush` + `fsync` + `os.replace`) so failed writes preserve the previous configuration (#231).
 
 ## v2.8.0 - 2026-12-22

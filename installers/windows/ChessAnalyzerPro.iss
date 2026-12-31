@@ -112,9 +112,8 @@ Filename: "{app}\{#AppExeName}"; \
     Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Clean up app-generated files in AppData on uninstall (optional)
-; Chess Analyzer Pro stores user data in %LOCALAPPDATA%\ChessAnalyzerPro
-Type: filesandordirs; Name: "{localappdata}\ChessAnalyzerPro"
+; User data lives in %APPDATA%\ChessAnalyzerPro and is only removed if the
+; user explicitly confirms during interactive uninstall (see [Code] below).
 
 [Code]
 // ---------------------------------------------------------------------------
@@ -130,4 +129,26 @@ end;
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if (CurUninstallStep = usPostUninstall) and (not UninstallSilent()) then
+  begin
+    DataDir := ExpandConstant('{userappdata}\ChessAnalyzerPro');
+    if DirExists(DataDir) then
+    begin
+      if MsgBox(
+        'Do you also want to delete your saved games, analysis history, and settings?' + #13#10 +
+        '(' + DataDir + ')',
+        mbConfirmation,
+        MB_YESNO or MB_DEFBUTTON2
+      ) = IDYES then
+      begin
+        DelTree(DataDir, True, True, True);
+      end;
+    end;
+  end;
 end;
