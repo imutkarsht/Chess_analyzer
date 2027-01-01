@@ -119,6 +119,9 @@ class BoardInteractionMixin:
         sq = self._get_square_from_coords(x, y)
         if sq is None:
             return
+        if getattr(self, "_editor_mode", False):
+            self.square_clicked.emit(sq)
+            return
 
         piece = self.board.piece_at(sq)
         if piece and piece.color == self.board.turn:

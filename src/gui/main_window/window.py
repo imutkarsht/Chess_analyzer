@@ -544,6 +544,9 @@ class MainWindow(
 
         # --- Page 1: Explorer View ---
         self.explorer_view = ExplorerView(self.config_manager)
+        self.explorer_view.play_position_requested.connect(
+            self.play_position_from_explorer
+        )
         self.stack.addWidget(self.explorer_view)
 
         # --- Page 2: History View ---
@@ -738,6 +741,17 @@ class MainWindow(
         self.btn_explore.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_explore.setToolTip(tr("analysis.header.explore_tooltip"))
         header_layout.addWidget(self.btn_explore)
+
+        # Play from here Button
+        self.btn_play_here = Button(
+            tr("play.handoff.play_from_here"),
+            ButtonVariant.FILLED,
+            icon="chess",
+            on_click=self.play_current_position,
+        )
+        self.btn_play_here.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.btn_play_here.setToolTip(tr("play.handoff.play_from_here_tooltip"))
+        header_layout.addWidget(self.btn_play_here)
 
         # Load Game Button
         self.btn_load = Button(

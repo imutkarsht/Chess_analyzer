@@ -108,6 +108,15 @@ class ExplorerUiMixin:
         )
         header_layout.addWidget(self.btn_copy_pgn)
 
+        self.btn_play_here = Button(
+            tr("play.handoff.play_from_here"),
+            ButtonVariant.HOLLOW,
+            ButtonSize.SM,
+            tooltip=tr("play.handoff.play_from_here_tooltip"),
+            on_click=self._play_from_here,
+        )
+        header_layout.addWidget(self.btn_play_here)
+
         main_layout.addWidget(self.header_bar)
 
     def _build_left_panel(self) -> None:

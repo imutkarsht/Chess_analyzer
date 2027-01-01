@@ -106,6 +106,32 @@ class NavigationMixin:
                 move_index=self.board_widget.current_move_index,
             )
 
+    def play_current_position(self) -> None:
+        """Open Play & Learn Setup pre-loaded with the Analysis board position."""
+        from src.backend.play import PositionSource
+        from src.constants import PAGE_PLAY
+
+        if not hasattr(self, "board_widget"):
+            return
+        fen = self.board_widget.board.fen()
+        chess960 = bool(getattr(self.board_widget, "is_chess960", False))
+        self.sidebar.set_active(PAGE_PLAY)
+        self.switch_page(PAGE_PLAY)
+        self._ensure_play_view().load_handoff_position(
+            fen, source=PositionSource.ANALYSIS, chess960=chess960
+        )
+
+    def play_position_from_explorer(self, fen: str, chess960: bool = False) -> None:
+        """Open Play & Learn Setup pre-loaded with the Explorer board position."""
+        from src.backend.play import PositionSource
+        from src.constants import PAGE_PLAY
+
+        self.sidebar.set_active(PAGE_PLAY)
+        self.switch_page(PAGE_PLAY)
+        self._ensure_play_view().load_handoff_position(
+            fen, source=PositionSource.EXPLORER, chess960=chess960
+        )
+
     def _setup_shortcuts(self):
         sm = ShortcutManager(self)
         self.shortcut_manager = sm

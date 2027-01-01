@@ -94,3 +94,29 @@ def test_sidebar_highlights_play_by_page_index(qapp, qtbot):
             if btn.isChecked()
         ]
         assert checked == [target]
+
+
+def test_position_editor_places_erases_and_validates(qapp, qtbot):
+    from src.gui.views.play import PositionEditorPanel
+
+    editor = PositionEditorPanel()
+    qtbot.addWidget(editor)
+
+    assert editor.btn_apply.isEnabled() is True
+
+    # Erase White king -> invalid, Play This Position disabled.
+    editor._select_brush(None)
+    editor._on_square_clicked(chess.E1)
+    assert editor.btn_apply.isEnabled() is False
+
+    # Place White king back on e1 -> valid again and apply emits FEN.
+    editor._select_brush("K")
+    editor._on_square_clicked(chess.E1)
+    assert editor.btn_apply.isEnabled() is True
+
+    applied = []
+    editor.apply_requested.connect(lambda fen, c960: applied.append((fen, c960)))
+    editor._emit_apply()
+    assert len(applied) == 1
+    assert applied[0][1] is False
+

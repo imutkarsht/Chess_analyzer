@@ -46,6 +46,7 @@ from src.gui.components.feedback.status_badge import BadgeSize, BadgeVariant
 from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.play.clock_controller import ClockController, format_clock_ms
 from src.gui.views.play.hub import PlayHub
+from src.gui.views.play.position_editor import PositionEditorPanel
 from src.gui.views.play.setup_panel import PlaySetupPanel
 from src.i18n import tr
 from src.utils.logger import logger
@@ -54,6 +55,7 @@ from src.workers.play import EnginePlayReply, EnginePlayWorker
 _IDX_HUB = 0
 _IDX_SETUP = 1
 _IDX_GAME = 2
+_IDX_EDITOR = 3
 
 
 class PlayView(QWidget):
@@ -113,14 +115,18 @@ class PlayView(QWidget):
         self.setup_panel = PlaySetupPanel(self)
         self.setup_panel.back_requested.connect(self.show_hub)
         self.setup_panel.start_requested.connect(self.start_match)
-        self.setup_panel.custom_position_requested.connect(
-            lambda _fen, _c960: self._notify_coming_soon()
-        )
+        self.setup_panel.custom_position_requested.connect(self.open_editor)
         self.stack.addWidget(self.setup_panel)
 
         # 2: Active Game
         self._game_page = self._build_game_page()
         self.stack.addWidget(self._game_page)
+
+        # 3: Position Editor
+        self.editor_panel = PositionEditorPanel(self)
+        self.editor_panel.back_requested.connect(self.open_setup)
+        self.editor_panel.apply_requested.connect(self._on_editor_applied)
+        self.stack.addWidget(self.editor_panel)
 
         self.refresh_hub()
 
@@ -324,6 +330,16 @@ class PlayView(QWidget):
     def open_setup(self) -> None:
         self.setup_panel.set_engine_available(bool(self.engine_path))
         self.stack.setCurrentIndex(_IDX_SETUP)
+
+    def open_editor(self, fen: str = chess.STARTING_FEN, chess960: bool = False) -> None:
+        self.editor_panel.load_fen(fen, chess960=chess960)
+        self.stack.setCurrentIndex(_IDX_EDITOR)
+
+    def _on_editor_applied(self, fen: str, chess960: bool) -> None:
+        self.setup_panel.load_position(
+            fen, source=PositionSource.CUSTOM, chess960=chess960
+        )
+        self.open_setup()
 
     def load_handoff_position(
         self,

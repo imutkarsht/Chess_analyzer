@@ -80,6 +80,7 @@ class Board(
     sound_event = pyqtSignal(str)
     board_side_changed = pyqtSignal(int)  # Emits the rendered square board size
     wheel_navigate = pyqtSignal(int)  # -1 previous move, +1 next move
+    square_clicked = pyqtSignal(int)  # Emitted in editor_mode without moving pieces
 
     def __init__(self, config: BoardConfig | None = None, parent=None):
         super().__init__(parent)
@@ -89,6 +90,7 @@ class Board(
         self.is_flipped = False  # False = White bottom, True = Black bottom
         self.is_chess960 = self.config.chess960
         self._last_board_side = 0
+        self._editor_mode = False
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._drag_hidden_sq: int | None = None
@@ -359,6 +361,14 @@ class Board(
 
     def set_interactive(self, enabled: bool):
         self.interactive = enabled
+
+    def set_editor_mode(self, enabled: bool) -> None:
+        """Route board clicks to ``square_clicked`` for position editing."""
+        self._editor_mode = bool(enabled)
+        if enabled:
+            self.selected_square = None
+            self.legal_destinations = []
+            self.draw_interactive_overlays()
 
     def set_show_legal_moves(self, enabled: bool):
         self.show_legal_moves = enabled

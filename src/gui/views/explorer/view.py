@@ -45,6 +45,7 @@ class ExplorerView(
     QWidget,
 ):
     lines_updated = pyqtSignal(list, str)
+    play_position_requested = pyqtSignal(str, bool)  # fen, chess960
 
     def __init__(self, config_manager, parent=None):
         super().__init__(parent)
@@ -679,6 +680,12 @@ class ExplorerView(
 
     def _copy_fen(self):
         self._copy_to_clipboard(self.board_widget.board.fen(), "FEN")
+
+    def _play_from_here(self) -> None:
+        board = self.board_widget.board
+        self.play_position_requested.emit(
+            board.fen(), bool(getattr(self.board_widget, "is_chess960", False))
+        )
 
     def _copy_pgn(self):
         game = chess.pgn.Game()
