@@ -416,6 +416,9 @@ class MetricsWidget(QWidget):
             source_filter=source,
             date_filter=period,
             loader=_load_games,
+            include_engine_games=bool(
+                self.config_manager.get("play_include_in_stats", False)
+            ),
         )
         self.stats_worker = worker
         register_worker(worker)

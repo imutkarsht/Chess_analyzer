@@ -250,6 +250,7 @@ class NavigationMixin:
             lambda: tr("shortcut.page_history"),
             lambda: tr("shortcut.page_metrics"),
             lambda: tr("shortcut.page_settings"),
+            lambda: tr("shortcut.page_play"),
         )
         for index, (name, label_fn) in enumerate(zip(PAGE_NAMES, page_label_fns, strict=True)):
             sm.register(

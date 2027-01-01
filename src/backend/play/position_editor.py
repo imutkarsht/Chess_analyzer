@@ -11,8 +11,11 @@ _STATUS_MESSAGES: tuple[tuple[int, str], ...] = (
     (chess.STATUS_NO_WHITE_KING, "Missing White king."),
     (chess.STATUS_NO_BLACK_KING, "Missing Black king."),
     (chess.STATUS_TOO_MANY_KINGS, "Too many kings on the board."),
+    (chess.STATUS_TOO_MANY_WHITE_PIECES, "Too many White pieces on the board."),
+    (chess.STATUS_TOO_MANY_BLACK_PIECES, "Too many Black pieces on the board."),
     (chess.STATUS_PAWNS_ON_BACKRANK, "Pawns cannot be placed on the 1st or 8th rank."),
     (chess.STATUS_OPPOSITE_CHECK, "The side not to move cannot already be in check."),
+    (chess.STATUS_IMPOSSIBLE_CHECK, "The position contains an impossible check."),
     (chess.STATUS_TOO_MANY_WHITE_PAWNS, "More than 8 White pawns on the board."),
     (chess.STATUS_TOO_MANY_BLACK_PAWNS, "More than 8 Black pawns on the board."),
     (chess.STATUS_BAD_CASTLING_RIGHTS, "Castling rights do not match king/rook positions."),
@@ -29,16 +32,29 @@ class PositionValidation:
 def validate_position(board: chess.Board) -> PositionValidation:
     """Validate a custom board position using ``chess.Board.status()``."""
     status = board.status()
-    if status == chess.STATUS_VALID:
-        return PositionValidation(is_valid=True)
+    if status != chess.STATUS_VALID:
+        errors: list[str] = []
+        for flag, message in _STATUS_MESSAGES:
+            if status & flag:
+                errors.append(message)
+        if not errors:
+            errors.append("Position is not legal.")
+        return PositionValidation(is_valid=False, errors=tuple(errors))
 
-    errors: list[str] = []
-    for flag, message in _STATUS_MESSAGES:
-        if status & flag:
-            errors.append(message)
-    if not errors:
-        errors.append("Position is not legal.")
-    return PositionValidation(is_valid=False, errors=tuple(errors))
+    if board.is_checkmate():
+        return PositionValidation(
+            is_valid=False, errors=("Game is already over (checkmate).",)
+        )
+    if board.is_stalemate():
+        return PositionValidation(
+            is_valid=False, errors=("Game is already over (stalemate).",)
+        )
+    if board.is_insufficient_material():
+        return PositionValidation(
+            is_valid=False,
+            errors=("Game is already over (insufficient material).",),
+        )
+    return PositionValidation(is_valid=True)
 
 
 def validate_fen(fen: str, *, chess960: bool = False) -> tuple[chess.Board | None, PositionValidation]:

@@ -58,6 +58,7 @@ def test_remaining_chrome_and_tours_english_unchanged(
     assert [btn.text() for btn in sidebar._nav_buttons] == [
         "Analyze",
         "Explorer",
+        "Play & Learn",
         "History",
         "Stats",
         "Settings",

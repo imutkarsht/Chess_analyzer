@@ -112,9 +112,10 @@ class GameSetup:
         )
     )
     clock: ClockConfig = field(default_factory=lambda: ClockConfig(300, 0))
-    show_eval_bar: bool = True
+    show_eval_bar: bool = False
     allow_takebacks: bool = True
     allow_hints: bool = True
+    allow_premoves: bool = True
     source: PositionSource = PositionSource.INITIAL
 
     def to_dict(self) -> dict:
@@ -132,6 +133,7 @@ class GameSetup:
             "show_eval_bar": self.show_eval_bar,
             "allow_takebacks": self.allow_takebacks,
             "allow_hints": self.allow_hints,
+            "allow_premoves": self.allow_premoves,
             "source": str(self.source),
         }
 
@@ -154,9 +156,10 @@ class GameSetup:
             player_color=player_color,
             strength=StrengthProfile.from_dict(data.get("strength") or {}),
             clock=ClockConfig.from_dict(data.get("clock") or {}),
-            show_eval_bar=bool(data.get("show_eval_bar", True)),
+            show_eval_bar=bool(data.get("show_eval_bar", False)),
             allow_takebacks=bool(data.get("allow_takebacks", True)),
             allow_hints=bool(data.get("allow_hints", True)),
+            allow_premoves=bool(data.get("allow_premoves", True)),
             source=source,
         )
 

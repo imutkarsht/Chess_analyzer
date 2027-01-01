@@ -19,7 +19,7 @@ from src.backend.analysis.chess_utils import position_key
 from src.backend.analysis.engine import EngineManager, resolve_engine_path
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.historic_games import get_random_historic_position
-from src.constants import APP_VERSION, PAGE_PLAY, PAGE_SETTINGS
+from src.constants import APP_VERSION, PAGE_ANALYSIS, PAGE_PLAY, PAGE_SETTINGS
 from src.gui.analysis import CapturedPiecesWidget, MoveControls
 from src.gui.analysis.variation import VariationGraph, VariationMode
 from src.gui.app.analysis_controller import AnalysisController
@@ -649,9 +649,12 @@ class MainWindow(
             parent=self.stack,
         )
         view.history_changed.connect(self.on_history_changed)
-        view.analyze_pgn_requested.connect(
-            lambda pgn: self.game_loading_controller.load_pgn_content(pgn)
-        )
+        def _analyze_play_pgn(pgn: str) -> None:
+            if self.game_loading_controller._parse_and_load_game(pgn):
+                self.sidebar.set_active(PAGE_ANALYSIS)
+                self.switch_page(PAGE_ANALYSIS)
+
+        view.analyze_pgn_requested.connect(_analyze_play_pgn)
         self._play_view = view
 
         placeholder = getattr(self, "play_placeholder", None)

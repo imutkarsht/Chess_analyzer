@@ -357,6 +357,27 @@ class BoardCanvasWidget(QWidget):
                         hl,
                     )
 
+            premove_sqs = getattr(owner, "_premove_squares", None)
+            premove_sel = getattr(owner, "_premove_selected_sq", None)
+            pm_highlights = premove_sqs if premove_sqs is not None else (
+                (premove_sel,) if premove_sel is not None else ()
+            )
+            if pm_highlights:
+                pm_color = QColor(Styles.COLOR_BLUNDER)
+                pm_color.setAlphaF(0.42)
+                for sq in pm_highlights:
+                    f = chess.square_file(sq)
+                    r = chess.square_rank(sq)
+                    col = f if orientation else 7 - f
+                    row = (7 - r) if orientation else r
+                    painter.fillRect(
+                        x_edges[col],
+                        y_edges[row],
+                        x_edges[col + 1] - x_edges[col],
+                        y_edges[row + 1] - y_edges[row],
+                        pm_color,
+                    )
+
             sq_px = max(1, round(SVG_SQUARE_SIZE * scale * dpr))
             piece_theme = owner._render_piece_theme
             hidden_sq = owner._drag_hidden_sq

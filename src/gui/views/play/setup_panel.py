@@ -3,16 +3,21 @@
 
 from __future__ import annotations
 
+import random
+
 import chess
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
+    QFrame,
     QGridLayout,
     QHBoxLayout,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from src.backend.play.models import ClockConfig, GameSetup, PositionSource
+from src.backend.play.position_editor import validate_position
 from src.backend.play.strength import label_for_elo, profile_for_elo
 from src.gui.board.board import Board, BoardConfig
 from src.gui.components import (
@@ -23,6 +28,7 @@ from src.gui.components import (
     CardSize,
     Checkbox,
     CheckboxVariant,
+    ElidedLabel,
     Label,
     SegmentedControl,
     SliderCounter,
@@ -31,6 +37,7 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.components.feedback.status_badge import BadgeSize
+from src.gui.styles import Styles
 from src.i18n import tr
 
 _CLOCK_OPTIONS: dict[str, ClockConfig] = {
@@ -53,30 +60,55 @@ class PlaySetupPanel(QWidget):
         super().__init__(parent)
         self._fen = chess.STARTING_FEN
         self._chess960 = False
+        self._chess960_id: int | None = None
+        self._syncing_chess960 = False
+        self._engine_available = True
         self._source = PositionSource.INITIAL
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
-        root.setSpacing(16)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        Styles.apply_background(self)
 
-        hdr = QVBoxLayout()
-        hdr.setSpacing(2)
-        hdr.addWidget(Label(tr("play.setup.title"), role=TextRole.PAGE_TITLE))
-        hdr.addWidget(
-            Label(
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        # Shared single-line header bar matching Explorer / History
+        header_bar = QFrame()
+        header_bar.setObjectName("PlayHeaderBar")
+        header_layout = QHBoxLayout(header_bar)
+        header_layout.setContentsMargins(20, 8, 20, 8)
+        header_layout.setSpacing(12)
+
+        header_layout.addWidget(
+            Label(tr("play.setup.title"), role=TextRole.SUBHEADING, weight=700)
+        )
+        header_layout.addWidget(
+            ElidedLabel(
                 tr("play.setup.subtitle"),
-                role=TextRole.CAPTION,
+                role=TextRole.BODY,
                 tone=TextTone.SECONDARY,
+            ),
+            1,
+        )
+        header_layout.addWidget(
+            Button(
+                tr("play.setup.back"),
+                variant=ButtonVariant.HOLLOW,
+                size=ButtonSize.SM,
+                on_click=self.back_requested.emit,
             )
         )
-        root.addLayout(hdr)
+        outer.addWidget(header_bar)
 
+        # Main split: expanding Board hero on the left (~65%), compact inspector on the right.
         body = QHBoxLayout()
-        body.setSpacing(20)
+        body.setContentsMargins(16, 12, 16, 12)
+        body.setSpacing(16)
 
-        # Left: live Board preview
-        preview_card = Card(size=CardSize.MD)
-        preview_card.body_layout.addStretch(1)
+        left_col = QVBoxLayout()
+        left_col.setContentsMargins(0, 0, 0, 0)
+        left_col.setSpacing(6)
+
         self.preview_board = Board(
             BoardConfig(
                 interactive=False,
@@ -84,28 +116,42 @@ class PlaySetupPanel(QWidget):
                 show_best_move_arrow=False,
             )
         )
-        self.preview_board.setFixedSize(400, 400)
-        preview_card.body_layout.addWidget(self.preview_board)
-        preview_card.body_layout.addStretch(1)
+        self.preview_board.setMinimumSize(360, 360)
+        left_col.addWidget(self.preview_board, 1)
+
+        meta_row = QHBoxLayout()
+        meta_row.setContentsMargins(8, 0, 8, 0)
         self._meta_label = Label("", role=TextRole.CAPTION, tone=TextTone.SECONDARY)
-        preview_card.body_layout.addWidget(self._meta_label)
-        body.addWidget(preview_card, 0)
-
-        # Right: configuration card
-        cfg_card = Card(size=CardSize.LG)
-        cl = cfg_card.body_layout
-        cl.setSpacing(16)
-
-        pos_hdr = QHBoxLayout()
-        pos_hdr.addWidget(
-            Label(tr("play.setup.position_label"), role=TextRole.BODY, weight=600)
-        )
-        pos_hdr.addStretch(1)
-        self._handoff_badge = StatusBadge("", tone="neutral", size=BadgeSize.SM)
+        meta_row.addWidget(self._meta_label)
+        meta_row.addStretch(1)
+        self._handoff_badge = StatusBadge("", tone="accent", size=BadgeSize.SM)
         self._handoff_badge.hide()
-        pos_hdr.addWidget(self._handoff_badge)
-        cl.addLayout(pos_hdr)
+        meta_row.addWidget(self._handoff_badge)
+        left_col.addLayout(meta_row)
 
+        body.addLayout(left_col, 1)
+
+        # Right: compact shadcn-style inspector column (capped width like Explorer right rail)
+        right_wrap = QWidget()
+        right_wrap.setMinimumWidth(360)
+        right_wrap.setMaximumWidth(420)
+        right_layout = QVBoxLayout(right_wrap)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(12)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        Styles.apply_transparent(scroll)
+
+        cfg_card = Card(size=CardSize.MD)
+        cl = cfg_card.body_layout
+        cl.setSpacing(14)
+
+        cl.addWidget(
+            Label(tr("play.setup.position_label"), role=TextRole.CAPTION, weight=600)
+        )
         self.position_control = SegmentedControl(
             [
                 (tr("play.setup.position.initial"), "initial"),
@@ -118,7 +164,9 @@ class PlaySetupPanel(QWidget):
         self.position_control.valueChanged.connect(self._on_position_choice)
         cl.addWidget(self.position_control)
 
-        cl.addWidget(Label(tr("play.setup.color_label"), role=TextRole.BODY, weight=600))
+        cl.addWidget(
+            Label(tr("play.setup.color_label"), role=TextRole.CAPTION, weight=600)
+        )
         self.color_control = SegmentedControl(
             [
                 (tr("play.setup.color.white"), "white"),
@@ -134,7 +182,7 @@ class PlaySetupPanel(QWidget):
 
         elo_row = QHBoxLayout()
         elo_row.addWidget(
-            Label(tr("play.setup.strength_label"), role=TextRole.BODY, weight=600)
+            Label(tr("play.setup.strength_label"), role=TextRole.CAPTION, weight=600)
         )
         elo_row.addStretch(1)
         self._tier_badge = StatusBadge(
@@ -151,7 +199,9 @@ class PlaySetupPanel(QWidget):
             self.elo_slider.slider.valueChanged.connect(self._on_elo_changed)
         cl.addWidget(self.elo_slider)
 
-        cl.addWidget(Label(tr("play.setup.clock_label"), role=TextRole.BODY, weight=600))
+        cl.addWidget(
+            Label(tr("play.setup.clock_label"), role=TextRole.CAPTION, weight=600)
+        )
         self.clock_control = SegmentedControl(
             [
                 (tr("play.setup.clock.untimed"), "none"),
@@ -166,13 +216,17 @@ class PlaySetupPanel(QWidget):
         )
         cl.addWidget(self.clock_control)
 
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        cl.addWidget(sep)
+
         toggles = QGridLayout()
-        toggles.setHorizontalSpacing(16)
+        toggles.setHorizontalSpacing(12)
         toggles.setVerticalSpacing(10)
         self.chk_eval_bar = Checkbox(
             tr("play.setup.opt.eval_bar"), variant=CheckboxVariant.SWITCH
         )
-        self.chk_eval_bar.setChecked(True)
+        self.chk_eval_bar.setChecked(False)
         self.chk_takebacks = Checkbox(
             tr("play.setup.opt.takebacks"), variant=CheckboxVariant.SWITCH
         )
@@ -180,13 +234,24 @@ class PlaySetupPanel(QWidget):
         self.chk_hints = Checkbox(
             tr("play.setup.opt.hints"), variant=CheckboxVariant.SWITCH
         )
-        self.chk_hints.setChecked(True)
+        self.chk_hints.setChecked(False)
+        self.chk_hints.hide()
+        self.chk_premoves = Checkbox(
+            tr("play.setup.opt.premoves"), variant=CheckboxVariant.SWITCH
+        )
+        self.chk_premoves.setChecked(True)
         self.chk_chess960 = Checkbox(
             tr("play.setup.opt.chess960"), variant=CheckboxVariant.SWITCH
         )
         self.chk_chess960.setChecked(False)
+        self.chk_chess960.toggled.connect(self._on_chess960_toggled)
         for idx, chk in enumerate(
-            (self.chk_eval_bar, self.chk_takebacks, self.chk_hints, self.chk_chess960)
+            (
+                self.chk_eval_bar,
+                self.chk_takebacks,
+                self.chk_premoves,
+                self.chk_chess960,
+            )
         ):
             toggles.addWidget(chk, idx // 2, idx % 2)
         cl.addLayout(toggles)
@@ -195,37 +260,47 @@ class PlaySetupPanel(QWidget):
             tr("play.setup.no_engine"),
             role=TextRole.CAPTION,
             tone=TextTone.SECONDARY,
+            wrap=True,
         )
         self._no_engine_label.hide()
         cl.addWidget(self._no_engine_label)
 
         cl.addStretch(1)
-        actions = QHBoxLayout()
-        actions.addStretch(1)
-        actions.addWidget(
-            Button(
-                tr("play.setup.back"),
-                variant=ButtonVariant.GHOST,
-                size=ButtonSize.MD,
-                on_click=self.back_requested.emit,
-            )
-        )
+        scroll.setWidget(cfg_card)
+        right_layout.addWidget(scroll, 1)
+
         self.btn_start = Button(
             tr("play.setup.start"),
-            variant=ButtonVariant.FILLED,
-            size=ButtonSize.MD,
+            variant=ButtonVariant.PRIMARY,
+            size=ButtonSize.LG,
+            full_width=True,
+            icon="play",
             on_click=self._emit_start,
         )
-        actions.addWidget(self.btn_start)
-        cl.addLayout(actions)
+        right_layout.addWidget(self.btn_start)
 
-        body.addWidget(cfg_card, 1)
-        root.addLayout(body, 1)
+        body.addWidget(right_wrap, 0)
+        outer.addLayout(body, 1)
         self._refresh_preview()
 
     def set_engine_available(self, available: bool) -> None:
-        self.btn_start.setEnabled(bool(available))
-        self._no_engine_label.setVisible(not available)
+        self._engine_available = bool(available)
+        self._update_start_availability()
+
+    def _update_start_availability(self) -> None:
+        if not self._engine_available:
+            self.btn_start.setEnabled(False)
+            self._no_engine_label.setText(tr("play.setup.no_engine"))
+            self._no_engine_label.show()
+            return
+        board = chess.Board(self._fen, chess960=self._chess960)
+        validation = validate_position(board)
+        self.btn_start.setEnabled(validation.is_valid)
+        if validation.is_valid:
+            self._no_engine_label.hide()
+        else:
+            self._no_engine_label.setText(" ".join(validation.errors))
+            self._no_engine_label.show()
 
     def load_position(
         self,
@@ -233,11 +308,21 @@ class PlaySetupPanel(QWidget):
         *,
         source: PositionSource,
         chess960: bool = False,
+        chess960_id: int | None = None,
     ) -> None:
         self._fen = fen or chess.STARTING_FEN
         self._chess960 = bool(chess960)
+        self._chess960_id = chess960_id
         self._source = source
-        self.chk_chess960.setChecked(self._chess960)
+        self._syncing_chess960 = True
+        try:
+            self.chk_chess960.setChecked(self._chess960)
+            self.position_control.set_value(
+                "custom" if source is PositionSource.CUSTOM else "initial",
+                emit=False,
+            )
+        finally:
+            self._syncing_chess960 = False
         if source in (PositionSource.ANALYSIS, PositionSource.EXPLORER):
             badge_text = (
                 tr("play.setup.source.analysis")
@@ -248,6 +333,25 @@ class PlaySetupPanel(QWidget):
             self._handoff_badge.show()
         else:
             self._handoff_badge.hide()
+        self._refresh_preview()
+
+    def _on_chess960_toggled(self, checked: bool) -> None:
+        if self._syncing_chess960:
+            return
+        if self._source is PositionSource.INITIAL:
+            if checked:
+                pos_id = random.randint(0, 959)
+                board = chess.Board.from_chess960_pos(pos_id)
+                self._fen = board.fen()
+                self._chess960 = True
+                self._chess960_id = pos_id
+            else:
+                self._fen = chess.STARTING_FEN
+                self._chess960 = False
+                self._chess960_id = None
+        else:
+            self._chess960 = bool(checked)
+            self._chess960_id = None
         self._refresh_preview()
 
     def _on_position_choice(self, value: str) -> None:
@@ -279,12 +383,15 @@ class PlaySetupPanel(QWidget):
             PositionSource.PGN: tr("play.setup.source.custom"),
         }
         source_text = source_labels.get(self._source, tr("play.setup.source.initial"))
+        if self._chess960 and self._chess960_id is not None:
+            source_text = f"Chess960 #{self._chess960_id}"
         turn_text = (
             tr("play.setup.white_to_move")
             if board.turn is chess.WHITE
             else tr("play.setup.black_to_move")
         )
         self._meta_label.setText(f"{source_text} · {turn_text}")
+        self._update_start_availability()
 
     def _emit_start(self) -> None:
         color_val = self.color_control.value()
@@ -304,7 +411,8 @@ class PlaySetupPanel(QWidget):
             clock=clock,
             show_eval_bar=self.chk_eval_bar.isChecked(),
             allow_takebacks=self.chk_takebacks.isChecked(),
-            allow_hints=self.chk_hints.isChecked(),
+            allow_hints=False,
+            allow_premoves=self.chk_premoves.isChecked(),
             source=self._source,
         )
         self.start_requested.emit(setup)

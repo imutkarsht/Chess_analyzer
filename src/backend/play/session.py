@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 import chess
@@ -45,6 +46,7 @@ def build_pgn_from_board(
     result: str = "*",
     termination_desc: str = "",
     time_control: str = "-",
+    opening: str = "",
     event: str = "Play vs Engine",
     site: str = "Chess Analyzer Pro",
 ) -> str:
@@ -52,10 +54,13 @@ def build_pgn_from_board(
     game = chess.pgn.Game.from_board(board)
     game.headers["Event"] = event
     game.headers["Site"] = site
+    game.headers["Date"] = datetime.now().strftime("%Y.%m.%d")
     game.headers["White"] = white_name
     game.headers["Black"] = black_name
     game.headers["Result"] = result
     game.headers["TimeControl"] = time_control
+    if opening:
+        game.headers["Opening"] = opening
     if termination_desc:
         game.headers["Termination"] = termination_desc
     if chess960:
@@ -117,8 +122,24 @@ class PlaySession:
         return None
 
     def _sync_auto_terminal(self) -> None:
-        """Detect automatic (non-claim) terminal board states using shared helper."""
+        """Detect automatic terminal board states including threefold & 50-move draws."""
         b = self.board
+        if b.can_claim_threefold_repetition():
+            self._winner = None
+            self._result = "1/2-1/2"
+            self._termination = "threefold_repetition"
+            self._termination_desc = "Draw by threefold repetition"
+            self._active = False
+            self._paused = False
+            return
+        if b.can_claim_fifty_moves():
+            self._winner = None
+            self._result = "1/2-1/2"
+            self._termination = "fifty_moves"
+            self._termination_desc = "Draw by fifty-move rule"
+            self._active = False
+            self._paused = False
+            return
         if (
             b.is_checkmate()
             or b.is_stalemate()
@@ -253,6 +274,7 @@ class PlaySession:
         black_name: str,
         opponent_label: str,
         time_control: str = "-",
+        opening: str = "",
         final_eval_cp: int | None = None,
         final_eval_mate: int | None = None,
     ) -> SessionResult | None:
@@ -267,6 +289,7 @@ class PlaySession:
             result=self._result,
             termination_desc=self._termination_desc,
             time_control=time_control,
+            opening=opening,
         )
         return SessionResult(
             result=self._result,

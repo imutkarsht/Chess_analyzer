@@ -21,6 +21,8 @@ def calculate_stats(
     source_filter: str = "All Sources",
     date_filter: str = "All Time",
     should_cancel: Callable[[], bool] | None = None,
+    *,
+    include_engine_games: bool = False,
 ) -> dict[str, Any] | None:
     """Calculate comprehensive game statistics over filtered games.
 
@@ -38,6 +40,7 @@ def calculate_stats(
         date_filter=date_filter,
         should_cancel=should_cancel,
         parsed_summaries=parsed_summaries,
+        include_engine_games=include_engine_games,
     )
     if should_cancel is not None and should_cancel():
         return None

@@ -120,3 +120,88 @@ def test_position_editor_places_erases_and_validates(qapp, qtbot):
     assert len(applied) == 1
     assert applied[0][1] is False
 
+
+def test_setup_defaults_chess960_and_premoves(qapp, qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "src.backend.play.ongoing_store.get_user_data_dir", lambda: str(tmp_path)
+    )
+    view = PlayView(engine_path="")
+    qtbot.addWidget(view)
+
+    # Eval bar off by default; premoves on by default.
+    assert view.setup_panel.chk_eval_bar.isChecked() is False
+    assert view.setup_panel.chk_premoves.isChecked() is True
+    assert GameSetup().show_eval_bar is False
+    assert GameSetup().allow_premoves is True
+
+    # Toggling Chess960 ON picks a valid random Chess960 position; OFF restores standard.
+    view.setup_panel.chk_chess960.setChecked(True)
+    assert view.setup_panel._chess960 is True
+    assert view.setup_panel._chess960_id is not None
+    assert 0 <= view.setup_panel._chess960_id <= 959
+    assert chess.Board(view.setup_panel._fen, chess960=True).is_valid()
+
+    view.setup_panel.chk_chess960.setChecked(False)
+    assert view.setup_panel._chess960 is False
+    assert view.setup_panel._fen == chess.STARTING_FEN
+
+    # Premove queuing and execution while engine is thinking.
+    setup = GameSetup(
+        starting_fen=chess.STARTING_FEN,
+        player_color=chess.WHITE,
+        strength=preset_by_id("club"),
+        clock=ClockConfig(300, 0),
+        allow_premoves=True,
+    )
+    view.start_match(setup)
+    assert view.board.eval_bar.isHidden() is True
+    view.board._apply_eval_bar_visibility()
+    assert view.board.eval_bar.isHidden() is True
+    view._engine_thinking = True
+    view._sync_ui()
+    assert view.board._premove_mode is True
+    assert view.board.interactive is True
+
+    # Real press + drag + release on the Board widget queues a premove.
+    def _sq_center(board_widget, square: int) -> tuple[float, float]:
+        r, c = board_widget._sq_to_grid(square)
+        sq_sz = board_widget.svg_widget.width() / 8.0
+        return (c + 0.5) * sq_sz, (r + 0.5) * sq_sz
+
+    view.board.resize(400, 400)
+    view.board.svg_widget.resize(400, 400)
+    x1, y1 = _sq_center(view.board, chess.E2)
+    x2, y2 = _sq_center(view.board, chess.E4)
+    view.board.handle_press(x1, y1)
+    view.board.handle_move(x2, y2)
+    view.board.handle_release(x2, y2)
+    assert view._premove == (chess.E2, chess.E4)
+    assert view.board._premove_squares == (chess.E2, chess.E4)
+    assert not view.board.svg_widget.grab().isNull()
+
+    view._engine_thinking = False
+    assert view._try_execute_premove() is True
+    assert view._session is not None
+    assert view.board._premove_squares is None
+    assert [m.uci() for m in view._session.board.move_stack] == ["e2e4"]
+
+    # Cancelling invalidates _active_request_id so delayed commits are dropped.
+    before_rid = view._active_request_id
+    view._cancel_engine_request()
+    assert view._active_request_id > before_rid
+
+    # Resigning opens the centered popup OverlayCard via OverlayManager.
+    view._session.apply_engine_move("e7e5")
+    view._on_resign_or_abort()
+    from src.gui.components import OverlayManager
+
+    mgr = OverlayManager.for_window(view)
+    assert mgr.is_open is True
+    mgr.close_top()
+    # Verify _detect_local_opening resolves path_utils import cleanly.
+    eco, opening = view._detect_local_opening()
+    assert eco is None or isinstance(eco, str)
+    assert opening is None or isinstance(opening, str)
+    view.shutdown()
+
+

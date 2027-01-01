@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import chess
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
+    QFrame,
     QGridLayout,
     QHBoxLayout,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -19,6 +21,7 @@ from src.backend.play import (
     validate_position,
 )
 from src.gui.board.board import Board, BoardConfig
+from src.gui.board.canvas import cached_piece_pixmap
 from src.gui.components import (
     Button,
     ButtonSize,
@@ -26,6 +29,9 @@ from src.gui.components import (
     Card,
     CardSize,
     Checkbox,
+    CheckboxVariant,
+    ElidedLabel,
+    IconLabel,
     Input,
     Label,
     SegmentedControl,
@@ -34,21 +40,22 @@ from src.gui.components import (
     TextTone,
 )
 from src.gui.components.feedback.status_badge import BadgeSize
+from src.gui.styles import Styles
 from src.i18n import tr
 
 _PIECE_BUTTONS: tuple[tuple[str, str], ...] = (
-    ("K", "♔"),
-    ("Q", "♕"),
-    ("R", "♖"),
-    ("B", "♗"),
-    ("N", "♘"),
-    ("P", "♙"),
-    ("k", "♚"),
-    ("q", "♛"),
-    ("r", "♜"),
-    ("b", "♝"),
-    ("n", "♞"),
-    ("p", "♟"),
+    ("K", "White King"),
+    ("Q", "White Queen"),
+    ("R", "White Rook"),
+    ("B", "White Bishop"),
+    ("N", "White Knight"),
+    ("P", "White Pawn"),
+    ("k", "Black King"),
+    ("q", "Black Queen"),
+    ("r", "Black Rook"),
+    ("b", "Black Bishop"),
+    ("n", "Black Knight"),
+    ("p", "Black Pawn"),
 )
 
 
@@ -63,30 +70,54 @@ class PositionEditorPanel(QWidget):
         self._board_state = chess.Board()
         self._chess960 = False
         self._active_brush: str | None = "Q"  # piece symbol or None for erase
-        self._brush_buttons: dict[str | None, Button] = {}
+        self._brush_buttons: dict[str | None, Card | Button] = {}
+        self._piece_icons: dict[str, IconLabel] = {}
         self._syncing_fen = False
+        self._is_current_valid = True
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
-        root.setSpacing(16)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        Styles.apply_background(self)
 
-        hdr = QVBoxLayout()
-        hdr.setSpacing(2)
-        hdr.addWidget(Label(tr("play.editor.title"), role=TextRole.PAGE_TITLE))
-        hdr.addWidget(
-            Label(
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        header_bar = QFrame()
+        header_bar.setObjectName("PlayHeaderBar")
+        header_layout = QHBoxLayout(header_bar)
+        header_layout.setContentsMargins(20, 8, 20, 8)
+        header_layout.setSpacing(12)
+
+        header_layout.addWidget(
+            Label(tr("play.editor.title"), role=TextRole.SUBHEADING, weight=700)
+        )
+        header_layout.addWidget(
+            ElidedLabel(
                 tr("play.editor.subtitle"),
-                role=TextRole.CAPTION,
+                role=TextRole.BODY,
                 tone=TextTone.SECONDARY,
+            ),
+            1,
+        )
+        header_layout.addWidget(
+            Button(
+                tr("play.setup.back"),
+                variant=ButtonVariant.HOLLOW,
+                size=ButtonSize.SM,
+                on_click=self.back_requested.emit,
             )
         )
-        root.addLayout(hdr)
+        outer.addWidget(header_bar)
 
         body = QHBoxLayout()
-        body.setSpacing(20)
+        body.setContentsMargins(16, 12, 16, 12)
+        body.setSpacing(16)
 
-        # Left: editable Board
-        board_card = Card(size=CardSize.MD)
+        # Left: expanding editable Board hero
+        left_col = QVBoxLayout()
+        left_col.setContentsMargins(0, 0, 0, 0)
+        left_col.setSpacing(6)
+
         self.board = Board(
             BoardConfig(
                 interactive=True,
@@ -98,40 +129,67 @@ class PositionEditorPanel(QWidget):
             )
         )
         self.board.set_editor_mode(True)
-        self.board.setFixedSize(420, 420)
+        self.board.setMinimumSize(360, 360)
         self.board.square_clicked.connect(self._on_square_clicked)
-        board_card.body_layout.addWidget(self.board)
+        left_col.addWidget(self.board, 1)
 
+        status_row = QHBoxLayout()
+        status_row.setContentsMargins(8, 0, 8, 0)
         self._validation_badge = StatusBadge(
             tr("play.editor.valid"), tone="engine_ready", size=BadgeSize.SM
         )
         self._error_label = Label("", role=TextRole.CAPTION, tone=TextTone.SECONDARY)
         self._error_label.hide()
-        board_card.body_layout.addWidget(self._validation_badge)
-        board_card.body_layout.addWidget(self._error_label)
-        body.addWidget(board_card, 0)
+        status_row.addWidget(self._validation_badge, 0)
+        status_row.addWidget(self._error_label, 1)
+        status_row.addStretch(1)
+        left_col.addLayout(status_row)
 
-        # Right: palette & controls
-        ctrl_card = Card(size=CardSize.LG)
+        body.addLayout(left_col, 1)
+
+        # Right: compact inspector panel
+        right_wrap = QWidget()
+        right_wrap.setMinimumWidth(360)
+        right_wrap.setMaximumWidth(420)
+        right_layout = QVBoxLayout(right_wrap)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(12)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        Styles.apply_transparent(scroll)
+
+        ctrl_card = Card(size=CardSize.MD)
         cl = ctrl_card.body_layout
         cl.setSpacing(14)
 
-        cl.addWidget(Label(tr("play.editor.palette"), role=TextRole.BODY, weight=600))
+        cl.addWidget(Label(tr("play.editor.palette"), role=TextRole.CAPTION, weight=600))
         palette = QGridLayout()
-        palette.setSpacing(6)
-        for idx, (sym, glyph) in enumerate(_PIECE_BUTTONS):
-            btn = Button(
-                glyph,
-                variant=ButtonVariant.GHOST,
-                size=ButtonSize.SM,
-                on_click=lambda _=False, s=sym: self._select_brush(s),
+        palette.setSpacing(4)
+        piece_theme = self.board._render_piece_theme
+        for idx, (sym, label_name) in enumerate(_PIECE_BUTTONS):
+            pixmap = cached_piece_pixmap(piece_theme, sym, 32, dpr=2.0)
+            tile = Card(
+                size=CardSize.SM,
+                clickable=True,
+                hoverable=True,
             )
-            btn.setCheckable(True)
-            self._brush_buttons[sym] = btn
-            palette.addWidget(btn, idx // 6, idx % 6)
+            tile.setFixedSize(52, 52)
+            tile.setToolTip(label_name)
+            tile.setAccessibleName(label_name)
+            tile.layout().setContentsMargins(4, 4, 4, 4)
+            tile.body_layout.setContentsMargins(0, 0, 0, 0)
+            icon_lbl = IconLabel(pixmap, size=32)
+            tile.body_layout.addWidget(icon_lbl, 0, Qt.AlignmentFlag.AlignCenter)
+            tile.clicked.connect(lambda s=sym: self._select_brush(s))
+            self._piece_icons[sym] = icon_lbl
+            self._brush_buttons[sym] = tile
+            palette.addWidget(tile, idx // 6, idx % 6)
         erase_btn = Button(
             tr("play.editor.erase"),
-            variant=ButtonVariant.GHOST,
+            variant=ButtonVariant.HOLLOW,
             size=ButtonSize.SM,
             on_click=lambda _=False: self._select_brush(None),
         )
@@ -140,7 +198,7 @@ class PositionEditorPanel(QWidget):
         palette.addWidget(erase_btn, 2, 0, 1, 2)
         cl.addLayout(palette)
 
-        cl.addWidget(Label(tr("play.editor.turn"), role=TextRole.BODY, weight=600))
+        cl.addWidget(Label(tr("play.editor.turn"), role=TextRole.CAPTION, weight=600))
         self.turn_control = SegmentedControl(
             [
                 (tr("play.setup.color.white"), "white"),
@@ -153,18 +211,30 @@ class PositionEditorPanel(QWidget):
         self.turn_control.valueChanged.connect(self._on_turn_changed)
         cl.addWidget(self.turn_control)
 
-        cl.addWidget(Label(tr("play.editor.castling"), role=TextRole.BODY, weight=600))
-        castle_row = QHBoxLayout()
+        cl.addWidget(Label(tr("play.editor.castling"), role=TextRole.CAPTION, weight=600))
+        castle_grid = QGridLayout()
+        castle_grid.setHorizontalSpacing(14)
+        castle_grid.setVerticalSpacing(6)
         self._castle_checks: dict[str, Checkbox] = {}
-        for flag in ("K", "Q", "k", "q"):
-            chk = Checkbox(flag)
-            chk.toggled.connect(self._on_castling_changed)
-            self._castle_checks[flag] = chk
-            castle_row.addWidget(chk)
-        castle_row.addStretch(1)
-        cl.addLayout(castle_row)
+        castle_rows = (
+            (tr("play.setup.color.white"), ("K", "Q"), 0),
+            (tr("play.setup.color.black"), ("k", "q"), 1),
+        )
+        for side_label, (k_flag, q_flag), row in castle_rows:
+            castle_grid.addWidget(
+                Label(side_label, role=TextRole.CAPTION, tone=TextTone.SECONDARY),
+                row,
+                0,
+            )
+            for col, (flag, text) in enumerate(((k_flag, "O-O"), (q_flag, "O-O-O")), start=1):
+                chk = Checkbox(text, variant=CheckboxVariant.COMPACT)
+                chk.toggled.connect(self._on_castling_changed)
+                self._castle_checks[flag] = chk
+                castle_grid.addWidget(chk, row, col)
+        castle_grid.setColumnStretch(3, 1)
+        cl.addLayout(castle_grid)
 
-        cl.addWidget(Label(tr("play.editor.fen"), role=TextRole.BODY, weight=600))
+        cl.addWidget(Label(tr("play.editor.fen"), role=TextRole.CAPTION, weight=600))
         self.fen_input = Input(on_change=self._on_fen_edited)
         self.fen_input.setAccessibleName(tr("play.editor.fen"))
         cl.addWidget(self.fen_input)
@@ -174,7 +244,7 @@ class PositionEditorPanel(QWidget):
         quick.addWidget(
             Button(
                 tr("play.editor.initial"),
-                variant=ButtonVariant.GHOST,
+                variant=ButtonVariant.HOLLOW,
                 size=ButtonSize.SM,
                 on_click=self._set_initial,
             )
@@ -182,7 +252,7 @@ class PositionEditorPanel(QWidget):
         quick.addWidget(
             Button(
                 tr("play.editor.clear"),
-                variant=ButtonVariant.GHOST,
+                variant=ButtonVariant.HOLLOW,
                 size=ButtonSize.SM,
                 on_click=self._clear_all,
             )
@@ -190,7 +260,7 @@ class PositionEditorPanel(QWidget):
         quick.addWidget(
             Button(
                 tr("play.game.action.flip"),
-                variant=ButtonVariant.GHOST,
+                variant=ButtonVariant.HOLLOW,
                 size=ButtonSize.SM,
                 on_click=self._flip,
             )
@@ -199,41 +269,46 @@ class PositionEditorPanel(QWidget):
         cl.addLayout(quick)
 
         cl.addStretch(1)
-        actions = QHBoxLayout()
-        actions.addStretch(1)
-        actions.addWidget(
-            Button(
-                tr("play.setup.back"),
-                variant=ButtonVariant.GHOST,
-                size=ButtonSize.MD,
-                on_click=self.back_requested.emit,
-            )
-        )
+        scroll.setWidget(ctrl_card)
+        right_layout.addWidget(scroll, 1)
+
         self.btn_apply = Button(
             tr("play.editor.use_position"),
             variant=ButtonVariant.PRIMARY,
-            size=ButtonSize.MD,
+            size=ButtonSize.LG,
+            full_width=True,
             on_click=self._emit_apply,
         )
-        actions.addWidget(self.btn_apply)
-        cl.addLayout(actions)
+        right_layout.addWidget(self.btn_apply)
 
-        body.addWidget(ctrl_card, 1)
-        root.addLayout(body, 1)
+        body.addWidget(right_wrap, 0)
+        outer.addLayout(body, 1)
 
         self._select_brush("Q")
         self.load_fen(chess.STARTING_FEN, chess960=False)
 
     def load_fen(self, fen: str, *, chess960: bool = False) -> None:
         self._chess960 = bool(chess960)
+        self._refresh_palette_icons()
         board, _validation = validate_fen(fen, chess960=self._chess960)
         self._board_state = board if board is not None else chess.Board(chess960=self._chess960)
         self._sync_from_board()
 
+    def _refresh_palette_icons(self) -> None:
+        piece_theme = self.board._render_piece_theme
+        for sym, _label_name in _PIECE_BUTTONS:
+            icon_lbl = self._piece_icons.get(sym)
+            if icon_lbl is not None:
+                pixmap = cached_piece_pixmap(piece_theme, sym, 36, dpr=2.0)
+                icon_lbl.set_icon(pixmap)
+
     def _select_brush(self, symbol: str | None) -> None:
         self._active_brush = symbol
-        for key, btn in self._brush_buttons.items():
-            btn.setChecked(key == symbol)
+        for key, widget in self._brush_buttons.items():
+            if isinstance(widget, Card):
+                widget.set_selected(key == symbol, emit=False)
+            else:
+                widget.setChecked(key == symbol)
 
     def _on_square_clicked(self, square: int) -> None:
         piece = chess.Piece.from_symbol(self._active_brush) if self._active_brush else None
@@ -265,9 +340,42 @@ class PositionEditorPanel(QWidget):
         board, validation = validate_fen(text, chess960=self._chess960)
         if board is not None:
             self._board_state = board
-            self.board.board = board.copy(stack=False)
-            self.board.svg_widget.update()
+            self._syncing_fen = True
+            try:
+                self.board.board = board.copy(stack=False)
+                self.board.last_move = None
+                self.board.svg_widget.update()
+                self.turn_control.set_value(
+                    "white" if board.turn is chess.WHITE else "black",
+                    emit=False,
+                )
+                castling = board.castling_xfen()
+                for flag, chk in self._castle_checks.items():
+                    chk.setChecked(flag in castling)
+                self._update_castling_enabled(board)
+            finally:
+                self._syncing_fen = False
         self._apply_validation(validation)
+
+    def _update_castling_enabled(self, board: chess.Board) -> None:
+        """Disable castling checkboxes when the king/rook is not in a castling square."""
+        if board.chess960:
+            for chk in self._castle_checks.values():
+                chk.setEnabled(True)
+            return
+        probe = board.copy(stack=False)
+        probe.set_castling_fen("KQkq")
+        possible = probe.clean_castling_rights()
+        mapping = (
+            ("K", chess.BB_H1),
+            ("Q", chess.BB_A1),
+            ("k", chess.BB_H8),
+            ("q", chess.BB_A8),
+        )
+        for flag, rook_bb in mapping:
+            chk = self._castle_checks.get(flag)
+            if chk is not None:
+                chk.setEnabled(bool(possible & rook_bb))
 
     def _set_initial(self) -> None:
         self._board_state = chess.Board(chess960=self._chess960)
@@ -294,14 +402,17 @@ class PositionEditorPanel(QWidget):
             castling = self._board_state.castling_xfen()
             for flag, chk in self._castle_checks.items():
                 chk.setChecked(flag in castling)
+            self._update_castling_enabled(self._board_state)
             self.fen_input.setText(self._board_state.fen())
+            self.fen_input.setCursorPosition(0)
             self._apply_validation(validate_position(self._board_state))
         finally:
             self._syncing_fen = False
 
     def _apply_validation(self, validation) -> None:
-        self.btn_apply.setEnabled(validation.is_valid)
-        if validation.is_valid:
+        self._is_current_valid = bool(validation.is_valid)
+        self.btn_apply.setEnabled(self._is_current_valid)
+        if self._is_current_valid:
             self._validation_badge.setText(tr("play.editor.valid"))
             self._error_label.hide()
         else:
@@ -310,5 +421,5 @@ class PositionEditorPanel(QWidget):
             self._error_label.show()
 
     def _emit_apply(self) -> None:
-        if validate_position(self._board_state).is_valid:
+        if self._is_current_valid and validate_position(self._board_state).is_valid:
             self.apply_requested.emit(self._board_state.fen(), self._chess960)

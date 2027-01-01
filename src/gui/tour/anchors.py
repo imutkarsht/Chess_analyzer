@@ -301,3 +301,7 @@ def settings_options(host: Any) -> QWidget | None:
 
 def settings_save(host: Any) -> QWidget | None:
     return _widget(host, "settings_view", "save_settings_btn")
+
+
+def play_hub(host: Any) -> QWidget | None:
+    return _widget(host, "_play_view", "hub")

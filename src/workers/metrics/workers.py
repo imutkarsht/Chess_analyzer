@@ -67,6 +67,7 @@ class StatsWorker(QThread):
         source_filter: str = "All Sources",
         date_filter: str = "All Time",
         loader: Callable[[], list[dict[str, Any]]] | None = None,
+        include_engine_games: bool = False,
     ):
         super().__init__()
         self.games = games or []
@@ -76,6 +77,7 @@ class StatsWorker(QThread):
         self.source_filter = source_filter
         self.date_filter = date_filter
         self.loader = loader
+        self.include_engine_games = bool(include_engine_games)
         self._cancelled = False
 
     def cancel(self) -> None:
@@ -126,4 +128,5 @@ class StatsWorker(QThread):
             source_filter=self.source_filter,
             date_filter=self.date_filter,
             should_cancel=self._is_cancelled,
+            include_engine_games=self.include_engine_games,
         )

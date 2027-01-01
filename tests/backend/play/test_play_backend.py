@@ -83,6 +83,9 @@ class TestPositionEditor:
             ("8/8/8/8/8/8/8/8 w - - 0 1", "White king"),
             ("4k3/8/8/8/8/8/8/P3K3 w - - 0 1", "Pawns cannot"),
             ("4k3/4Q3/8/8/8/8/8/4K3 w - - 0 1", "not to move"),
+            ("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3", "checkmate"),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "stalemate"),
+            ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "insufficient"),
         ],
     )
     def test_invalid_positions_explain_errors(self, fen, expected_fragment):
@@ -143,7 +146,7 @@ class TestPlaySessionAndDriver:
         assert session.takeback(engine_busy=False) == 2
         assert len(session.board.move_stack) == 0
 
-    def test_claimable_threefold_repetition_does_not_auto_end(self):
+    def test_threefold_repetition_auto_ends_as_draw(self):
         session = self._new_session(player_color=chess.WHITE)
         # Ng1-f3, Ng8-f6, Nf3-g1, Nf6-g8 repeated to reach threefold.
         for uci_pair in (
@@ -156,11 +159,42 @@ class TestPlaySessionAndDriver:
             session.apply_engine_move(uci_pair[1])
 
         status = session.status()
-        assert status.is_active is True
-        assert status.claimable_draw == "threefold_repetition"
-        assert session.claim_draw() is True
-        assert session.status().result == "1/2-1/2"
-        assert session.status().termination == "threefold_repetition"
+        assert status.is_active is False
+        assert status.result == "1/2-1/2"
+        assert status.termination == "threefold_repetition"
+
+    def test_pgn_includes_date_and_custom_opening_label(self):
+        session = self._new_session(player_color=chess.WHITE)
+        session.resign(chess.WHITE)
+        result = session.build_result(
+            player_color=chess.WHITE,
+            white_name="You",
+            black_name="Stockfish 1500",
+            opponent_label="Stockfish 1500",
+            opening="Custom Position",
+        )
+        assert result is not None
+        assert "????.??.??" not in result.pgn
+        assert '[Date "' in result.pgn
+        assert '[Opening "Custom Position"]' in result.pgn
+
+    def test_metrics_filter_respects_include_engine_games(self):
+        from src.backend.analysis.metrics.filters import filter_games
+
+        engine_game = {
+            "white": "You",
+            "black": "Stockfish 1500",
+            "source": "chessAnalyzer",
+            "analysis_status": "completed",
+            "result": "1-0",
+            "speed_category": "Blitz",
+        }
+        assert filter_games([engine_game], {"utchess2308"}) == []
+        included = filter_games(
+            [engine_game], {"utchess2308"}, include_engine_games=True
+        )
+        assert len(included) == 1
+        assert included[0][1] == "white"
 
     def test_timeout_with_insufficient_material_is_draw(self):
         # White King + pawn vs Black lone King: if White flags, Black cannot mate -> draw!
