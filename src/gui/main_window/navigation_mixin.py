@@ -38,16 +38,30 @@ class NavigationMixin:
     def _do_switch_page(self, index: int, *, user_initiated: bool = False) -> None:
         if sip.isdeleted(self):
             return
+        from src.constants import PAGE_PLAY
+
+        previous_index = self.stack.currentIndex()
+        if previous_index == PAGE_PLAY and index != PAGE_PLAY:
+            play_view = getattr(self, "_play_view", None)
+            if play_view is not None:
+                play_view.on_page_hidden()
+
         metrics_created = False
         if index == 3:
             metrics_created = self._ensure_metrics_view()
         elif index == 4:
             self._ensure_settings_view()
+        elif index == PAGE_PLAY:
+            self._ensure_play_view()
         # Flush hidden-page theme styles before revealing the page so
         # crossfade snapshots, showEvent, and item sizeHints see live QSS.
         if hasattr(self, "_flush_theme_refresh"):
             self._flush_theme_refresh(index)
         self.stack.setCurrentIndex(index)
+        if index == PAGE_PLAY:
+            play_view = getattr(self, "_play_view", None)
+            if play_view is not None:
+                play_view.on_page_shown()
         if index == 2 and hasattr(self, "history_view"):
             analyzing_id = (
                 self.current_game.game_id
@@ -91,6 +105,32 @@ class NavigationMixin:
                 starting_fen=self.current_game.metadata.starting_fen,
                 move_index=self.board_widget.current_move_index,
             )
+
+    def play_current_position(self) -> None:
+        """Open Play & Learn Setup pre-loaded with the Analysis board position."""
+        from src.backend.play import PositionSource
+        from src.constants import PAGE_PLAY
+
+        if not hasattr(self, "board_widget"):
+            return
+        fen = self.board_widget.board.fen()
+        chess960 = bool(getattr(self.board_widget, "is_chess960", False))
+        self.sidebar.set_active(PAGE_PLAY)
+        self.switch_page(PAGE_PLAY)
+        self._ensure_play_view().load_handoff_position(
+            fen, source=PositionSource.ANALYSIS, chess960=chess960
+        )
+
+    def play_position_from_explorer(self, fen: str, chess960: bool = False) -> None:
+        """Open Play & Learn Setup pre-loaded with the Explorer board position."""
+        from src.backend.play import PositionSource
+        from src.constants import PAGE_PLAY
+
+        self.sidebar.set_active(PAGE_PLAY)
+        self.switch_page(PAGE_PLAY)
+        self._ensure_play_view().load_handoff_position(
+            fen, source=PositionSource.EXPLORER, chess960=chess960
+        )
 
     def _setup_shortcuts(self):
         sm = ShortcutManager(self)
@@ -210,6 +250,7 @@ class NavigationMixin:
             lambda: tr("shortcut.page_history"),
             lambda: tr("shortcut.page_metrics"),
             lambda: tr("shortcut.page_settings"),
+            lambda: tr("shortcut.page_play"),
         )
         for index, (name, label_fn) in enumerate(zip(PAGE_NAMES, page_label_fns, strict=True)):
             sm.register(
@@ -408,7 +449,12 @@ class NavigationMixin:
         return isinstance(QApplication.focusWidget(), TEXT_INPUT_TYPES)
 
     def _nav_shortcut_blocked(self) -> bool:
-        """Skip global arrow/Home/End shortcuts inside inputs, lists, or popups."""
+        """Skip global arrow/Home/End shortcuts inside inputs, lists, popups, or Play."""
+        from src.constants import PAGE_PLAY
+
+        stack = getattr(self, "stack", None)
+        if stack is not None and stack.currentIndex() == PAGE_PLAY:
+            return True
         if QApplication.activePopupWidget() is not None:
             return True
         if self._editing_text():

@@ -1,6 +1,14 @@
 from PyQt6.QtCore import Qt, pyqtProperty, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QFrame, QVBoxLayout
 
+from src.constants import (
+    PAGE_ANALYSIS,
+    PAGE_EXPLORER,
+    PAGE_HISTORY,
+    PAGE_METRICS,
+    PAGE_PLAY,
+    PAGE_SETTINGS,
+)
 from src.gui.components.controls.button import Button, ButtonVariant
 from src.gui.icons import IconSpec, IconStyleManager
 from src.gui.styles import Styles
@@ -13,6 +21,7 @@ QTAWESOME_ICONS = {
     "exit.png": "sign-out-alt",
     "analyze.png": "chess-board",
     "explorer.png": "compass",
+    "play.png": "chess",
     "history.png": "history",
     "stats.png": "chart-bar",
     "settings.png": "cog",
@@ -47,11 +56,12 @@ class Sidebar(QFrame):
         self._apply_layout_metrics()
 
         self._nav_specs = (
-            (lambda: tr("nav.analysis"), "analyze.png", 0),
-            (lambda: tr("nav.explorer"), "explorer.png", 1),
-            (lambda: tr("nav.history"), "history.png", 2),
-            (lambda: tr("nav.stats"), "stats.png", 3),
-            (lambda: tr("nav.settings"), "settings.png", 4),
+            (lambda: tr("nav.analysis"), "analyze.png", PAGE_ANALYSIS),
+            (lambda: tr("nav.explorer"), "explorer.png", PAGE_EXPLORER),
+            (lambda: tr("nav.play"), "play.png", PAGE_PLAY),
+            (lambda: tr("nav.history"), "history.png", PAGE_HISTORY),
+            (lambda: tr("nav.stats"), "stats.png", PAGE_METRICS),
+            (lambda: tr("nav.settings"), "settings.png", PAGE_SETTINGS),
         )
 
         self._nav_buttons = []
@@ -228,7 +238,7 @@ class Sidebar(QFrame):
 
     def set_active(self, index):
         for i, btn in enumerate(self._nav_buttons):
-            btn.setChecked(i == index)
+            btn.setChecked(self._nav_specs[i][2] == index)
             self._apply_icon(btn, self._nav_specs[i][1])
 
     def toggle_collapse(self):

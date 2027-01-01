@@ -19,6 +19,7 @@ from src.gui.tour.definitions.page_metrics import TOUR as METRICS_TOUR
 from src.gui.tour.definitions.page_metrics_drilldown import (
     TOUR as METRICS_DRILLDOWN_TOUR,
 )
+from src.gui.tour.definitions.page_play import TOUR as PLAY_TOUR
 from src.gui.tour.definitions.page_settings import TOUR as SETTINGS_TOUR
 from src.gui.tour.definitions.whats_new import TOUR as WHATS_NEW_TOUR
 
@@ -28,6 +29,7 @@ TOURS: tuple[Tour, ...] = (
     HISTORY_TOUR,
     METRICS_TOUR,
     METRICS_DRILLDOWN_TOUR,
+    PLAY_TOUR,
     SETTINGS_TOUR,
     FIRST_ANALYSIS_JOURNEY,
     WHATS_NEW_TOUR,

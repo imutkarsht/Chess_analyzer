@@ -34,6 +34,16 @@ class BoardInteractionMixin:
             if self.interactive:
                 if (
                     event.type() == QEvent.Type.MouseButtonPress
+                    and event.button() == Qt.MouseButton.RightButton
+                    and getattr(self, "_premove_mode", False)
+                ):
+                    self._premove_selected_sq = None
+                    self._premove_squares = None
+                    self.svg_widget.update()
+                    self.premove_cleared.emit()
+                    return True
+                if (
+                    event.type() == QEvent.Type.MouseButtonPress
                     and event.button() == Qt.MouseButton.LeftButton
                 ):
                     self.handle_press(event.position().x(), event.position().y())
@@ -119,6 +129,29 @@ class BoardInteractionMixin:
         sq = self._get_square_from_coords(x, y)
         if sq is None:
             return
+        if getattr(self, "_editor_mode", False):
+            self.square_clicked.emit(sq)
+            return
+
+        if getattr(self, "_premove_mode", False):
+            piece = self.board.piece_at(sq)
+            if self._premove_selected_sq is not None and sq != self._premove_selected_sq:
+                from_sq = self._premove_selected_sq
+                self._premove_selected_sq = None
+                self.drag_start_pos = None
+                self.premove_requested.emit(from_sq, sq)
+                return
+            if piece is not None and piece.color == self._premove_color:
+                self._premove_selected_sq = sq
+                self.drag_start_sq = sq
+                self.drag_start_pos = (x, y)
+                self.is_dragging = False
+                self.svg_widget.update()
+                return
+            self._premove_selected_sq = None
+            self.svg_widget.update()
+            self.premove_cleared.emit()
+            return
 
         piece = self.board.piece_at(sq)
         if piece and piece.color == self.board.turn:
@@ -164,6 +197,15 @@ class BoardInteractionMixin:
             self.drag_piece_label.hide()
 
             sq = self._get_square_from_coords(x, y)
+            if getattr(self, "_premove_mode", False):
+                from_sq = self.drag_start_sq
+                self.drag_start_pos = None
+                if sq is not None and from_sq is not None and sq != from_sq:
+                    self._premove_selected_sq = None
+                    self.premove_requested.emit(from_sq, sq)
+                else:
+                    self.svg_widget.update()
+                return
             if sq is not None and sq in self.legal_destinations:
                 self.attempt_move(self.drag_start_sq, sq, animate=False)
                 self.drag_start_pos = None

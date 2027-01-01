@@ -62,6 +62,8 @@ class FullAnalysisSettings(QGroupBox):
         )
 
         self.cache_checkbox = self.binder.add("use_cache")
+        self.play_auto_save_checkbox = self.binder.add("play_auto_save_games")
+        self.play_include_stats_checkbox = self.binder.add("play_include_in_stats")
 
     # ------------------------------------------------------------------
     # Lifecycle hooks used by SettingsView

@@ -216,8 +216,15 @@ def matches_filters(
     if source_filter != "All Sources":
         src = (game.get("source") or "file").lower()
         target = source_filter.lower()
-        if "chess" in target and "lichess" not in target:
-            if "lichess" in src or not ("chesscom" in src or "chess.com" in src or src == "chess"):
+        if "analyzer" in target:
+            if src != "chessanalyzer":
+                return False
+        elif "chess" in target and "lichess" not in target:
+            if (
+                "lichess" in src
+                or src == "chessanalyzer"
+                or not ("chesscom" in src or "chess.com" in src or src == "chess")
+            ):
                 return False
         elif "lichess" in target:
             if "lichess" not in src:
@@ -244,6 +251,7 @@ def filter_games(
     should_cancel: Callable[[], bool] | None = None,
     *,
     parsed_summaries: dict[int, dict[str, Any]] | None = None,
+    include_engine_games: bool = False,
 ) -> list[tuple[dict[str, Any], str]]:
     """Filter raw games by user-specified criteria, returning tuples of (game, user_color)."""
     usernames_lower = {u.lower() for u in usernames}
@@ -253,13 +261,19 @@ def filter_games(
     for index, g in enumerate(games):
         if should_cancel is not None and index % 256 == 0 and should_cancel():
             return []
+        is_engine_game = (g.get("source") or "") == "chessAnalyzer"
+        if is_engine_game and not include_engine_games:
+            continue
         column_status = str(g.get("analysis_status") or "").strip().lower()
         parsed_summary: dict[str, Any] | None = None
         if column_status not in ("not_started", "unanalyzed", "completed", "paused"):
             parsed_summary = parse_summary_json(g.get("summary_json"))
         if not is_analyzed_game(g, parsed_summary=parsed_summary):
             continue
-        user_color = get_user_color(g, usernames_lower)
+        effective_usernames = (
+            usernames_lower | {"you"} if is_engine_game else usernames_lower
+        )
+        user_color = get_user_color(g, effective_usernames)
         if user_color is None:
             continue
         if matches_filters(

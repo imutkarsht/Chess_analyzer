@@ -212,6 +212,7 @@
   "stats.filter.reset": "रीसेट करें",
   "stats.filter.reset_tooltip": "सभी डैशबोर्ड फ़िल्टर साफ़ करें",
   "stats.filter.source.all": "सभी स्रोत",
+  "stats.filter.source.chess_analyzer": "Chess Analyzer",
   "stats.filter.source.chesscom": "Chess.com",
   "stats.filter.source.file": "फ़ाइल",
   "stats.filter.source.label": "स्रोत:",

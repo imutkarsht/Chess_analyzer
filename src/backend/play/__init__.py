@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Qt-free backend domain package for Play & Learn."""
+
+from src.backend.play.drivers import EngineMatchDriver
+from src.backend.play.models import (
+    ClockConfig,
+    GameSetup,
+    OngoingGameSnapshot,
+    OngoingGameSummary,
+    PlayMode,
+    PositionSource,
+    SessionResult,
+    SessionStatus,
+    StrengthProfile,
+)
+from src.backend.play.ongoing_store import (
+    MAX_ONGOING_SESSIONS,
+    OngoingSessionStore,
+)
+from src.backend.play.position_editor import (
+    PositionValidation,
+    clear_board,
+    set_piece_at,
+    validate_fen,
+    validate_position,
+)
+from src.backend.play.session import (
+    DriverAction,
+    PlayModeDriver,
+    PlaySession,
+    build_pgn_from_board,
+)
+from src.backend.play.strength import (
+    STRENGTH_PRESETS,
+    label_for_elo,
+    preset_by_id,
+    profile_for_elo,
+    uci_options_for,
+)
+
+__all__ = [
+    "ClockConfig",
+    "DriverAction",
+    "EngineMatchDriver",
+    "GameSetup",
+    "MAX_ONGOING_SESSIONS",
+    "OngoingGameSnapshot",
+    "OngoingGameSummary",
+    "OngoingSessionStore",
+    "PlayMode",
+    "PlayModeDriver",
+    "PlaySession",
+    "PositionSource",
+    "PositionValidation",
+    "STRENGTH_PRESETS",
+    "SessionResult",
+    "SessionStatus",
+    "StrengthProfile",
+    "build_pgn_from_board",
+    "clear_board",
+    "label_for_elo",
+    "preset_by_id",
+    "profile_for_elo",
+    "set_piece_at",
+    "uci_options_for",
+    "validate_fen",
+    "validate_position",
+]

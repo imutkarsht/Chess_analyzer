@@ -80,6 +80,9 @@ class Board(
     sound_event = pyqtSignal(str)
     board_side_changed = pyqtSignal(int)  # Emits the rendered square board size
     wheel_navigate = pyqtSignal(int)  # -1 previous move, +1 next move
+    square_clicked = pyqtSignal(int)  # Emitted in editor_mode without moving pieces
+    premove_requested = pyqtSignal(int, int)  # from_sq, to_sq during opponent turn
+    premove_cleared = pyqtSignal()
 
     def __init__(self, config: BoardConfig | None = None, parent=None):
         super().__init__(parent)
@@ -89,6 +92,11 @@ class Board(
         self.is_flipped = False  # False = White bottom, True = Black bottom
         self.is_chess960 = self.config.chess960
         self._last_board_side = 0
+        self._editor_mode = False
+        self._premove_mode = False
+        self._premove_color: chess.Color | None = None
+        self._premove_squares: tuple[int, int] | None = None
+        self._premove_selected_sq: int | None = None
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._drag_hidden_sq: int | None = None
@@ -359,6 +367,34 @@ class Board(
 
     def set_interactive(self, enabled: bool):
         self.interactive = enabled
+
+    def set_editor_mode(self, enabled: bool) -> None:
+        """Route board clicks to ``square_clicked`` for position editing."""
+        self._editor_mode = bool(enabled)
+        if enabled:
+            self.selected_square = None
+            self.legal_destinations = []
+            self.draw_interactive_overlays()
+
+    def set_premove_mode(
+        self, enabled: bool, color: chess.Color | None = None
+    ) -> None:
+        """Enable drag-or-click premoving for ``color`` during opponent turn."""
+        self._premove_mode = bool(enabled)
+        self._premove_color = color if enabled else None
+        if not enabled:
+            self._premove_selected_sq = None
+            self.drag_start_pos = None
+            if self.is_dragging:
+                self.is_dragging = False
+                self._drag_hidden_sq = None
+                self.drag_piece_label.hide()
+
+    def set_premove_squares(self, squares: tuple[int, int] | None) -> None:
+        """Highlight queued premove origin and destination squares on the board."""
+        self._premove_squares = squares
+        self._premove_selected_sq = None
+        self.svg_widget.update()
 
     def set_show_legal_moves(self, enabled: bool):
         self.show_legal_moves = enabled

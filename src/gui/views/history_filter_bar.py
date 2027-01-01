@@ -237,6 +237,7 @@ class HistoryFilterBar(QWidget):
                 (tr("history.filter.source.all"), ""),
                 (tr("settings.integrations.platform.chesscom"), "chesscom"),
                 (tr("settings.integrations.platform.lichess"), "lichess"),
+                (tr("history.filter.source.chess_analyzer"), "chessAnalyzer"),
                 (tr("history.filter.source.file"), "file"),
             ],
             size=SelectSize.MD,

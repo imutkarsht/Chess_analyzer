@@ -232,6 +232,22 @@ def _specs() -> tuple[SettingSpec, ...]:
         ),
         _spec("use_cache", "analysis", "full_analysis", "bool", True, apply="live"),
         _spec(
+            "play_auto_save_games",
+            "analysis",
+            "full_analysis",
+            "bool",
+            True,
+            apply="live",
+        ),
+        _spec(
+            "play_include_in_stats",
+            "analysis",
+            "full_analysis",
+            "bool",
+            False,
+            apply="live",
+        ),
+        _spec(
             "live_analysis_time",
             "analysis",
             "live_analysis",

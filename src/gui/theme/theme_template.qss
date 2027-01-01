@@ -1059,6 +1059,7 @@ QFrame#HistoryHeaderBar,
 QFrame#MetricsHeaderBar,
 QFrame#SettingsHeaderBar,
 QFrame#ExplorerHeaderBar,
+QFrame#PlayHeaderBar,
 QFrame#ImportHeader,
 QFrame#DrillDownHeader {{
     background-color: {BACKGROUND};
@@ -1069,6 +1070,7 @@ QFrame#HistoryHeaderBar QLabel,
 QFrame#MetricsHeaderBar QLabel,
 QFrame#SettingsHeaderBar QLabel,
 QFrame#ExplorerHeaderBar QLabel,
+QFrame#PlayHeaderBar QLabel,
 QFrame#ImportHeader QLabel,
 QFrame#DrillDownHeader QLabel {{
     background: transparent;
