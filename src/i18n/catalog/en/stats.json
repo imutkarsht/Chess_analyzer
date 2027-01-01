@@ -212,6 +212,7 @@
   "stats.filter.reset": "Reset",
   "stats.filter.reset_tooltip": "Clear every dashboard filter",
   "stats.filter.source.all": "All Sources",
+  "stats.filter.source.chess_analyzer": "Chess Analyzer",
   "stats.filter.source.chesscom": "Chess.com",
   "stats.filter.source.file": "File",
   "stats.filter.source.label": "Source:",

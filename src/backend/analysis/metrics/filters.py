@@ -216,8 +216,15 @@ def matches_filters(
     if source_filter != "All Sources":
         src = (game.get("source") or "file").lower()
         target = source_filter.lower()
-        if "chess" in target and "lichess" not in target:
-            if "lichess" in src or not ("chesscom" in src or "chess.com" in src or src == "chess"):
+        if "analyzer" in target:
+            if src != "chessanalyzer":
+                return False
+        elif "chess" in target and "lichess" not in target:
+            if (
+                "lichess" in src
+                or src == "chessanalyzer"
+                or not ("chesscom" in src or "chess.com" in src or src == "chess")
+            ):
                 return False
         elif "lichess" in target:
             if "lichess" not in src:

@@ -67,6 +67,7 @@ _SOURCE_FILTERS = (
     ("All Sources", lambda: tr("stats.filter.source.all")),
     ("Chess.com", lambda: tr("stats.filter.source.chesscom")),
     ("Lichess", lambda: tr("stats.filter.source.lichess")),
+    ("Chess Analyzer", lambda: tr("stats.filter.source.chess_analyzer")),
     ("File", lambda: tr("stats.filter.source.file")),
 )
 _PERIOD_FILTERS = (
@@ -363,7 +364,10 @@ class MetricsWidget(QWidget):
         fmt = self.combo_format.current_value()
         source = self.combo_source.current_value()
         period = self.combo_period.current_value()
-        filter_key = (color, fmt, source, period)
+        include_engine_games = bool(
+            self.config_manager.get("play_include_in_stats", False)
+        )
+        filter_key = (color, fmt, source, period, include_engine_games)
 
         # Serve from in-memory cache if data has not changed
         if not self._needs_refresh and filter_key in self._filter_cache:
@@ -416,9 +420,7 @@ class MetricsWidget(QWidget):
             source_filter=source,
             date_filter=period,
             loader=_load_games,
-            include_engine_games=bool(
-                self.config_manager.get("play_include_in_stats", False)
-            ),
+            include_engine_games=include_engine_games,
         )
         self.stats_worker = worker
         register_worker(worker)

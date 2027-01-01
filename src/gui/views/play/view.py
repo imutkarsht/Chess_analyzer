@@ -411,8 +411,9 @@ class PlayView(QWidget):
         if self.history_manager is None:
             return
         try:
-            games = self.history_manager.get_all_games()
-        except Exception:
+            games = self.history_manager.get_game_summaries()
+        except Exception as exc:
+            logger.warning("Failed to load engine match record: %s", exc)
             return
         wins = draws = losses = 0
         for g in games:
@@ -432,6 +433,8 @@ class PlayView(QWidget):
                     losses += 1
         if wins or draws or losses:
             self.hub.set_stats(record=f"{wins}W · {draws}D · {losses}L")
+        else:
+            self.hub.set_stats(record="—")
 
     def set_engine_path(self, path: str) -> None:
         self.engine_path = path
@@ -656,6 +659,8 @@ class PlayView(QWidget):
             fen=self._session.board.fen(),
             chess960=self._setup.chess960,
             strength=self._setup.strength,
+            starting_fen=self._session.starting_fen,
+            moves_uci=self._session.moves_uci(),
         )
         self._sync_ui()
 
@@ -859,6 +864,7 @@ class PlayView(QWidget):
                     stub.metadata.opening = opening_name
             self.history_manager.save_unanalyzed_games_bulk([stub])
             self._saved_current_result = True
+            self._refresh_engine_record()
             btn = getattr(self, "_btn_save_history", None)
             if btn is not None:
                 btn.setEnabled(False)
@@ -876,16 +882,17 @@ class PlayView(QWidget):
 
         from src.backend.analysis.local_book import LocalBookManager
         from src.backend.analysis.opening_db import OpeningDB
-        from src.utils.path_utils import get_user_data_dir
+        from src.utils.path_utils import get_resource_path, get_user_data_dir
 
         db_path = Path(get_user_data_dir()) / "openings.db"
-        if not db_path.exists():
-            return None, None
         eco: str | None = None
         opening_name: str | None = None
         try:
             with OpeningDB(str(db_path)) as db:
                 if not db.is_populated():
+                    db.initialize(get_resource_path("assets/openings"))
+                if not db.is_populated():
+                    logger.warning("Openings DB is empty at %s", db_path)
                     return None, None
                 book = LocalBookManager(db)
                 replay = chess.Board(
@@ -903,7 +910,7 @@ class PlayView(QWidget):
                     if not res.is_book:
                         break
         except Exception as exc:
-            logger.debug("Local opening lookup skipped: %s", exc)
+            logger.warning("Local opening lookup failed: %s", exc)
         return eco, opening_name
 
     def _rematch(self) -> None:

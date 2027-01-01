@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Protocol
 
 import chess
@@ -54,7 +54,10 @@ def build_pgn_from_board(
     game = chess.pgn.Game.from_board(board)
     game.headers["Event"] = event
     game.headers["Site"] = site
+    now_utc = datetime.now(timezone.utc)
     game.headers["Date"] = datetime.now().strftime("%Y.%m.%d")
+    game.headers["UTCDate"] = now_utc.strftime("%Y.%m.%d")
+    game.headers["UTCTime"] = now_utc.strftime("%H:%M:%S")
     game.headers["White"] = white_name
     game.headers["Black"] = black_name
     game.headers["Result"] = result

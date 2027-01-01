@@ -195,6 +195,27 @@ class TestPlaySessionAndDriver:
         )
         assert len(included) == 1
         assert included[0][1] == "white"
+        # "Chess Analyzer" source filter matches engine games; "Chess.com" does not.
+        assert (
+            len(
+                filter_games(
+                    [engine_game],
+                    {"utchess2308"},
+                    source_filter="Chess Analyzer",
+                    include_engine_games=True,
+                )
+            )
+            == 1
+        )
+        assert (
+            filter_games(
+                [engine_game],
+                {"utchess2308"},
+                source_filter="Chess.com",
+                include_engine_games=True,
+            )
+            == []
+        )
 
     def test_timeout_with_insufficient_material_is_draw(self):
         # White King + pawn vs Black lone King: if White flags, Black cannot mate -> draw!

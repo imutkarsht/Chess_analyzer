@@ -27,6 +27,8 @@ class _PlayRequest:
     fen: str
     chess960: bool
     strength: StrengthProfile
+    starting_fen: str = ""
+    moves_uci: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ class EnginePlayWorker(QThread):
         self._engine: chess.engine.SimpleEngine | None = None
         self._engine_path_used: str | None = None
         self._chess960_used: bool | None = None
+        self._applied_strength_opts: tuple[tuple[str, int | bool], ...] | None = None
 
     def next_request_id(self) -> int:
         with self._lock:
@@ -87,6 +90,8 @@ class EnginePlayWorker(QThread):
         fen: str,
         chess960: bool,
         strength: StrengthProfile,
+        starting_fen: str = "",
+        moves_uci: tuple[str, ...] = (),
         request_id: int | None = None,
     ) -> int:
         """Queue a new reply search and supersede any older pending request."""
@@ -104,6 +109,8 @@ class EnginePlayWorker(QThread):
                 fen=fen,
                 chess960=chess960,
                 strength=strength,
+                starting_fen=starting_fen,
+                moves_uci=moves_uci,
             )
         )
         if not self.isRunning():
@@ -175,6 +182,7 @@ class EnginePlayWorker(QThread):
         engine, self._engine = self._engine, None
         self._engine_path_used = None
         self._chess960_used = None
+        self._applied_strength_opts = None
         if engine is not None:
             try:
                 engine.quit()
@@ -185,14 +193,21 @@ class EnginePlayWorker(QThread):
     def _evaluate_request(self, request: _PlayRequest) -> EnginePlayReply | None:
         if not self._is_current(request.request_id):
             return None
-        board = chess.Board(request.fen, chess960=request.chess960)
+        if request.starting_fen and request.moves_uci:
+            board = chess.Board(request.starting_fen, chess960=request.chess960)
+            for uci in request.moves_uci:
+                board.push_uci(uci)
+        else:
+            board = chess.Board(request.fen, chess960=request.chess960)
         if board.is_game_over():
             return None
 
         engine = self._ensure_engine(chess960=request.chess960)
         strength_opts, depth_cap = uci_options_for(request.strength, engine.options)
-        if strength_opts:
+        opts_key = tuple(sorted(strength_opts.items()))
+        if strength_opts and opts_key != self._applied_strength_opts:
             engine.configure(strength_opts)
+            self._applied_strength_opts = opts_key
 
         limit = (
             chess.engine.Limit(
