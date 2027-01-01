@@ -215,6 +215,7 @@
   "history.filter.search_a11y": "खेल खोजें",
   "history.filter.search_placeholder": "खिलाड़ी, ओपनिंग या दिनांक खोजें...",
   "history.filter.source.all": "सभी स्रोत",
+  "history.filter.source.chess_analyzer": "Chess Analyzer",
   "history.filter.source.file": "फ़ाइल",
   "history.filter.source_a11y": "स्रोत फ़िल्टर",
   "history.filter.speed.ultrabullet": "UltraBullet",

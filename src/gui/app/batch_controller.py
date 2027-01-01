@@ -711,6 +711,9 @@ class BatchController(QObject):
             self.host.move_list_panel.set_analysis_locked(locked)
         if hasattr(self.host, "explorer_view"):
             self.host.explorer_view.set_analysis_locked(locked)
+        play_view = getattr(self.host, "_play_view", None)
+        if play_view is not None:
+            play_view.set_analysis_locked(locked)
         if hasattr(self.host, "analysis_panel"):
             self.host.analysis_panel.toggle_checkbox.setEnabled(not locked)
         if hasattr(self.host, "btn_analyze"):

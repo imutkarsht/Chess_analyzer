@@ -1,0 +1,827 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Play & Learn lazy page hosting Hub, Setup, Active Match, and Result Overlay."""
+
+from __future__ import annotations
+
+import random
+import time
+import uuid
+
+import chess
+from PyQt6.QtCore import QTimer, pyqtSignal
+from PyQt6.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.backend.play import (
+    EngineMatchDriver,
+    GameSetup,
+    OngoingGameSnapshot,
+    OngoingSessionStore,
+    PlaySession,
+    PositionSource,
+    SessionResult,
+)
+from src.backend.storage.pgn_parser import PGNParser
+from src.gui.analysis.moves.view import MoveListEntry, MoveListView
+from src.gui.board.board import Board, BoardConfig
+from src.gui.components import (
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    Card,
+    CardSize,
+    Label,
+    StatusBadge,
+    TextRole,
+    TextTone,
+    ToastManager,
+)
+from src.gui.components.feedback.status_badge import BadgeSize, BadgeVariant
+from src.gui.utils.worker_registry import register_worker, remove_worker
+from src.gui.views.play.clock_controller import ClockController, format_clock_ms
+from src.gui.views.play.hub import PlayHub
+from src.gui.views.play.setup_panel import PlaySetupPanel
+from src.i18n import tr
+from src.utils.logger import logger
+from src.workers.play import EnginePlayReply, EnginePlayWorker
+
+_IDX_HUB = 0
+_IDX_SETUP = 1
+_IDX_GAME = 2
+
+
+class PlayView(QWidget):
+    """Unified Play & Learn shell (Play vs Engine now; Retry & Puzzles next)."""
+
+    analyze_pgn_requested = pyqtSignal(str)
+    history_changed = pyqtSignal()
+
+    def __init__(
+        self,
+        *,
+        engine_path: str = "stockfish",
+        config_manager=None,
+        history_manager=None,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self.engine_path = engine_path
+        self.config_manager = config_manager
+        self.history_manager = history_manager
+        self._store = OngoingSessionStore()
+
+        self._session: PlaySession | None = None
+        self._setup: GameSetup | None = None
+        self._session_id: str | None = None
+        self._player_color: chess.Color = chess.WHITE
+        self._engine_thinking = False
+        self._analysis_locked = False
+        self._last_eval_cp: int | None = None
+        self._last_eval_mate: int | None = None
+        self._active_request_id = 0
+        self._worker: EnginePlayWorker | None = None
+        self._last_result: SessionResult | None = None
+        self._saved_current_result = False
+
+        self.clock = ClockController(self)
+        self.clock.updated.connect(self._on_clock_updated)
+        self.clock.flagged.connect(self._on_clock_flagged)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        self.stack = QStackedWidget(self)
+        outer.addWidget(self.stack, 1)
+
+        # 0: Hub
+        self.hub = PlayHub(self)
+        self.hub.play_engine_requested.connect(self.open_setup)
+        self.hub.retry_mistakes_requested.connect(self._notify_coming_soon)
+        self.hub.puzzles_requested.connect(self._notify_coming_soon)
+        self.hub.resume_session_requested.connect(self.resume_ongoing)
+        self.hub.dismiss_session_requested.connect(self.dismiss_ongoing)
+        self.stack.addWidget(self.hub)
+
+        # 1: Setup
+        self.setup_panel = PlaySetupPanel(self)
+        self.setup_panel.back_requested.connect(self.show_hub)
+        self.setup_panel.start_requested.connect(self.start_match)
+        self.setup_panel.custom_position_requested.connect(
+            lambda _fen, _c960: self._notify_coming_soon()
+        )
+        self.stack.addWidget(self.setup_panel)
+
+        # 2: Active Game
+        self._game_page = self._build_game_page()
+        self.stack.addWidget(self._game_page)
+
+        self.refresh_hub()
+
+    # ------------------------------------------------------------------
+    # UI builders
+    # ------------------------------------------------------------------
+    def _build_game_page(self) -> QWidget:
+        page = QWidget(self)
+        layout = QHBoxLayout(page)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(18)
+
+        left = QVBoxLayout()
+        left.setSpacing(8)
+
+        opp_card = Card(size=CardSize.SM)
+        opp_row = QHBoxLayout()
+        self._opp_name = Label(
+            tr("play.game.engine_name"), role=TextRole.BODY, weight=600
+        )
+        self._opp_elo = StatusBadge("", tone="neutral", size=BadgeSize.SM, mono=True)
+        self._opp_clock = StatusBadge(
+            "∞",
+            tone="neutral",
+            variant=BadgeVariant.OUTLINE,
+            size=BadgeSize.MD,
+            mono=True,
+        )
+        opp_row.addWidget(self._opp_name)
+        opp_row.addWidget(self._opp_elo)
+        opp_row.addStretch(1)
+        opp_row.addWidget(self._opp_clock)
+        opp_card.body_layout.addLayout(opp_row)
+        left.addWidget(opp_card)
+
+        self.board = Board(
+            BoardConfig(
+                interactive=True,
+                show_eval_bar=True,
+                show_best_move_arrow=False,
+            )
+        )
+        self.board.move_made.connect(self._on_board_move_made)
+        self.board.setMinimumSize(420, 420)
+        left.addWidget(self.board, 1)
+
+        usr_card = Card(size=CardSize.SM)
+        usr_row = QHBoxLayout()
+        self._usr_name = Label(tr("play.game.you"), role=TextRole.BODY, weight=600)
+        self._usr_clock = StatusBadge(
+            "∞",
+            tone="accent",
+            size=BadgeSize.MD,
+            mono=True,
+        )
+        usr_row.addWidget(self._usr_name)
+        usr_row.addStretch(1)
+        usr_row.addWidget(self._usr_clock)
+        usr_card.body_layout.addLayout(usr_row)
+        left.addWidget(usr_card)
+        layout.addLayout(left, 7)
+
+        # Right rail
+        rail = Card(size=CardSize.MD)
+        rl = rail.body_layout
+        rl.setSpacing(10)
+
+        hdr = QHBoxLayout()
+        hdr.addWidget(Label(tr("play.game.moves"), role=TextRole.BODY, weight=600))
+        hdr.addStretch(1)
+        self._status_badge = StatusBadge(
+            tr("play.game.status.your_turn"),
+            tone="engine_ready",
+            size=BadgeSize.SM,
+        )
+        hdr.addWidget(self._status_badge)
+        rl.addLayout(hdr)
+
+        self.move_list = MoveListView(variant="explorer")
+        rl.addWidget(self.move_list, 1)
+
+        self._result_card = self._build_inline_result_card()
+        self._result_card.hide()
+        rl.addWidget(self._result_card)
+
+        divider = QFrame()
+        divider.setFrameShape(QFrame.Shape.HLine)
+        rl.addWidget(divider)
+
+        btn_grid = QGridLayout()
+        btn_grid.setSpacing(6)
+        self.btn_takeback = Button(
+            tr("play.game.action.takeback"),
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            on_click=self.takeback,
+        )
+        self.btn_hint = Button(
+            tr("play.game.action.hint"),
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            on_click=self._notify_coming_soon,
+        )
+        self.btn_draw = Button(
+            tr("play.game.action.offer_draw"),
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            on_click=self._on_draw_button_clicked,
+        )
+        self.btn_flip = Button(
+            tr("play.game.action.flip"),
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            on_click=self._flip_board,
+        )
+        self.btn_resign = Button(
+            tr("play.game.action.abort"),
+            variant=ButtonVariant.DANGER,
+            size=ButtonSize.SM,
+            on_click=self._on_resign_or_abort,
+        )
+        self.btn_exit = Button(
+            tr("play.game.action.exit"),
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            on_click=self._exit_to_hub,
+        )
+        for idx, btn in enumerate(
+            (
+                self.btn_takeback,
+                self.btn_hint,
+                self.btn_draw,
+                self.btn_flip,
+                self.btn_resign,
+                self.btn_exit,
+            )
+        ):
+            btn_grid.addWidget(btn, idx // 2, idx % 2)
+        rl.addLayout(btn_grid)
+        layout.addWidget(rail, 4)
+        return page
+
+    def _build_inline_result_card(self) -> Card:
+        card = Card(size=CardSize.SM)
+        cl = card.body_layout
+        cl.setSpacing(8)
+        self._result_title = Label("", role=TextRole.SECTION_TITLE, weight=600)
+        self._result_desc = Label("", role=TextRole.CAPTION, tone=TextTone.SECONDARY)
+        cl.addWidget(self._result_title)
+        cl.addWidget(self._result_desc)
+
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        grid.addWidget(
+            Button(
+                tr("play.result.rematch"),
+                variant=ButtonVariant.FILLED,
+                size=ButtonSize.SM,
+                on_click=self._rematch,
+            ),
+            0,
+            0,
+        )
+        grid.addWidget(
+            Button(
+                tr("play.result.swap_colors"),
+                variant=ButtonVariant.GHOST,
+                size=ButtonSize.SM,
+                on_click=self._swap_colors,
+            ),
+            0,
+            1,
+        )
+        grid.addWidget(
+            Button(
+                tr("play.result.analyze"),
+                variant=ButtonVariant.GHOST,
+                size=ButtonSize.SM,
+                on_click=self._analyze_result,
+            ),
+            1,
+            0,
+        )
+        self._btn_save_history = Button(
+            tr("play.result.save_history"),
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            on_click=self._save_result_to_history,
+        )
+        grid.addWidget(self._btn_save_history, 1, 1)
+        cl.addLayout(grid)
+        return card
+
+    # ------------------------------------------------------------------
+    # Navigation & external hooks
+    # ------------------------------------------------------------------
+    def show_hub(self) -> None:
+        self.refresh_hub()
+        self.stack.setCurrentIndex(_IDX_HUB)
+
+    def open_setup(self) -> None:
+        self.setup_panel.set_engine_available(bool(self.engine_path))
+        self.stack.setCurrentIndex(_IDX_SETUP)
+
+    def load_handoff_position(
+        self,
+        fen: str,
+        *,
+        source: PositionSource,
+        chess960: bool = False,
+    ) -> None:
+        self.setup_panel.load_position(fen, source=source, chess960=chess960)
+        self.open_setup()
+
+    def refresh_hub(self) -> None:
+        self.hub.set_ongoing_sessions(self._store.list_summaries())
+        self._refresh_engine_record()
+
+    def _refresh_engine_record(self) -> None:
+        if self.history_manager is None:
+            return
+        try:
+            games = self.history_manager.get_all_games()
+        except Exception:
+            return
+        wins = draws = losses = 0
+        for g in games:
+            if g.get("source") != "chessAnalyzer":
+                continue
+            res = str(g.get("result") or "")
+            if res == "1/2-1/2":
+                draws += 1
+            elif res in ("1-0", "0-1"):
+                user_won = (res == "1-0" and g.get("white") == self._user_display_name()) or (
+                    res == "0-1" and g.get("black") == self._user_display_name()
+                )
+                if user_won:
+                    wins += 1
+                else:
+                    losses += 1
+        if wins or draws or losses:
+            self.hub.set_stats(record=f"{wins}W · {draws}D · {losses}L")
+
+    def set_engine_path(self, path: str) -> None:
+        self.engine_path = path
+        if self._worker is not None:
+            self._worker.set_engine_path(path)
+        self.setup_panel.set_engine_available(bool(path))
+
+    def set_analysis_locked(self, locked: bool) -> None:
+        self._analysis_locked = bool(locked)
+        if self._session is None or self._session.is_ended:
+            return
+        if locked:
+            self.clock.pause()
+            self._session.set_paused(True)
+            self._cancel_engine_request()
+            self._sync_ui()
+        else:
+            self._session.set_paused(False)
+            self.clock.resume()
+            self._sync_ui()
+            self._maybe_request_engine_move()
+
+    def on_page_hidden(self) -> None:
+        """Pause clock and persist snapshot when switching away from Play."""
+        if self._session is not None and self._session.is_active:
+            self.clock.pause()
+            self._session.set_paused(True)
+            self._persist_ongoing()
+
+    def on_page_shown(self) -> None:
+        if self._session is not None and self._session.is_active and not self._analysis_locked:
+            self._session.set_paused(False)
+            self.clock.resume()
+            self._sync_ui()
+        else:
+            self.refresh_hub()
+
+    def shutdown(self) -> None:
+        self.clock.stop()
+        if self._session is not None and self._session.is_active and self._session.board.move_stack:
+            self._persist_ongoing()
+        worker, self._worker = self._worker, None
+        if worker is not None:
+            worker.stop(wait=False)
+            remove_worker(worker)
+
+    # ------------------------------------------------------------------
+    # Match lifecycle
+    # ------------------------------------------------------------------
+    def start_match(
+        self,
+        setup: GameSetup,
+        *,
+        session_id: str | None = None,
+        moves_uci: tuple[str, ...] = (),
+        white_remaining_ms: int | None = None,
+        black_remaining_ms: int | None = None,
+        resolved_color: chess.Color | None = None,
+    ) -> None:
+        self._cancel_engine_request()
+        self._setup = setup
+        self._session_id = session_id or uuid.uuid4().hex
+        if resolved_color is not None:
+            self._player_color = resolved_color
+        elif setup.player_color is None:
+            self._player_color = random.choice((chess.WHITE, chess.BLACK))
+        else:
+            self._player_color = setup.player_color
+
+        driver = EngineMatchDriver(
+            player_color=self._player_color,
+            allow_takebacks=setup.allow_takebacks,
+        )
+        self._session = PlaySession(
+            starting_fen=setup.starting_fen,
+            chess960=setup.chess960,
+            driver=driver,
+            moves_uci=moves_uci,
+        )
+        self._last_eval_cp = None
+        self._last_eval_mate = None
+        self._last_result = None
+        self._saved_current_result = False
+        self._result_card.hide()
+
+        self.board.is_flipped = self._player_color is chess.BLACK
+        self.board.is_chess960 = setup.chess960
+        self.board.eval_bar.setVisible(setup.show_eval_bar)
+        self.board.eval_bar.set_eval(cp=0)
+
+        opp_elo = str(setup.strength.elo) if setup.strength.elo is not None else "Max"
+        self._opp_elo.setText(opp_elo)
+        self._usr_name.setText(self._user_display_name())
+
+        self.clock.configure(
+            setup.clock,
+            white_remaining_ms=white_remaining_ms,
+            black_remaining_ms=black_remaining_ms,
+        )
+        self.stack.setCurrentIndex(_IDX_GAME)
+        self._sync_board_and_moves()
+        self._sync_ui()
+
+        if self._session.is_ended:
+            self._finalize_match()
+            return
+        if setup.clock.enabled:
+            self.clock.start_turn(self._session.board.turn)
+        self._maybe_request_engine_move()
+
+    def resume_ongoing(self, session_id: str) -> None:
+        snap = self._store.load_snapshot(session_id)
+        if snap is None:
+            self.refresh_hub()
+            return
+        try:
+            self.start_match(
+                snap.setup,
+                session_id=snap.session_id,
+                moves_uci=snap.moves_uci,
+                white_remaining_ms=snap.white_remaining_ms,
+                black_remaining_ms=snap.black_remaining_ms,
+                resolved_color=snap.resolved_player_color,
+            )
+        except Exception as exc:
+            logger.warning("Could not resume ongoing session %s: %s", session_id, exc)
+            self._store.delete_snapshot(session_id)
+            self.refresh_hub()
+
+    def dismiss_ongoing(self, session_id: str) -> None:
+        self._store.delete_snapshot(session_id)
+        self.refresh_hub()
+
+    def _ensure_worker(self) -> EnginePlayWorker:
+        if self._worker is None:
+            worker = EnginePlayWorker(self.engine_path)
+            worker.reply_ready.connect(self._on_engine_reply)
+            worker.failed.connect(self._on_engine_error)
+            register_worker(worker)
+            self._worker = worker
+        return self._worker
+
+    def _cancel_engine_request(self) -> None:
+        self._engine_thinking = False
+        if self._worker is not None:
+            self._worker.cancel()
+
+    def _maybe_request_engine_move(self) -> None:
+        if (
+            self._session is None
+            or self._setup is None
+            or self._session.is_ended
+            or self._analysis_locked
+        ):
+            return
+        if self._session.board.turn == self._player_color:
+            return
+        worker = self._ensure_worker()
+        self._engine_thinking = True
+        self._active_request_id = worker.request_move(
+            fen=self._session.board.fen(),
+            chess960=self._setup.chess960,
+            strength=self._setup.strength,
+        )
+        self._sync_ui()
+
+    def _on_board_move_made(self, _fen: str) -> None:
+        if self._session is None or self._session.is_ended or self._engine_thinking:
+            return
+        if not self.board.board.move_stack:
+            return
+        played = self.board.board.move_stack[-1]
+        action = self._session.submit_user_move(played)
+        if not action.accepted:
+            self._sync_board_and_moves()
+            return
+        self.clock.complete_move(self._player_color)
+        self._sync_board_and_moves()
+        if action.session_ended:
+            self._finalize_match()
+            return
+        self._persist_ongoing()
+        self._sync_ui()
+        if action.request_engine_reply:
+            self._maybe_request_engine_move()
+
+    def _on_engine_reply(self, reply: EnginePlayReply) -> None:
+        if (
+            self._session is None
+            or self._session.is_ended
+            or reply.request_id != self._active_request_id
+        ):
+            return
+        self._engine_thinking = False
+        self._last_eval_cp = reply.score_cp
+        self._last_eval_mate = reply.score_mate
+        self.board.eval_bar.set_eval(cp=reply.score_cp, mate=reply.score_mate)
+
+        def _commit() -> None:
+            if (
+                self._session is None
+                or self._session.is_ended
+                or reply.request_id != self._active_request_id
+            ):
+                return
+            if not self._session.apply_engine_move(reply.uci):
+                return
+            self.clock.complete_move(not self._player_color)
+            self._sync_board_and_moves()
+            if self._session.is_ended:
+                self._finalize_match()
+                return
+            self._persist_ongoing()
+            self._sync_ui()
+
+        # Light pacing on low-Elo instant replies unless clock is low.
+        active_ms = self.clock.remaining_ms(not self._player_color)
+        if active_ms is not None and active_ms < 15_000:
+            _commit()
+        else:
+            QTimer.singleShot(250, _commit)
+
+    def _on_engine_error(self, message: str) -> None:
+        self._engine_thinking = False
+        self.clock.pause()
+        ToastManager.error(self, tr("play.game.toast.engine_error", error=message))
+        self._sync_ui()
+
+    def takeback(self) -> None:
+        if self._session is None or self._session.is_ended:
+            return
+        busy = self._engine_thinking
+        self._cancel_engine_request()
+        popped = self._session.takeback(engine_busy=busy)
+        if popped:
+            self._sync_board_and_moves()
+            self._persist_ongoing()
+            self._sync_ui()
+
+    def _on_draw_button_clicked(self) -> None:
+        if self._session is None or self._session.is_ended:
+            return
+        status = self._session.status()
+        if status.claimable_draw is not None:
+            self._session.claim_draw()
+            self._finalize_match()
+            return
+        if EngineMatchDriver.should_accept_draw(
+            ply_count=status.ply_count,
+            last_eval_cp=self._last_eval_cp,
+            last_eval_mate=self._last_eval_mate,
+            engine_color=not self._player_color,
+        ):
+            self._session.agree_draw()
+            self._finalize_match()
+        else:
+            ToastManager.info(self, tr("play.game.toast.draw_declined"))
+
+    def _on_resign_or_abort(self) -> None:
+        if self._session is None or self._session.is_ended:
+            return
+        if len(self._session.board.move_stack) < 2:
+            self._cancel_engine_request()
+            self.clock.stop()
+            if self._session_id:
+                self._store.delete_snapshot(self._session_id)
+            self._session = None
+            self.show_hub()
+            return
+        self._cancel_engine_request()
+        self._session.resign(self._player_color)
+        self._finalize_match()
+
+    def _exit_to_hub(self) -> None:
+        if self._session is not None and self._session.is_active and self._session.board.move_stack:
+            self.clock.pause()
+            self._persist_ongoing()
+        else:
+            self.clock.stop()
+        self._cancel_engine_request()
+        self.show_hub()
+
+    def _flip_board(self) -> None:
+        self.board.is_flipped = not self.board.is_flipped
+        self.board.svg_widget.update()
+
+    def _on_clock_updated(self, white_ms: int | None, black_ms: int | None) -> None:
+        opp_ms = black_ms if self._player_color is chess.WHITE else white_ms
+        usr_ms = white_ms if self._player_color is chess.WHITE else black_ms
+        self._opp_clock.setText(format_clock_ms(opp_ms))
+        self._usr_clock.setText(format_clock_ms(usr_ms))
+
+    def _on_clock_flagged(self, flagged_color: chess.Color) -> None:
+        if self._session is None or self._session.is_ended:
+            return
+        self._cancel_engine_request()
+        self._session.flag(flagged_color)
+        self._finalize_match()
+
+    # ------------------------------------------------------------------
+    # Completion, persistence, and handoffs
+    # ------------------------------------------------------------------
+    def _finalize_match(self) -> None:
+        self.clock.stop()
+        self._cancel_engine_request()
+        if self._session is None or self._setup is None:
+            return
+        if self._session_id:
+            self._store.delete_snapshot(self._session_id)
+        opp_label = (
+            f"Stockfish {self._setup.strength.elo}"
+            if self._setup.strength.elo is not None
+            else f"Stockfish ({self._setup.strength.label})"
+        )
+        white_name = self._user_display_name() if self._player_color is chess.WHITE else opp_label
+        black_name = opp_label if self._player_color is chess.WHITE else self._user_display_name()
+        result = self._session.build_result(
+            player_color=self._player_color,
+            white_name=white_name,
+            black_name=black_name,
+            opponent_label=opp_label,
+            time_control=self._setup.clock.pgn_header(),
+            final_eval_cp=self._last_eval_cp,
+            final_eval_mate=self._last_eval_mate,
+        )
+        self._last_result = result
+        if result is not None:
+            if result.winner is None:
+                title = tr("play.result.draw")
+            elif result.winner == self._player_color:
+                title = tr("play.result.victory")
+            else:
+                title = tr("play.result.defeat")
+            self._result_title.setText(title)
+            self._result_desc.setText(result.description)
+            self._result_card.show()
+
+            auto_save = (
+                bool(self.config_manager.get("play_auto_save_games", True))
+                if self.config_manager is not None
+                else False
+            )
+            if auto_save:
+                self._save_result_to_history(silent=True)
+            self._btn_save_history.setEnabled(not self._saved_current_result)
+        self._sync_ui()
+
+    def _save_result_to_history(self, *, silent: bool = False) -> None:
+        if self._last_result is None or self.history_manager is None or self._saved_current_result:
+            return
+        try:
+            stub = PGNParser.parse_game_stub(
+                self._last_result.pgn, pgn_content=self._last_result.pgn
+            )
+            if stub is None:
+                return
+            stub.metadata.source = "chessAnalyzer"
+            self.history_manager.save_unanalyzed_games_bulk([stub])
+            self._saved_current_result = True
+            self._btn_save_history.setEnabled(False)
+            self.history_changed.emit()
+            if not silent:
+                ToastManager.success(self, tr("play.game.toast.saved_history"))
+        except Exception as exc:
+            logger.error("Failed to save engine match to history: %s", exc)
+
+    def _rematch(self) -> None:
+        if self._setup is not None:
+            self.start_match(self._setup, resolved_color=self._player_color)
+
+    def _swap_colors(self) -> None:
+        if self._setup is not None:
+            self.start_match(self._setup, resolved_color=not self._player_color)
+
+    def _analyze_result(self) -> None:
+        if self._last_result is not None:
+            self.analyze_pgn_requested.emit(self._last_result.pgn)
+
+    def _persist_ongoing(self) -> None:
+        if self._session is None or self._setup is None or self._session_id is None:
+            return
+        if self._session.is_ended or not self._session.board.move_stack:
+            return
+        self._store.save_snapshot(
+            OngoingGameSnapshot(
+                session_id=self._session_id,
+                setup=self._setup,
+                resolved_player_color=self._player_color,
+                moves_uci=self._session.moves_uci(),
+                white_remaining_ms=self.clock.remaining_ms(chess.WHITE),
+                black_remaining_ms=self.clock.remaining_ms(chess.BLACK),
+                last_eval_cp=self._last_eval_cp,
+                last_eval_mate=self._last_eval_mate,
+                updated_at=time.time(),
+            )
+        )
+
+    def _sync_board_and_moves(self) -> None:
+        if self._session is None:
+            return
+        b = self._session.board
+        self.board.board = b.copy(stack=True)
+        self.board.last_move = b.peek() if b.move_stack else None
+        self.board.svg_widget.update()
+
+        replay = chess.Board(self._session.starting_fen, chess960=self._session.chess960)
+        entries: list[MoveListEntry] = []
+        for idx, move in enumerate(b.move_stack):
+            san = replay.san(move)
+            replay.push(move)
+            entries.append(MoveListEntry(move_number=(idx // 2) + 1, san=san))
+        self.move_list.set_entries(entries)
+        self.move_list.set_current_index(len(entries) - 1 if entries else -1)
+
+    def _sync_ui(self) -> None:
+        if self._session is None:
+            return
+        status = self._session.status()
+        can_move = (
+            status.is_active
+            and not status.is_paused
+            and not self._engine_thinking
+            and not self._analysis_locked
+            and status.turn == self._player_color
+        )
+        self.board.set_interactive(can_move)
+        self.btn_takeback.setEnabled(
+            status.is_active and self._session.driver.can_takeback(self._session.board)
+        )
+        self.btn_resign.setEnabled(status.is_active)
+        self.btn_resign.setText(
+            tr("play.game.action.abort")
+            if status.ply_count < 2
+            else tr("play.game.action.resign")
+        )
+        self.btn_draw.setEnabled(status.is_active)
+        self.btn_draw.setText(
+            tr("play.game.action.claim_draw")
+            if status.claimable_draw is not None
+            else tr("play.game.action.offer_draw")
+        )
+        if not status.is_active:
+            self._status_badge.setText(tr("play.game.status.ended"))
+        elif self._analysis_locked:
+            self._status_badge.setText(tr("play.game.status.batch_locked"))
+        elif status.is_paused:
+            self._status_badge.setText(tr("play.game.status.paused"))
+        elif self._engine_thinking:
+            self._status_badge.setText(tr("play.game.status.thinking"))
+        else:
+            self._status_badge.setText(tr("play.game.status.your_turn"))
+
+    def _user_display_name(self) -> str:
+        if self.config_manager is not None:
+            for key in ("chesscom_username", "lichess_username"):
+                val = str(self.config_manager.get(key) or "").strip()
+                if val:
+                    return val
+        return tr("play.game.you")
+
+    def _notify_coming_soon(self) -> None:
+        ToastManager.info(self, tr("play.game.toast.coming_soon"))

@@ -215,6 +215,7 @@
   "history.filter.search_a11y": "Search games",
   "history.filter.search_placeholder": "Search player, opening, date...",
   "history.filter.source.all": "All sources",
+  "history.filter.source.chess_analyzer": "Chess Analyzer",
   "history.filter.source.file": "File",
   "history.filter.source_a11y": "Source filter",
   "history.filter.speed.ultrabullet": "UltraBullet",

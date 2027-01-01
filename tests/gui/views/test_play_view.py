@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""GUI tests for Play & Learn Hub, Setup, ClockController, and PlayView."""
+
+from __future__ import annotations
+
+import chess
+
+from src.backend.play import ClockConfig, GameSetup, PositionSource, preset_by_id
+from src.gui.views.play import ClockController, PlayView, format_clock_ms
+
+
+def test_format_clock_ms():
+    assert format_clock_ms(None) == "∞"
+    assert format_clock_ms(300_000) == "05:00"
+    assert format_clock_ms(12_100) == "00:13"
+    assert format_clock_ms(5_400) == "5.4"
+    assert format_clock_ms(0) == "0.0"
+
+
+def test_clock_controller_ticks_awards_increment_and_flags(qapp):
+    now = [100.0]
+    flagged: list[chess.Color] = []
+    clock = ClockController(clock_fn=lambda: now[0])
+    clock.flagged.connect(flagged.append)
+    clock.configure(ClockConfig(initial_seconds=10, increment_seconds=2))
+
+    clock.start_turn(chess.WHITE)
+    now[0] += 3.0
+    clock.complete_move(chess.WHITE)
+    # 10s - 3s + 2s increment = 9s remaining for White.
+    assert clock.remaining_ms(chess.WHITE) == 9_000
+    assert clock.remaining_ms(chess.BLACK) == 10_000
+
+    # Black pauses after 4s; advancing time while paused must not burn clock.
+    now[0] += 4.0
+    clock.pause()
+    now[0] += 50.0
+    clock.tick()
+    assert clock.remaining_ms(chess.BLACK) == 6_000
+
+    # Resume and expire Black's flag.
+    clock.resume()
+    now[0] += 7.0
+    clock.tick()
+    assert flagged == [chess.BLACK]
+    assert clock.remaining_ms(chess.BLACK) == 0
+
+
+def test_play_view_setup_handoff_and_match_lifecycle(tmp_path, qtbot, monkeypatch):
+    monkeypatch.setattr(
+        "src.backend.play.ongoing_store.get_user_data_dir", lambda: str(tmp_path)
+    )
+    view = PlayView(engine_path="")
+    qtbot.addWidget(view)
+
+    # Handoff from Analysis auto-loads FEN and displays badge on Setup.
+    sicilian_fen = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+    view.load_handoff_position(sicilian_fen, source=PositionSource.ANALYSIS)
+    assert view.stack.currentIndex() == 1
+    assert not view.setup_panel._handoff_badge.isHidden()
+
+    # Start a match directly as White with no engine worker launched.
+    setup = GameSetup(
+        starting_fen=chess.STARTING_FEN,
+        player_color=chess.WHITE,
+        strength=preset_by_id("club"),
+        clock=ClockConfig(300, 0),
+        source=PositionSource.INITIAL,
+    )
+    view.start_match(setup)
+    assert view.stack.currentIndex() == 2
+    assert view._session is not None
+    assert view.board.is_flipped is False
+
+    # <2 plies: Abort exits cleanly back to Hub without saving a result.
+    view._on_resign_or_abort()
+    assert view.stack.currentIndex() == 0
+    assert view._last_result is None
+    view.shutdown()
+
+
+def test_sidebar_highlights_play_by_page_index(qapp, qtbot):
+    from src.constants import PAGE_HISTORY, PAGE_PLAY, PAGE_SETTINGS
+    from src.gui.components.layout.sidebar import Sidebar
+
+    sidebar = Sidebar()
+    qtbot.addWidget(sidebar)
+
+    for target in (PAGE_PLAY, PAGE_HISTORY, PAGE_SETTINGS):
+        sidebar.set_active(target)
+        checked = [
+            sidebar._nav_specs[i][2]
+            for i, btn in enumerate(sidebar._nav_buttons)
+            if btn.isChecked()
+        ]
+        assert checked == [target]

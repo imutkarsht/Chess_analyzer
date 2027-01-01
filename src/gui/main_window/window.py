@@ -19,7 +19,7 @@ from src.backend.analysis.chess_utils import position_key
 from src.backend.analysis.engine import EngineManager, resolve_engine_path
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.historic_games import get_random_historic_position
-from src.constants import APP_VERSION, PAGE_SETTINGS
+from src.constants import APP_VERSION, PAGE_PLAY, PAGE_SETTINGS
 from src.gui.analysis import CapturedPiecesWidget, MoveControls
 from src.gui.analysis.variation import VariationGraph, VariationMode
 from src.gui.app.analysis_controller import AnalysisController
@@ -410,6 +410,14 @@ class MainWindow(
             except Exception as e:
                 logger.error(f"Failed to stop explorer engine workers: {e}")
 
+        # Stop Play & Learn engine worker and save any ongoing match
+        play_view = getattr(self, "_play_view", None)
+        if play_view is not None:
+            try:
+                play_view.shutdown()
+            except Exception as e:
+                logger.error(f"Failed to stop play view workers: {e}")
+
         # Stop the full-analysis controller (timer + worker)
         if hasattr(self, "analysis_controller"):
             try:
@@ -566,6 +574,11 @@ class MainWindow(
         self.settings_placeholder = QWidget()
         self.stack.addWidget(self.settings_placeholder)
 
+        # --- Page 5: Play & Learn View (created lazily on first visit) ---
+        self._play_view = None
+        self.play_placeholder = QWidget()
+        self.stack.addWidget(self.play_placeholder)
+
         self.sidebar.set_active(0)
         self.stack.setCurrentIndex(0)
 
@@ -611,6 +624,39 @@ class MainWindow(
             placeholder.deleteLater()
             self.settings_placeholder = None
         self.stack.insertWidget(PAGE_SETTINGS, view)
+        if ThemeManager.has_scoped_hosts():
+            ThemeManager.sync_widget_stylesheet(view)
+        return view
+
+    @property
+    def play_view(self):
+        """Return the Play & Learn page, constructing it on first access."""
+        return self._ensure_play_view()
+
+    def _ensure_play_view(self):
+        """Create and wire the Play & Learn page lazily on first visit."""
+        if self._play_view is not None:
+            return self._play_view
+        from src.gui.views.play import PlayView
+
+        view = PlayView(
+            engine_path=self.engine_path,
+            config_manager=self.config_manager,
+            history_manager=self.history_manager,
+            parent=self.stack,
+        )
+        view.history_changed.connect(self.on_history_changed)
+        view.analyze_pgn_requested.connect(
+            lambda pgn: self.game_loading_controller.load_pgn_content(pgn)
+        )
+        self._play_view = view
+
+        placeholder = getattr(self, "play_placeholder", None)
+        if placeholder is not None:
+            self.stack.removeWidget(placeholder)
+            placeholder.deleteLater()
+            self.play_placeholder = None
+        self.stack.insertWidget(PAGE_PLAY, view)
         if ThemeManager.has_scoped_hosts():
             ThemeManager.sync_widget_stylesheet(view)
         return view

@@ -294,9 +294,10 @@ PAGE_EXPLORER = 1
 PAGE_HISTORY = 2
 PAGE_METRICS = 3
 PAGE_SETTINGS = 4
+PAGE_PLAY = 5
 
-# Labels for the 1-5 "go to page" shortcuts. The order must match the indices above.
-PAGE_NAMES = ("Analyze", "Explore", "History", "Metrics", "Settings")
+# Labels for the "go to page" shortcuts. The order must match the indices above.
+PAGE_NAMES = ("Analyze", "Explore", "History", "Metrics", "Settings", "Play")
 
 # Delay between moves during Space auto-replay, in milliseconds.
 REPLAY_INTERVAL_MS = 1000
