@@ -64,7 +64,7 @@ class RetryMistakesPanel(QWidget):
     back_requested = pyqtSignal()
     play_engine_requested = pyqtSignal()
     open_history_requested = pyqtSignal()
-    open_analysis_move_requested = pyqtSignal(str, int)  # game_id, ply
+    open_analysis_move_requested = pyqtSignal(str, int, str, str)  # game_id, ply, fen_before, uci
     progress_changed = pyqtSignal()
 
     def __init__(
@@ -91,6 +91,7 @@ class RetryMistakesPanel(QWidget):
         self._item_attempts = 0
         self._item_resolved = False
         self._item_revealed = False
+        self._item_solution_uci: str | None = None
         self._reset_seq = 0
         self._session_solved = 0
         self._session_first_try = 0
@@ -512,6 +513,7 @@ class RetryMistakesPanel(QWidget):
         self._item_attempts = 0
         self._item_resolved = False
         self._item_revealed = False
+        self._item_solution_uci = None
         self._reset_seq += 1
         self._feedback_card.hide()
 
@@ -583,6 +585,7 @@ class RetryMistakesPanel(QWidget):
         if verdict == "solved":
             first_try = self._item_attempts == 1 and not self._item_revealed
             self._item_resolved = True
+            self._item_solution_uci = move.uci()
             self.board.set_premove_squares(None)
             self.board.set_interactive(False)
             self._session_attempted += 1
@@ -655,6 +658,7 @@ class RetryMistakesPanel(QWidget):
         self._reset_seq += 1
         self._item_resolved = True
         self._item_revealed = True
+        self._item_solution_uci = item.best_uci
         self._session_attempted += 1
         self._session_missed.append(item)
         self.progress_store.record_mistake_result(
@@ -735,7 +739,9 @@ class RetryMistakesPanel(QWidget):
     def _open_in_analysis(self) -> None:
         item = self._current_item()
         if item is not None:
-            self.open_analysis_move_requested.emit(item.game_id, item.ply)
+            fen = item.fen_before if self._item_solution_uci else ""
+            uci = self._item_solution_uci or ""
+            self.open_analysis_move_requested.emit(item.game_id, item.ply, fen, uci)
 
     # ------------------------------------------------------------------
     # Empty states & summary overlay

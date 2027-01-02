@@ -68,7 +68,7 @@ class PlayView(QWidget):
     analyze_pgn_requested = pyqtSignal(str)
     history_changed = pyqtSignal()
     open_history_requested = pyqtSignal()
-    open_analysis_move_requested = pyqtSignal(str, int)
+    open_analysis_move_requested = pyqtSignal(str, int, str, str)
 
     def __init__(
         self,

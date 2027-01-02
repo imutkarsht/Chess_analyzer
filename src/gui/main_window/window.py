@@ -682,9 +682,17 @@ class MainWindow(
         view.open_history_requested.connect(
             lambda: (self.sidebar.set_active(PAGE_HISTORY), self.switch_page(PAGE_HISTORY))
         )
-        view.open_analysis_move_requested.connect(
-            self.game_loading_controller.load_game_from_metrics
-        )
+        def _open_retry_in_analysis(
+            game_id: str, ply: int, fen_before: str, uci: str
+        ) -> None:
+            target_idx = max(0, ply - 1) if (fen_before and uci) else ply
+            self.game_loading_controller.load_game_from_metrics(
+                game_id, move_index=target_idx
+            )
+            if fen_before and uci:
+                self._on_variation_requested(fen_before, uci)
+
+        view.open_analysis_move_requested.connect(_open_retry_in_analysis)
         self._play_view = view
 
         placeholder = getattr(self, "play_placeholder", None)
