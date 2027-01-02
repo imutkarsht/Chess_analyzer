@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Qt-free backend domain package for Play & Learn."""
 
-from src.backend.play.drivers import EngineMatchDriver
+from src.backend.play.drivers import EngineMatchDriver, RetryMistakesDriver
+from src.backend.play.mistakes import (
+    MistakeCorpusReport,
+    MistakeItem,
+    extract_mistakes_from_games,
+    filter_and_sort_mistakes,
+    game_has_user_mistakes,
+    grade_mistake_attempt,
+)
 from src.backend.play.models import (
     ClockConfig,
     GameSetup,
@@ -24,6 +32,11 @@ from src.backend.play.position_editor import (
     validate_fen,
     validate_position,
 )
+from src.backend.play.progress_store import (
+    PROGRESS_FILENAME,
+    MistakeStats,
+    PlayProgressStore,
+)
 from src.backend.play.session import (
     DriverAction,
     PlayModeDriver,
@@ -44,20 +57,30 @@ __all__ = [
     "EngineMatchDriver",
     "GameSetup",
     "MAX_ONGOING_SESSIONS",
+    "MistakeCorpusReport",
+    "MistakeItem",
+    "MistakeStats",
     "OngoingGameSnapshot",
     "OngoingGameSummary",
     "OngoingSessionStore",
+    "PROGRESS_FILENAME",
     "PlayMode",
     "PlayModeDriver",
+    "PlayProgressStore",
     "PlaySession",
     "PositionSource",
     "PositionValidation",
+    "RetryMistakesDriver",
     "STRENGTH_PRESETS",
     "SessionResult",
     "SessionStatus",
     "StrengthProfile",
     "build_pgn_from_board",
     "clear_board",
+    "extract_mistakes_from_games",
+    "filter_and_sort_mistakes",
+    "game_has_user_mistakes",
+    "grade_mistake_attempt",
     "label_for_elo",
     "preset_by_id",
     "profile_for_elo",

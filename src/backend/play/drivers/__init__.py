@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Mode drivers for Play & Learn."""
+"""Play & Learn mode drivers."""
 
 from src.backend.play.drivers.engine_match import EngineMatchDriver
+from src.backend.play.drivers.retry_mistakes import RetryMistakesDriver
 
-__all__ = ["EngineMatchDriver"]
+__all__ = ["EngineMatchDriver", "RetryMistakesDriver"]
