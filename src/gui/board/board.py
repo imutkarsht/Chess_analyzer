@@ -96,6 +96,7 @@ class Board(
         self._premove_mode = False
         self._premove_color: chess.Color | None = None
         self._premove_squares: tuple[int, int] | None = None
+        self._premove_color_attr: str = "COLOR_BLUNDER"
         self._premove_selected_sq: int | None = None
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -390,9 +391,15 @@ class Board(
                 self._drag_hidden_sq = None
                 self.drag_piece_label.hide()
 
-    def set_premove_squares(self, squares: tuple[int, int] | None) -> None:
-        """Highlight queued premove origin and destination squares on the board."""
+    def set_premove_squares(
+        self,
+        squares: tuple[int, int] | None,
+        *,
+        color_attr: str = "COLOR_BLUNDER",
+    ) -> None:
+        """Highlight origin/destination squares (defaults to blunder red for premoves)."""
         self._premove_squares = squares
+        self._premove_color_attr = color_attr
         self._premove_selected_sq = None
         self.svg_widget.update()
 

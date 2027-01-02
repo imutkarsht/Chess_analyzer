@@ -220,7 +220,12 @@ class RetryMistakesPanel(QWidget):
         self.chk_hide_solved = Checkbox(
             tr("play.retry.filter.hide_solved"), variant=CheckboxVariant.COMPACT
         )
-        self.chk_hide_solved.setChecked(True)
+        hide_default = (
+            bool(self.config_manager.get("play_hide_solved_default", True))
+            if self.config_manager is not None
+            else True
+        )
+        self.chk_hide_solved.setChecked(hide_default)
         self.chk_hide_solved.toggled.connect(lambda _c: self._apply_filters())
         toggles_row.addWidget(self.chk_both_sides)
         toggles_row.addWidget(self.chk_hide_solved)
@@ -453,6 +458,15 @@ class RetryMistakesPanel(QWidget):
         self._empty_body.setText("")
         self._empty_card.show()
 
+    def _batch_size(self) -> int:
+        if self.config_manager is None:
+            return SESSION_BATCH_SIZE
+        try:
+            size = int(self.config_manager.get("play_batch_size", SESSION_BATCH_SIZE) or SESSION_BATCH_SIZE)
+        except (TypeError, ValueError):
+            return SESSION_BATCH_SIZE
+        return max(5, min(100, size))
+
     def _on_corpus_ready(self, report: MistakeCorpusReport) -> None:
         self._report = report
         totals: dict[str, int] = {}
@@ -479,8 +493,9 @@ class RetryMistakesPanel(QWidget):
             exclude_keys=exclude,
         )
         self._available_by_severity = available
-        batch = filtered[:SESSION_BATCH_SIZE]
-        self._remaining_pool = filtered[SESSION_BATCH_SIZE:]
+        batch_size = self._batch_size()
+        batch = filtered[:batch_size]
+        self._remaining_pool = filtered[batch_size:]
         self._start_queue(batch)
 
     def _start_queue(self, items: list[MistakeItem]) -> None:
@@ -873,10 +888,11 @@ class RetryMistakesPanel(QWidget):
             fn()
 
         if self._remaining_pool:
-            next_batch = self._remaining_pool[:SESSION_BATCH_SIZE]
+            batch_size = self._batch_size()
+            next_batch = self._remaining_pool[:batch_size]
             remaining_count = len(self._remaining_pool)
             def _start_next() -> None:
-                self._remaining_pool = self._remaining_pool[SESSION_BATCH_SIZE:]
+                self._remaining_pool = self._remaining_pool[batch_size:]
                 self._start_queue(next_batch)
 
             layout.addWidget(

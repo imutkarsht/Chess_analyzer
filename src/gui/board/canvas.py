@@ -363,7 +363,8 @@ class BoardCanvasWidget(QWidget):
                 (premove_sel,) if premove_sel is not None else ()
             )
             if pm_highlights:
-                pm_color = QColor(Styles.COLOR_BLUNDER)
+                color_attr = getattr(owner, "_premove_color_attr", "COLOR_BLUNDER")
+                pm_color = QColor(getattr(Styles, color_attr, Styles.COLOR_BLUNDER))
                 pm_color.setAlphaF(0.42)
                 for sq in pm_highlights:
                     f = chess.square_file(sq)

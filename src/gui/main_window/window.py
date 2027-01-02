@@ -682,6 +682,15 @@ class MainWindow(
         view.open_history_requested.connect(
             lambda: (self.sidebar.set_active(PAGE_HISTORY), self.switch_page(PAGE_HISTORY))
         )
+        def _open_engine_history() -> None:
+            self.sidebar.set_active(PAGE_HISTORY)
+            self.switch_page(PAGE_HISTORY)
+            hv = getattr(self, "history_view", None)
+            sf = getattr(hv, "source_filter", None) if hv is not None else None
+            if sf is not None and hasattr(sf, "set_current_value"):
+                sf.set_current_value("chessAnalyzer")
+
+        view.open_engine_history_requested.connect(_open_engine_history)
         def _open_retry_in_analysis(
             game_id: str, ply: int, fen_before: str, uci: str
         ) -> None:
