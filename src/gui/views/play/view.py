@@ -471,6 +471,18 @@ class PlayView(QWidget):
         self.setup_panel.load_position(fen, source=source, chess960=chess960)
         self.open_setup()
 
+    def invalidate_puzzle_cache(self) -> None:
+        """Invalidate cached puzzle indexes after history or stats-inclusion changes."""
+        if hasattr(self, "puzzle_panel"):
+            self.puzzle_panel.invalidate_corpus()
+        else:
+            self._progress_store.invalidate_puzzle_index()
+
+    def on_data_reset(self) -> None:
+        """Clear cached puzzle corpora and refresh the Hub after Reset All Data."""
+        self.invalidate_puzzle_cache()
+        self.refresh_hub()
+
     def refresh_hub(self) -> None:
         self.hub.set_ongoing_sessions(self._store.list_summaries())
         self._refresh_engine_record()

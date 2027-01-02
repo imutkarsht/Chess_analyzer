@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,8 @@ from src.utils.logger import logger
 from src.utils.path_utils import get_user_data_dir
 
 PROGRESS_FILENAME = "play_progress.json"
+PUZZLE_INDEX_FILENAME = "puzzle_index.json"
+PUZZLE_INDEX_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,7 @@ class PlayProgressStore:
 
     def __init__(self, path: Path | None = None):
         self.path = Path(path) if path is not None else Path(get_user_data_dir()) / PROGRESS_FILENAME
+        self.index_path = self.path.with_name(PUZZLE_INDEX_FILENAME)
 
     def _read_raw(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -75,29 +79,33 @@ class PlayProgressStore:
             payload["puzzle_meta"] = {}
         return payload
 
-    def _write_raw(self, payload: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+    @staticmethod
+    def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
         temp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
                 mode="w",
                 encoding="utf-8",
-                dir=self.path.parent,
-                prefix=f".{self.path.name}.",
+                dir=path.parent,
+                prefix=f".{path.name}.",
                 suffix=".tmp",
                 delete=False,
             ) as handle:
                 temp_path = Path(handle.name)
-                json.dump(payload, handle, indent=2)
+                json.dump(payload, handle)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temp_path, self.path)
+            os.replace(temp_path, path)
             temp_path = None
         except Exception as exc:
-            logger.error("Failed to persist play progress: %s", exc)
+            logger.error("Failed to persist %s: %s", path.name, exc)
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
+
+    def _write_raw(self, payload: dict[str, Any]) -> None:
+        self._atomic_write_json(self.path, payload)
 
     def record_mistake_result(
         self,
@@ -207,8 +215,9 @@ class PlayProgressStore:
         solved: bool,
         first_try: bool,
         revealed: bool = False,
+        themes: Iterable[str] = (),
     ) -> None:
-        """Persist one puzzle attempt outcome and update current/best streak."""
+        """Persist one puzzle attempt outcome, streak, and live theme solved count."""
         data = self._read_raw()
         puzzles: dict[str, dict[str, Any]] = data["puzzles"]
         prev = puzzles.get(item_key) or {}
@@ -233,6 +242,13 @@ class PlayProgressStore:
             streak = 0
         meta["streak"] = streak
         meta["best_streak"] = best
+        if solved and not was_solved and themes:
+            theme_solved = meta.get("theme_solved")
+            if not isinstance(theme_solved, dict):
+                theme_solved = {}
+                meta["theme_solved"] = theme_solved
+            for theme in dict.fromkeys(str(t) for t in themes if t):
+                theme_solved[theme] = max(0, int(theme_solved.get(theme, 0) or 0)) + 1
         self._write_raw(data)
 
     def solved_puzzle_keys(self) -> set[str]:
@@ -325,9 +341,52 @@ class PlayProgressStore:
         total = max(0, int(meta.get("total_puzzles", 0) or 0))
         return counts, total, solved
 
+    def load_puzzle_index(self, index_key: dict[str, Any]):
+        """Return cached ``PuzzleCorpusReport`` when ``index_key`` matches exactly."""
+        if not self.index_path.exists():
+            return None
+        try:
+            payload = json.loads(self.index_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.warning("Ignoring corrupt puzzle index cache: %s", exc)
+            return None
+        if not isinstance(payload, dict):
+            return None
+        if payload.get("version") != PUZZLE_INDEX_VERSION:
+            return None
+        if payload.get("key") != index_key:
+            return None
+        raw_report = payload.get("report")
+        if not isinstance(raw_report, dict):
+            return None
+        from src.backend.play.puzzles import PuzzleCorpusReport
+
+        try:
+            return PuzzleCorpusReport.from_dict(raw_report)
+        except Exception as exc:
+            logger.warning("Ignoring incompatible puzzle index cache: %s", exc)
+            return None
+
+    def save_puzzle_index(self, index_key: dict[str, Any], report) -> None:
+        """Persist extracted puzzles to disk for fast subsequent opens."""
+        payload = {
+            "version": PUZZLE_INDEX_VERSION,
+            "key": index_key,
+            "report": report.to_dict(),
+        }
+        self._atomic_write_json(self.index_path, payload)
+
+    def invalidate_puzzle_index(self) -> None:
+        """Remove the cached puzzle index so the next open re-extracts fresh data."""
+        try:
+            self.index_path.unlink(missing_ok=True)
+        except Exception as exc:
+            logger.warning("Failed to remove puzzle index cache: %s", exc)
+
     def clear_all(self) -> None:
-        """Delete all saved Retry Mistakes and Puzzles progress (never touches SQLite)."""
+        """Delete saved Retry Mistakes/Puzzles progress and puzzle index cache."""
         try:
             self.path.unlink(missing_ok=True)
+            self.index_path.unlink(missing_ok=True)
         except Exception as exc:
             logger.error("Failed to clear play progress: %s", exc)

@@ -87,7 +87,12 @@ class NavigationMixin:
                 self.metrics_view.refresh(force=True)
         play_view = getattr(self, "_play_view", None)
         if play_view is not None:
+            play_view.invalidate_puzzle_cache()
             play_view._refresh_engine_record()
+        else:
+            from src.backend.play.progress_store import PlayProgressStore
+
+            PlayProgressStore().invalidate_puzzle_index()
 
     def explore_current_position(self):
         """Switches to the Explorer tab and loads the current board position."""

@@ -217,3 +217,55 @@ def test_play_defaults_apply_to_setup_retry_and_puzzles(qtbot, tmp_path, monkeyp
     assert view.puzzle_panel._batch_size() == 30
     assert view.puzzle_panel.chk_hide_solved.isChecked() is False
     view.shutdown()
+
+
+def test_puzzle_panel_reuses_in_memory_and_disk_cache(qtbot, tmp_path: Path):
+    """Repeated opens skip DB blob reads until history invalidates the cache."""
+
+    class _CachedHistory:
+        def __init__(self, games: list[dict]):
+            self._games = games
+            self.fetch_calls = 0
+
+        def get_puzzle_corpus_signature(self):
+            return (len(self._games), len(self._games), 0, len(self._games), 200.0, 20)
+
+        def get_games_for_puzzles(self, *, game_id=None):
+            self.fetch_calls += 1
+            return list(self._games)
+
+    history = _CachedHistory([_mate_in_3_game()])
+    store = PlayProgressStore(path=tmp_path / "progress.json")
+    cfg = make_config({"chesscom_username": "alice"})
+
+    panel = PuzzlePanel(
+        config_manager=cfg,
+        history_manager=history,
+        progress_store=store,
+    )
+    qtbot.addWidget(panel)
+
+    panel.reload_corpus(sync=True)
+    assert history.fetch_calls == 1
+    assert panel._report is not None and len(panel._report.items) == 1
+
+    # Second open hits in-memory cache.
+    panel.reload_corpus(sync=True)
+    assert history.fetch_calls == 1
+
+    # New panel hits disk cache (zero DB blob read).
+    panel2 = PuzzlePanel(
+        config_manager=cfg,
+        history_manager=history,
+        progress_store=store,
+    )
+    qtbot.addWidget(panel2)
+    panel2.reload_corpus(sync=True)
+    assert history.fetch_calls == 1
+    assert panel2._report is not None and len(panel2._report.items) == 1
+
+    # Explicit invalidation forces a fresh DB read.
+    panel2.invalidate_corpus()
+    panel2.reload_corpus(sync=True)
+    assert history.fetch_calls == 2
+

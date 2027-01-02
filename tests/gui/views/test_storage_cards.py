@@ -113,7 +113,7 @@ def test_reset_wipes_data_and_refreshes_every_view(qapp, monkeypatch):
     monkeypatch.setattr(
         danger_settings,
         "refresh_after_data_change",
-        lambda _window: events.append("refreshed"),
+        lambda _window, **kwargs: events.append(("refreshed", kwargs.get("clear_play_progress", False))),
     )
     monkeypatch.setattr(
         card, "run_task", lambda task, on_success, on_error=None, **kwargs: on_success(task())
@@ -123,7 +123,7 @@ def test_reset_wipes_data_and_refreshes_every_view(qapp, monkeypatch):
 
     card.reset_all_data()
 
-    assert events == ["closed", "refreshed"]
+    assert events == ["closed", ("refreshed", True)]
     assert fake_history.calls == ["clear_all_data"]
     assert emitted == [True]
     card.deleteLater()

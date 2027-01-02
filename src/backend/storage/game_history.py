@@ -143,6 +143,18 @@ class GameHistoryManager:
         """Returns a list of all games (metadata + summary) sorted by timestamp desc."""
         return self._games_repo.get_all_games(limit=limit)
 
+    def get_puzzle_corpus_signature(self) -> tuple[int, int, int, int, float, int]:
+        """Fast DB signature used to validate cached puzzle indexes."""
+        return self._games_repo.get_puzzle_corpus_signature()
+
+    def get_games_for_puzzles(
+        self,
+        *,
+        game_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Returns analyzed rows with only the columns needed to extract puzzles."""
+        return self._games_repo.get_games_for_puzzles(game_id=game_id)
+
     def get_game_summaries(self, limit: int | None = None) -> list[dict[str, Any]]:
         """Returns lightweight game projections (excluding heavy pgn and moves_json)."""
         return self._games_repo.get_game_summaries(limit=limit)

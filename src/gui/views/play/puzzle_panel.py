@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import chess
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -126,6 +128,7 @@ class PuzzlePanel(QWidget):
         self.progress_store = progress_store or PlayProgressStore()
 
         self._report: PuzzleCorpusReport | None = None
+        self._corpus_key: dict[str, Any] | None = None
         self._remaining_pool: list[PuzzleItem] = []
         self._worker: PuzzleCorpusWorker | None = None
         self._corpus_game_id: str | None = None
@@ -495,6 +498,49 @@ class PuzzlePanel(QWidget):
     def shutdown(self) -> None:
         self.stop_worker()
 
+    def invalidate_corpus(self) -> None:
+        """Drop in-memory and disk puzzle caches so the next open re-indexes."""
+        self.stop_worker()
+        self._report = None
+        self._corpus_key = None
+        self.progress_store.invalidate_puzzle_index()
+
+    def _build_index_key(
+        self,
+        *,
+        usernames: list[str],
+        include_engine: bool,
+    ) -> tuple[dict[str, Any] | None, tuple[int, int] | None]:
+        """Return ``(cache_key, (total_games, unanalyzed_games))`` when supported."""
+        if self.history_manager is None or not hasattr(
+            self.history_manager, "get_puzzle_corpus_signature"
+        ):
+            return None, None
+        try:
+            sig = self.history_manager.get_puzzle_corpus_signature()
+        except Exception:
+            return None, None
+        key = {
+            "sig": list(sig),
+            "users": sorted({u.strip().lower() for u in usernames if u.strip()}),
+            "engine": bool(include_engine),
+        }
+        return key, (int(sig[0]), int(sig[2]))
+
+    def _apply_pending_theme(self) -> None:
+        if self._pending_theme is None:
+            return
+        target = self._pending_theme
+        self._pending_theme = None
+        self._syncing_themes = True
+        try:
+            self.source_control.set_value("all")
+            self.difficulty_control.set_value("all")
+            if not self.theme_select.set_current_value(target):
+                self.theme_select.set_current_value("all")
+        finally:
+            self._syncing_themes = False
+
     def reload_corpus(
         self,
         *,
@@ -502,7 +548,7 @@ class PuzzlePanel(QWidget):
         theme: str | None = None,
         sync: bool = False,
     ) -> None:
-        """Load analyzed games once off the UI thread and extract tactical puzzles."""
+        """Load analyzed games off the UI thread with in-memory & disk caching."""
         self.stop_worker()
         self._corpus_game_id = game_id
         self._pending_theme = theme or None
@@ -512,31 +558,76 @@ class PuzzlePanel(QWidget):
             if self.config_manager is not None
             else False
         )
+        index_key, counts = (
+            self._build_index_key(
+                usernames=usernames, include_engine=include_engine
+            )
+            if game_id is None
+            else (None, None)
+        )
+
+        # Instant in-memory reuse when neither DB signature nor filters changed.
+        if (
+            game_id is None
+            and index_key is not None
+            and self._report is not None
+            and self._corpus_key == index_key
+        ):
+            self._apply_pending_theme()
+            self._apply_filters()
+            return
 
         def _load_games() -> list[dict]:
             if self.history_manager is None:
                 return []
             try:
+                if hasattr(self.history_manager, "get_games_for_puzzles"):
+                    return self.history_manager.get_games_for_puzzles(game_id=game_id)
                 return self.history_manager.get_all_games()
             except Exception:
                 return []
 
+        def _counts_loader() -> tuple[int, int]:
+            if counts is not None:
+                return counts
+            return 0, 0
+
         if sync:
+            cached = (
+                self.progress_store.load_puzzle_index(index_key)
+                if game_id is None and index_key is not None
+                else None
+            )
+            if cached is not None:
+                self._corpus_key = index_key
+                self._on_corpus_ready(cached)
+                return
             report = extract_puzzles_from_games(
                 _load_games(),
                 usernames=usernames,
                 include_engine_games=include_engine,
                 game_id=game_id,
+                total_games_override=counts[0] if counts is not None else None,
+                unanalyzed_games_override=counts[1] if counts is not None else None,
             )
+            if game_id is None and index_key is not None:
+                self.progress_store.save_puzzle_index(index_key, report)
+                self._corpus_key = index_key
+            else:
+                self._corpus_key = None
             self._on_corpus_ready(report)
             return
 
         self._show_loading_state()
+        self._corpus_key = index_key
         worker = PuzzleCorpusWorker(
             _load_games,
             usernames=usernames,
             include_engine_games=include_engine,
             game_id=game_id,
+            counts_loader=_counts_loader if counts is not None else None,
+            index_key=index_key,
+            progress_store=self.progress_store,
             parent=self,
         )
         worker.corpus_ready.connect(self._on_corpus_ready)
@@ -581,17 +672,7 @@ class PuzzlePanel(QWidget):
             self._cache_theme_summary()
             self.progress_changed.emit()
         self._refresh_theme_options(report.theme_counts)
-        if self._pending_theme is not None:
-            target = self._pending_theme
-            self._pending_theme = None
-            self._syncing_themes = True
-            try:
-                self.source_control.set_value("all")
-                self.difficulty_control.set_value("all")
-                if not self.theme_select.set_current_value(target):
-                    self.theme_select.set_current_value("all")
-            finally:
-                self._syncing_themes = False
+        self._apply_pending_theme()
         self._apply_filters()
 
     def _refresh_theme_options(self, theme_counts: dict[str, int]) -> None:
@@ -968,9 +1049,8 @@ class PuzzlePanel(QWidget):
             solved=solved,
             first_try=first_try,
             revealed=self._item_revealed,
+            themes=item.themes,
         )
-        if solved:
-            self._cache_theme_summary()
         self.progress_changed.emit()
 
         self._show_theme_tags(item.themes)

@@ -1075,3 +1075,47 @@ def test_get_games_for_stats_includes_analyzed_engine_games(temp_db):
     rows = manager.get_games_for_stats(["utchess2308"])
     assert [row["id"] for row in rows] == ["eng_analyzed"]
 
+
+def test_get_games_for_puzzles_and_signature(temp_db):
+    """Puzzle SQL projection skips pgn/ai_summary/unanalyzed rows and exposes counts."""
+    import json
+
+    manager = GameHistoryManager(temp_db)
+    manager.save_games_bulk(
+        [
+            {
+                "id": "pz_done",
+                "white": "Hero",
+                "black": "Opp",
+                "result": "1-0",
+                "pgn": "1. e4 e5 1-0",
+                "ai_summary": "secret summary",
+                "move_count": 2,
+                "timestamp": 200.0,
+                "analysis_status": "completed",
+                "summary_json": json.dumps({"analysis_status": "completed"}),
+            },
+            {
+                "id": "pz_raw",
+                "white": "Hero",
+                "black": "Opp",
+                "result": "0-1",
+                "pgn": "1. d4 d5 0-1",
+                "move_count": 2,
+                "timestamp": 300.0,
+                "analysis_status": "not_started",
+                "summary_json": json.dumps({"analysis_status": "not_started"}),
+            },
+        ]
+    )
+
+    sig = manager.get_puzzle_corpus_signature()
+    assert sig == (2, 1, 1, 1, 300.0, 4)
+
+    rows = manager.get_games_for_puzzles()
+    assert [r["id"] for r in rows] == ["pz_done"]
+    assert "pgn" not in rows[0]
+    assert "ai_summary" not in rows[0]
+    assert "moves_json" in rows[0]
+
+

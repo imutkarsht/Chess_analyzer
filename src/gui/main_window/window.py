@@ -624,7 +624,19 @@ class MainWindow(
             view.appearance_prefs_changed.connect(
                 self.metrics_view.reload_dashboard
             )
-            view.play_prefs_changed.connect(self.metrics_view.mark_dirty)
+
+        def _on_play_stats_pref_changed() -> None:
+            if self.metrics_view is not None:
+                self.metrics_view.mark_dirty()
+            play_view = getattr(self, "_play_view", None)
+            if play_view is not None:
+                play_view.invalidate_puzzle_cache()
+            else:
+                from src.backend.play.progress_store import PlayProgressStore
+
+                PlayProgressStore().invalidate_puzzle_index()
+
+        view.play_prefs_changed.connect(_on_play_stats_pref_changed)
         self._settings_view = view
         if hasattr(self, "shortcut_manager"):
             self._wire_shortcut_card(view)
@@ -740,7 +752,6 @@ class MainWindow(
             self._settings_view.appearance_prefs_changed.connect(
                 view.reload_dashboard
             )
-            self._settings_view.play_prefs_changed.connect(view.mark_dirty)
 
         self.stack.removeWidget(self.metrics_placeholder)
         self.metrics_placeholder.deleteLater()

@@ -97,7 +97,7 @@ class DangerSettings(StorageCard):
         )
 
     def _on_reset_done(self, _result) -> None:
-        refresh_after_data_change(self.window())
+        refresh_after_data_change(self.window(), clear_play_progress=True)
         self.data_changed.emit()
         self._toast(tr("settings.danger.cleared_toast"))
 

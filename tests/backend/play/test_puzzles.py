@@ -425,3 +425,182 @@ def test_own_confirmed_motif_and_alt_variation_captured():
     assert p.alt_uci == "d2d3"
     assert p.alt_san_line.startswith("d3")
     assert "fork" in p.themes
+
+
+def test_puzzle_index_cache_cancel_and_live_theme_solved(tmp_path: Path):
+    """Cache roundtrips, cancel stops mid-extraction, and theme_solved increments once."""
+    fen = "7k/5Qpp/8/8/8/8/5PPP/4R1K1 w - - 0 1"
+    m = {
+        "ply": 20,
+        "move_number": 11,
+        "fen_before": fen,
+        "uci": "g1f1",
+        "san": "Kf1",
+        "best_move": "e1e8",
+        "pv": ["e1e8"],
+        "classification": "Blunder",
+        "eval_before_mate": 1,
+        "eval_after_cp": 200,
+    }
+    game = _game_dict(game_id="c1", moves=[m])
+    report = extract_puzzles_from_games(
+        [game],
+        usernames=["alice"],
+        total_games_override=10,
+        unanalyzed_games_override=9,
+    )
+    assert report.total_games == 10
+    assert report.unanalyzed_games == 9
+    assert len(report.items) == 1
+
+    cancelled = extract_puzzles_from_games(
+        [game],
+        usernames=["alice"],
+        should_cancel=lambda: True,
+        total_games_override=10,
+        unanalyzed_games_override=9,
+    )
+    assert cancelled.items == ()
+    assert cancelled.total_games == 10
+    assert cancelled.unanalyzed_games == 9
+
+    store = PlayProgressStore(path=tmp_path / "progress.json")
+    key = {"sig": [10, 1, 9, 1, 100.0, 20], "users": ["alice"], "engine": False}
+    store.save_puzzle_index(key, report)
+    loaded = store.load_puzzle_index(key)
+    assert loaded is not None
+    assert loaded.items == report.items
+    assert loaded.total_games == 10
+    assert store.load_puzzle_index({**key, "engine": True}) is None
+
+    # Live theme_solved increments once per newly solved puzzle.
+    store.record_puzzle_theme_counts({"mate_in_1": 1}, total_puzzles=1, solved_by_theme={})
+    store.record_puzzle_result("c1:20", solved=True, first_try=True, themes=("mate_in_1",))
+    store.record_puzzle_result("c1:20", solved=True, first_try=True, themes=("mate_in_1",))
+    _counts, _total, solved_by_theme = store.puzzle_theme_summary()
+    assert solved_by_theme == {"mate_in_1": 1}
+
+    store.invalidate_puzzle_index()
+    assert store.load_puzzle_index(key) is None
+    store.save_puzzle_index(key, report)
+    store.clear_all()
+    assert not store.index_path.exists()
+    assert not store.path.exists()
+
+
+def test_mate_dedup_difficulty_and_noise_filtering():
+    """Deduplicates M2+M1 from one game, labels M1 easy, strips hanging_piece on mates, and drops quiet filler."""
+    fen_m2 = "6k1/pp3ppp/2p5/7n/4r2P/6P1/2P2P2/3R2K1 w - - 0 27"
+    fen_m1 = "3Rr1k1/pp3ppp/2p5/7n/7P/6P1/2P2P2/6K1 w - - 2 28"
+    game_m = _game_dict(
+        game_id="adeel_like",
+        moves=[
+            {
+                "ply": 51,
+                "move_number": 26,
+                "fen_before": "6k1/pp3ppp/2p5/7n/7P/6P1/2P2P2/3Rr1K1 b - - 0 26",
+                "uci": "e1e4",
+                "san": "Re4",
+                "best_move": "e1e4",
+                "classification": "Blunder",
+                "eval_before_cp": 0,
+                "eval_after_cp": 99800,
+            },
+            {
+                "ply": 52,
+                "move_number": 27,
+                "fen_before": fen_m2,
+                "uci": "d1d8",
+                "san": "Rd8+",
+                "best_move": "d1d8",
+                "pv": ["d1d8", "e4e8", "d8e8"],
+                "classification": "Best",
+                "eval_before_mate": 2,
+                "multi_pvs": [
+                    {"pv": ["d1d8", "e4e8", "d8e8"], "mate": 2},
+                    {"pv": ["d1d7"], "cp": -400},
+                ],
+            },
+            {
+                "ply": 53,
+                "move_number": 27,
+                "fen_before": "3R2k1/pp3ppp/2p5/7n/4r2P/6P1/2P2P2/6K1 b - - 1 27",
+                "uci": "e4e8",
+                "san": "Re8",
+                "best_move": "e4e8",
+                "classification": "Blunder",
+                "eval_before_mate": 2,
+            },
+            {
+                "ply": 54,
+                "move_number": 28,
+                "fen_before": fen_m1,
+                "uci": "d8e8",
+                "san": "Rxe8#",
+                "best_move": "d8e8",
+                "pv": ["d8e8"],
+                "classification": "Best",
+                "eval_before_mate": 1,
+                "multi_pvs": [
+                    {"pv": ["d8e8"], "mate": 1},
+                    {"pv": ["d8d7"], "cp": -700},
+                ],
+            },
+            # Quiet unthemed 1-move filler should be dropped.
+            {
+                "ply": 24,
+                "move_number": 13,
+                "fen_before": "rnq2rk1/pp2bppp/2p5/8/8/2P1BQ1P/PPP2PP1/3RKB1R w K - 0 13",
+                "uci": "f1e2",
+                "san": "Be2",
+                "best_move": "f1d3",
+                "pv": ["f1d3"],
+                "classification": "Mistake",
+                "eval_before_cp": 220,
+                "eval_after_cp": 20,
+                "multi_pvs": [
+                    {"pv": ["f1d3"], "cp": 220},
+                    {"pv": ["f1e2"], "cp": 20},
+                ],
+            },
+        ],
+    )
+    report = extract_puzzles_from_games([game_m], usernames=["alice"])
+    assert len(report.items) == 1
+    item = report.items[0]
+    assert item.mate_in == 2
+    assert item.difficulty == "medium"
+    assert "hanging_piece" not in item.themes
+    assert "back_rank_mate" in item.themes
+
+    # Smothered mate in 1 must stay easy (never hard).
+    smothered_fen = "r1b1kbnr/pppp1Npp/8/8/3nq3/8/PPPPBP1P/RNBQKR2 b Qkq - 1 7"
+    game_smothered = _game_dict(
+        game_id="sm1",
+        white="bob",
+        black="alice",
+        moves=[
+            {
+                "ply": 13,
+                "move_number": 7,
+                "fen_before": smothered_fen,
+                "uci": "e4e5",
+                "san": "Qe5",
+                "best_move": "d4f3",
+                "pv": ["d4f3"],
+                "classification": "Blunder",
+                "eval_before_mate": -1,
+                "multi_pvs": [
+                    {"pv": ["d4f3"], "mate": 1},
+                    {"pv": ["d4e2"], "cp": 200},
+                ],
+            }
+        ],
+    )
+    s_report = extract_puzzles_from_games([game_smothered], usernames=["alice"])
+    assert len(s_report.items) == 1
+    assert s_report.items[0].mate_in == 1
+    assert s_report.items[0].difficulty == "easy"
+    assert "smothered_mate" in s_report.items[0].themes
+
+

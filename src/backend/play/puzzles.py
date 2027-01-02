@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import json
 import math
+from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -168,6 +170,91 @@ class PuzzleItem:
             board.push(mv)
         return board.fen()
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize for the local JSON puzzle index cache."""
+        return {
+            "game_id": self.game_id,
+            "ply": self.ply,
+            "move_number": self.move_number,
+            "chess960": self.chess960,
+            "player_color": "w" if self.player_color is chess.WHITE else "b",
+            "fen_start": self.fen_start,
+            "intro_move_uci": self.intro_move_uci,
+            "fen_before": self.fen_before,
+            "solution_ucis": list(self.solution_ucis),
+            "solution_sans": list(self.solution_sans),
+            "acceptable_first_ucis": list(self.acceptable_first_ucis),
+            "themes": list(self.themes),
+            "difficulty": self.difficulty,
+            "objective": self.objective,
+            "mate_in": self.mate_in,
+            "eval_swing_cp": self.eval_swing_cp,
+            "is_missed": self.is_missed,
+            "after_opponent_blunder": self.after_opponent_blunder,
+            "is_brilliant": self.is_brilliant,
+            "played_uci": self.played_uci,
+            "played_san": self.played_san,
+            "white": self.white,
+            "black": self.black,
+            "date": self.date,
+            "opening": self.opening,
+            "explanation": self.explanation,
+            "timestamp": self.timestamp,
+            "is_own_tactic": self.is_own_tactic,
+            "alt_uci": self.alt_uci,
+            "alt_san_line": self.alt_san_line,
+            "alt_eval_cp": self.alt_eval_cp,
+            "alt_eval_mate": self.alt_eval_mate,
+            "quality_score": self.quality_score,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> PuzzleItem:
+        """Reconstruct a ``PuzzleItem`` from cached JSON."""
+        return cls(
+            game_id=str(raw["game_id"]),
+            ply=int(raw["ply"]),
+            move_number=int(raw["move_number"]),
+            chess960=bool(raw.get("chess960", False)),
+            player_color=chess.WHITE if raw.get("player_color") == "w" else chess.BLACK,
+            fen_start=str(raw["fen_start"]),
+            intro_move_uci=raw.get("intro_move_uci") or None,
+            fen_before=str(raw["fen_before"]),
+            solution_ucis=tuple(str(u) for u in raw["solution_ucis"]),
+            solution_sans=tuple(str(s) for s in raw["solution_sans"]),
+            acceptable_first_ucis=tuple(str(u) for u in raw["acceptable_first_ucis"]),
+            themes=tuple(str(t) for t in raw.get("themes", ())),
+            difficulty=str(raw["difficulty"]),
+            objective=str(raw["objective"]),
+            mate_in=int(raw["mate_in"]) if raw.get("mate_in") is not None else None,
+            eval_swing_cp=float(raw.get("eval_swing_cp", 0.0)),
+            is_missed=bool(raw.get("is_missed", False)),
+            after_opponent_blunder=bool(raw.get("after_opponent_blunder", False)),
+            is_brilliant=bool(raw.get("is_brilliant", False)),
+            played_uci=str(raw.get("played_uci", "")),
+            played_san=str(raw.get("played_san", "")),
+            white=str(raw.get("white", "White")),
+            black=str(raw.get("black", "Black")),
+            date=str(raw.get("date", "")),
+            opening=str(raw.get("opening", "")),
+            explanation=str(raw.get("explanation", "")),
+            timestamp=float(raw.get("timestamp", 0.0)),
+            is_own_tactic=bool(raw.get("is_own_tactic", False)),
+            alt_uci=raw.get("alt_uci") or None,
+            alt_san_line=str(raw.get("alt_san_line", "")),
+            alt_eval_cp=(
+                float(raw["alt_eval_cp"])
+                if raw.get("alt_eval_cp") is not None
+                else None
+            ),
+            alt_eval_mate=(
+                int(raw["alt_eval_mate"])
+                if raw.get("alt_eval_mate") is not None
+                else None
+            ),
+            quality_score=float(raw.get("quality_score", 0.0)),
+        )
+
 
 @dataclass(frozen=True)
 class PuzzleCorpusReport:
@@ -179,6 +266,29 @@ class PuzzleCorpusReport:
     unanalyzed_games: int
     has_usernames: bool
     theme_counts: dict[str, int]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "items": [item.to_dict() for item in self.items],
+            "total_games": self.total_games,
+            "analyzed_games": self.analyzed_games,
+            "unanalyzed_games": self.unanalyzed_games,
+            "has_usernames": self.has_usernames,
+            "theme_counts": dict(self.theme_counts),
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> PuzzleCorpusReport:
+        return cls(
+            items=tuple(PuzzleItem.from_dict(entry) for entry in raw.get("items", ())),
+            total_games=int(raw.get("total_games", 0)),
+            analyzed_games=int(raw.get("analyzed_games", 0)),
+            unanalyzed_games=int(raw.get("unanalyzed_games", 0)),
+            has_usernames=bool(raw.get("has_usernames", False)),
+            theme_counts={
+                str(k): int(v) for k, v in (raw.get("theme_counts") or {}).items()
+            },
+        )
 
 
 def _score_to_cp(cp: Any, mate: Any) -> float | None:
@@ -566,6 +676,8 @@ def _derive_themes(
         _add(f"mate_in_{min(3, mate_in)}")
 
     for motif in stored_motifs:
+        if mate_in is None and motif in _MATE_THEMES:
+            continue
         _add(motif)
 
     # Scan every user move in the solution line so multi-move combos get real tags.
@@ -589,10 +701,16 @@ def _derive_themes(
                     classification=classification if ply_idx == 0 else None,
                 )
                 for fact in facts:
+                    if mate_in is None and fact.motif in _MATE_THEMES:
+                        continue
                     _add(fact.motif)
             except Exception:  # noqa: BLE001 - enrichment must never drop a puzzle
                 pass
         work = after
+
+    # Taking an undefended piece as part of a checkmate is not a hanging-piece tactic.
+    if mate_in is not None and "hanging_piece" in themes:
+        themes.remove("hanging_piece")
 
     if objective == "save":
         _add("defensive_move")
@@ -609,16 +727,73 @@ def _derive_themes(
     return tuple(themes)
 
 
-def _classify_difficulty(solution_len: int, themes: tuple[str, ...]) -> str:
+def _classify_difficulty(
+    solution_len: int,
+    themes: tuple[str, ...],
+    *,
+    mate_in: int | None = None,
+) -> str:
+    # A 1-move puzzle (including mate in 1) must always be easy.
+    if mate_in == 1 or solution_len <= 1:
+        return "easy"
     if (
         solution_len >= 5
+        or (mate_in is not None and mate_in >= 3)
         or any(t in _SACRIFICE_MOTIFS for t in themes)
-        or "mate_in_3" in themes
     ):
         return "hard"
-    if solution_len >= 3:
+    if solution_len >= 3 or mate_in == 2:
         return "medium"
     return "easy"
+
+
+def _dedupe_game_sequences(game_items: list[PuzzleItem]) -> list[PuzzleItem]:
+    """Keep one best puzzle per overlapping sequence / repeated move in a game.
+
+    Prevents e.g. emitting both ``27. Rd8+ Re8 28. Rxe8#`` (Mate in 2) and
+    ``28. Rxe8#`` (Mate in 1), or repeating ``c4`` on consecutive moves.
+    """
+    if len(game_items) <= 1:
+        return game_items
+
+    def _winner_key(item: PuzzleItem) -> tuple[int, int, float, int]:
+        # Prefer longer forcing line, then user-missed, then higher quality, then earlier ply.
+        return (
+            len(item.solution_ucis),
+            1 if item.is_missed else 0,
+            item.quality_score,
+            -item.ply,
+        )
+
+    def _overlaps(a: PuzzleItem, b: PuzzleItem) -> bool:
+        lo, hi = (a, b) if a.ply <= b.ply else (b, a)
+        span_end = lo.ply + len(lo.solution_ucis)
+        # Same mating attack or overlapping forcing sequence.
+        if hi.ply <= span_end + (1 if (lo.mate_in is not None and hi.mate_in is not None) else 0):
+            return True
+        if lo.mate_in is not None and hi.mate_in is not None and (hi.ply - lo.ply) <= 6:
+            return True
+        # Same repeated first move within a few moves (e.g. "play c4 again").
+        if lo.solution_ucis and hi.solution_ucis:
+            if lo.solution_ucis[0] == hi.solution_ucis[0] and (hi.ply - lo.ply) <= 8:
+                return True
+            # Shared mate/tactic tail (e.g. both finish with Rxe8#).
+            if (
+                lo.mate_in is not None
+                and hi.mate_in is not None
+                and lo.solution_ucis[-1] == hi.solution_ucis[-1]
+            ):
+                return True
+        return False
+
+    ranked = sorted(game_items, key=_winner_key, reverse=True)
+    kept: list[PuzzleItem] = []
+    for cand in ranked:
+        if any(_overlaps(cand, existing) for existing in kept):
+            continue
+        kept.append(cand)
+    kept.sort(key=lambda p: p.ply)
+    return kept
 
 
 def _primary_bucket(item: PuzzleItem) -> str:
@@ -676,57 +851,77 @@ def _puzzle_quality_score(
 
 
 def _curate_diverse_order(items: list[PuzzleItem]) -> list[PuzzleItem]:
-    """Round-robin interleave theme buckets and space mates apart (~max 1 in 5)."""
-    buckets: dict[str, list[PuzzleItem]] = {name: [] for name in _BUCKET_ORDER}
-    for item in items:
-        buckets[_primary_bucket(item)].append(item)
-
-    for bucket_items in buckets.values():
-        bucket_items.sort(
-            key=lambda p: (p.quality_score, p.timestamp),
-            reverse=True,
-        )
-
+    """Round-robin interleave theme buckets in O(N log N) and space mates (~1 in 5)."""
     def _is_mate_puzzle(p: PuzzleItem) -> bool:
         return p.mate_in is not None or p.objective == "mate"
 
-    def _next_non_mate(name: str) -> PuzzleItem | None:
-        lst = buckets[name]
-        for idx, cand in enumerate(lst):
-            if not _is_mate_puzzle(cand):
-                return lst.pop(idx)
-        return None
+    non_mate_buckets: dict[str, deque[PuzzleItem]] = {}
+    mate_buckets: dict[str, deque[PuzzleItem]] = {}
+    grouped_non_mates: dict[str, list[PuzzleItem]] = {name: [] for name in _BUCKET_ORDER}
+    grouped_mates: dict[str, list[PuzzleItem]] = {name: [] for name in _BUCKET_ORDER}
+
+    for item in items:
+        bucket = _primary_bucket(item)
+        if _is_mate_puzzle(item):
+            grouped_mates[bucket].append(item)
+        else:
+            grouped_non_mates[bucket].append(item)
+
+    sort_key = lambda p: (p.quality_score, p.timestamp)  # noqa: E731 - local sort key
+    for name in _BUCKET_ORDER:
+        if grouped_non_mates[name]:
+            grouped_non_mates[name].sort(key=sort_key, reverse=True)
+            non_mate_buckets[name] = deque(grouped_non_mates[name])
+        if grouped_mates[name]:
+            grouped_mates[name].sort(key=sort_key, reverse=True)
+            mate_buckets[name] = deque(grouped_mates[name])
 
     curated: list[PuzzleItem] = []
     deferred_mates: list[PuzzleItem] = []
     slots_since_mate = 5  # allow 1 early mate, then enforce spacing
 
-    while True:
+    while non_mate_buckets or mate_buckets:
         added_any = False
         for name in _BUCKET_ORDER:
-            lst = buckets[name]
-            if not lst:
+            nm_q = non_mate_buckets.get(name)
+            m_q = mate_buckets.get(name)
+            if not nm_q and not m_q:
                 continue
-            if _is_mate_puzzle(lst[0]) and slots_since_mate < 4:
-                alt = _next_non_mate(name)
-                if alt is not None:
-                    curated.append(alt)
+            if slots_since_mate < 4:
+                if nm_q:
+                    curated.append(nm_q.popleft())
+                    if not nm_q:
+                        non_mate_buckets.pop(name, None)
                     slots_since_mate += 1
                     added_any = True
-                else:
-                    deferred_mates.append(lst.pop(0))
+                elif m_q:
+                    deferred_mates.append(m_q.popleft())
+                    if not m_q:
+                        mate_buckets.pop(name, None)
                     added_any = True
                 continue
-            picked = lst.pop(0)
-            curated.append(picked)
-            slots_since_mate = 0 if _is_mate_puzzle(picked) else slots_since_mate + 1
-            added_any = True
+
+            if m_q and (
+                not nm_q
+                or (m_q[0].quality_score, m_q[0].timestamp)
+                >= (nm_q[0].quality_score, nm_q[0].timestamp)
+            ):
+                curated.append(m_q.popleft())
+                if not m_q:
+                    mate_buckets.pop(name, None)
+                slots_since_mate = 0
+                added_any = True
+            elif nm_q:
+                curated.append(nm_q.popleft())
+                if not nm_q:
+                    non_mate_buckets.pop(name, None)
+                slots_since_mate += 1
+                added_any = True
         if not added_any:
             break
 
-    # Interleave remaining mate puzzles at the tail spaced cleanly if non-mates exist.
     if deferred_mates:
-        deferred_mates.sort(key=lambda p: (p.quality_score, p.timestamp), reverse=True)
+        deferred_mates.sort(key=sort_key, reverse=True)
         curated.extend(deferred_mates)
     return curated
 
@@ -737,6 +932,9 @@ def extract_puzzles_from_games(
     usernames: list[str] | set[str],
     include_engine_games: bool = False,
     game_id: str | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    total_games_override: int | None = None,
+    unanalyzed_games_override: int | None = None,
 ) -> PuzzleCorpusReport:
     """Extract validated, deduplicated, richly tagged puzzles from stored games."""
     usernames_lower = {u.strip().lower() for u in usernames if str(u).strip()}
@@ -750,7 +948,27 @@ def extract_puzzles_from_games(
     seen_lines: set[tuple[str, ...]] = set()
     items: list[PuzzleItem] = []
 
+    def _empty_report() -> PuzzleCorpusReport:
+        return PuzzleCorpusReport(
+            items=(),
+            total_games=(
+                total_games_override
+                if total_games_override is not None
+                else total_games
+            ),
+            analyzed_games=analyzed_games,
+            unanalyzed_games=(
+                unanalyzed_games_override
+                if unanalyzed_games_override is not None
+                else unanalyzed_games
+            ),
+            has_usernames=has_usernames,
+            theme_counts={},
+        )
+
     for g in games:
+        if should_cancel is not None and should_cancel():
+            return _empty_report()
         gid = str(g.get("id") or "")
         if not gid:
             continue
@@ -788,7 +1006,14 @@ def extract_puzzles_from_games(
         except (TypeError, ValueError):
             ts = 0.0
 
+        game_items: list[PuzzleItem] = []
         for idx, move in enumerate(moves):
+            if (
+                should_cancel is not None
+                and idx % 16 == 0
+                and should_cancel()
+            ):
+                return _empty_report()
             if move.get("is_book_move"):
                 continue
             fen_before = str(move.get("fen_before") or "").strip()
@@ -915,7 +1140,18 @@ def extract_puzzles_from_games(
                 stored_motifs=ply_motifs,
                 mate_in=mate_in,
             )
-            difficulty = _classify_difficulty(len(solution_ucis), themes)
+            # Drop quiet unthemed 1-move moves (e.g. O-O, Nc3, c4) — keep real tactics.
+            if (
+                mate_in is None
+                and not themes
+                and len(solution_ucis) <= 1
+                and objective != "save"
+            ):
+                continue
+
+            difficulty = _classify_difficulty(
+                len(solution_ucis), themes, mate_in=mate_in
+            )
             played_san = (
                 str(move.get("san") or board_before.san(played_move))
                 if played_move in board_before.legal_moves
@@ -940,13 +1176,7 @@ def extract_puzzles_from_games(
                 objective=objective,
             )
 
-            seen_positions.add(pos_key)
-            if len(solution_ucis) >= 3:
-                seen_lines.add(solution_ucis)
-            for t in themes:
-                theme_counts[t] = theme_counts.get(t, 0) + 1
-
-            items.append(
+            game_items.append(
                 PuzzleItem(
                     game_id=gid,
                     ply=ply_int,
@@ -984,12 +1214,33 @@ def extract_puzzles_from_games(
                 )
             )
 
+        for kept_item in _dedupe_game_sequences(game_items):
+            pos_key = _position_key(kept_item.fen_before)
+            if pos_key in seen_positions:
+                continue
+            if len(kept_item.solution_ucis) >= 3 and kept_item.solution_ucis in seen_lines:
+                continue
+            seen_positions.add(pos_key)
+            if len(kept_item.solution_ucis) >= 3:
+                seen_lines.add(kept_item.solution_ucis)
+            for t in kept_item.themes:
+                theme_counts[t] = theme_counts.get(t, 0) + 1
+            items.append(kept_item)
+
     curated = _curate_diverse_order(items)
+    final_total = (
+        total_games_override if total_games_override is not None else total_games
+    )
+    final_unanalyzed = (
+        unanalyzed_games_override
+        if unanalyzed_games_override is not None
+        else unanalyzed_games
+    )
     return PuzzleCorpusReport(
         items=tuple(curated),
-        total_games=total_games,
+        total_games=final_total,
         analyzed_games=analyzed_games,
-        unanalyzed_games=unanalyzed_games,
+        unanalyzed_games=final_unanalyzed,
         has_usernames=has_usernames,
         theme_counts=theme_counts,
     )
