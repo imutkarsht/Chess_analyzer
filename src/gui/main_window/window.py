@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QMainWindow,
+    QMenu,
     QSizePolicy,
     QSplitter,
     QVBoxLayout,
@@ -19,7 +20,13 @@ from src.backend.analysis.chess_utils import position_key
 from src.backend.analysis.engine import EngineManager, resolve_engine_path
 from src.backend.storage.game_history import GameHistoryManager
 from src.backend.storage.historic_games import get_random_historic_position
-from src.constants import APP_VERSION, PAGE_ANALYSIS, PAGE_PLAY, PAGE_SETTINGS
+from src.constants import (
+    APP_VERSION,
+    PAGE_ANALYSIS,
+    PAGE_HISTORY,
+    PAGE_PLAY,
+    PAGE_SETTINGS,
+)
 from src.gui.analysis import CapturedPiecesWidget, MoveControls
 from src.gui.analysis.variation import VariationGraph, VariationMode
 from src.gui.app.analysis_controller import AnalysisController
@@ -636,6 +643,23 @@ class MainWindow(
         """Return the Play & Learn page, constructing it on first access."""
         return self._ensure_play_view()
 
+    def _sync_actions_menu(self) -> None:
+        from src.backend.play import game_has_user_mistakes
+
+        game = getattr(self, "current_game", None)
+        has_game = bool(game is not None and getattr(game, "game_id", None))
+        usernames = []
+        if self.config_manager is not None:
+            for key in ("chesscom_username", "lichess_username"):
+                val = str(self.config_manager.get(key) or "").strip()
+                if val:
+                    usernames.append(val)
+        show_retry = has_game and game_has_user_mistakes(game, usernames)
+        self._action_explore.setVisible(has_game)
+        self._action_play_here.setVisible(has_game)
+        self._action_retry_mistakes.setVisible(show_retry)
+        self._actions_sep.setVisible(has_game)
+
     def _ensure_play_view(self):
         """Create and wire the Play & Learn page lazily on first visit."""
         if self._play_view is not None:
@@ -655,6 +679,12 @@ class MainWindow(
                 self.switch_page(PAGE_ANALYSIS)
 
         view.analyze_pgn_requested.connect(_analyze_play_pgn)
+        view.open_history_requested.connect(
+            lambda: (self.sidebar.set_active(PAGE_HISTORY), self.switch_page(PAGE_HISTORY))
+        )
+        view.open_analysis_move_requested.connect(
+            self.game_loading_controller.load_game_from_metrics
+        )
         self._play_view = view
 
         placeholder = getattr(self, "play_placeholder", None)
@@ -734,38 +764,46 @@ class MainWindow(
 
         header_layout.addStretch()
 
-        # Explore Button
-        self.btn_explore = Button(
-            tr("analysis.header.explore_btn"),
+        # Grouped Actions menu (keeps header bar to 2 controls: Actions + Analyze)
+        self.btn_actions = Button(
+            tr("analysis.header.actions_btn"),
             ButtonVariant.FILLED,
-            icon="compass",
-            on_click=self.explore_current_position,
+            icon="sliders-h",
         )
-        self.btn_explore.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_explore.setToolTip(tr("analysis.header.explore_tooltip"))
-        header_layout.addWidget(self.btn_explore)
+        self.btn_actions.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.actions_menu = QMenu(self)
+        self._action_explore = self.actions_menu.addAction(
+            tr("analysis.header.explore_btn")
+        )
+        self._action_explore.setToolTip(tr("analysis.header.explore_tooltip"))
+        self._action_explore.triggered.connect(self.explore_current_position)
 
-        # Play from here Button
-        self.btn_play_here = Button(
-            tr("play.handoff.play_from_here"),
-            ButtonVariant.FILLED,
-            icon="chess",
-            on_click=self.play_current_position,
+        self._action_play_here = self.actions_menu.addAction(
+            tr("play.handoff.play_from_here")
         )
-        self.btn_play_here.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.btn_play_here.setToolTip(tr("play.handoff.play_from_here_tooltip"))
-        header_layout.addWidget(self.btn_play_here)
+        self._action_play_here.setToolTip(tr("play.handoff.play_from_here_tooltip"))
+        self._action_play_here.triggered.connect(self.play_current_position)
 
-        # Load Game Button
-        self.btn_load = Button(
-            tr("empty.workspace.load_game"),
-            ButtonVariant.FILLED,
-            icon="folder-open",
-            on_click=lambda: self.game_loading_controller.open_load_dialog(),
+        self._action_retry_mistakes = self.actions_menu.addAction(
+            tr("play.retry.action.practice_game")
         )
-        self.btn_load.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_load.setToolTip(tr("empty.workspace.load_game_tooltip"))
-        header_layout.addWidget(self.btn_load)
+        self._action_retry_mistakes.setToolTip(
+            tr("play.retry.action.practice_game_tooltip")
+        )
+        self._action_retry_mistakes.triggered.connect(self.retry_current_game_mistakes)
+
+        self._actions_sep = self.actions_menu.addSeparator()
+        self._action_load_game = self.actions_menu.addAction(
+            tr("empty.workspace.load_game")
+        )
+        self._action_load_game.setToolTip(tr("empty.workspace.load_game_tooltip"))
+        self._action_load_game.triggered.connect(
+            lambda: self.game_loading_controller.open_load_dialog()
+        )
+
+        self.actions_menu.aboutToShow.connect(self._sync_actions_menu)
+        self.btn_actions.setMenu(self.actions_menu)
+        header_layout.addWidget(self.btn_actions)
 
         # Analyze Game Button
         self.btn_analyze = Button(

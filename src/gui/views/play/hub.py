@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Play & Learn hub: clean mode gallery, compact KPI strip, and Jump Back In."""
+"""Play & Learn hub: Apple-HIG-inspired centered workspace with live activity."""
 
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -22,19 +22,25 @@ from src.gui.components import (
     CardVariant,
     IconLabel,
     Label,
+    SegmentedControl,
+    StatusBadge,
     TextRole,
     TextTone,
 )
+from src.gui.components.feedback.status_badge import BadgeSize
 from src.gui.styles import Styles
 from src.gui.views.play.clock_controller import format_clock_ms
 from src.i18n import tr
 
+_HUB_MAX_WIDTH = 1080
+
 
 class PlayHub(QWidget):
-    """Landing view for Play vs Engine, Retry Mistakes, and Puzzles."""
+    """Landing workspace for Play vs Engine, Retry Mistakes, and Puzzles."""
 
     play_engine_requested = pyqtSignal()
     retry_mistakes_requested = pyqtSignal()
+    retry_game_requested = pyqtSignal(str)  # game_id
     puzzles_requested = pyqtSignal()
     resume_session_requested = pyqtSignal(str)
     dismiss_session_requested = pyqtSignal(str)
@@ -48,41 +54,44 @@ class PlayHub(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # Shared page header bar (matches History / Explorer / Settings)
-        header_bar = QFrame()
-        header_bar.setObjectName("PlayHeaderBar")
-        header_layout = QHBoxLayout(header_bar)
-        header_layout.setContentsMargins(24, 12, 24, 12)
-        header_layout.setSpacing(12)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        Styles.apply_transparent(scroll)
 
-        title_col = QVBoxLayout()
-        title_col.setSpacing(2)
-        title_col.addWidget(Label(tr("play.hub.title"), role=TextRole.PAGE_TITLE))
-        title_col.addWidget(
+        # Center content in a readable max-width column (Apple HIG layout guide).
+        scroll_body = QWidget()
+        Styles.apply_background(scroll_body)
+        center_row = QHBoxLayout(scroll_body)
+        center_row.setContentsMargins(32, 32, 32, 40)
+        center_row.setSpacing(0)
+        center_row.addStretch(1)
+
+        content = QWidget()
+        content.setMaximumWidth(_HUB_MAX_WIDTH)
+        content.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        root = QVBoxLayout(content)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(28)
+
+        # 1. Clean editorial header (no boxed bar separating title from canvas)
+        hdr = QVBoxLayout()
+        hdr.setSpacing(4)
+        hdr.addWidget(Label(tr("play.hub.title"), role=TextRole.PAGE_TITLE, weight=700))
+        hdr.addWidget(
             Label(
                 tr("play.hub.subtitle"),
-                role=TextRole.CAPTION,
+                role=TextRole.BODY,
                 tone=TextTone.SECONDARY,
             )
         )
-        header_layout.addLayout(title_col, 1)
-        outer.addWidget(header_bar)
+        root.addLayout(hdr)
 
-        # Scrollable body keeps spacing crisp on both compact and ultrawide windows.
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        Styles.apply_transparent(scroll)
-
-        body_wrap = QWidget()
-        Styles.apply_background(body_wrap)
-        root = QVBoxLayout(body_wrap)
-        root.setContentsMargins(24, 24, 24, 24)
-        root.setSpacing(22)
-
-        # 3 mode cards with icons and consistent button chrome
+        # 2. Three balanced mode cards with generous internal padding
         cards_row = QHBoxLayout()
-        cards_row.setSpacing(14)
+        cards_row.setSpacing(16)
         specs = (
             (
                 "chess",
@@ -112,32 +121,29 @@ class PlayHub(QWidget):
         for icon_name, title, subtitle, cta, variant, callback in specs:
             card = Card(
                 variant=CardVariant.DEFAULT,
-                size=CardSize.MD,
+                size=CardSize.LG,
                 clickable=True,
                 hoverable=True,
             )
             cl = card.body_layout
-            cl.setSpacing(10)
+            cl.setSpacing(12)
 
-            top = QHBoxLayout()
-            top.setSpacing(10)
-            icon_lbl = IconLabel(icon_name, size=20, tone=TextTone.ACCENT)
-            top.addWidget(icon_lbl, 0, Qt.AlignmentFlag.AlignTop)
+            cl.addWidget(IconLabel(icon_name, size=24, tone=TextTone.ACCENT))
             text_col = QVBoxLayout()
-            text_col.setSpacing(2)
+            text_col.setSpacing(4)
             text_col.addWidget(
-                Label(title, role=TextRole.SECTION_TITLE, weight=600)
+                Label(title, role=TextRole.SUBHEADING, weight=700)
             )
-            desc = Label(
-                subtitle,
-                role=TextRole.CAPTION,
-                tone=TextTone.SECONDARY,
-                wrap=True,
+            text_col.addWidget(
+                Label(
+                    subtitle,
+                    role=TextRole.CAPTION,
+                    tone=TextTone.SECONDARY,
+                    wrap=True,
+                )
             )
-            text_col.addWidget(desc)
-            top.addLayout(text_col, 1)
-            cl.addLayout(top)
-
+            cl.addLayout(text_col)
+            cl.addSpacing(4)
             cl.addStretch(1)
             cl.addWidget(
                 Button(
@@ -152,61 +158,122 @@ class PlayHub(QWidget):
             cards_row.addWidget(card, 1)
         root.addLayout(cards_row)
 
-        # Compact 4-stat KPI strip
+        # 3. Clean KPI strip (value-first vertical hierarchy, Apple Health style)
         self._stat_values: dict[str, Label] = {}
         stats_row = QHBoxLayout()
-        stats_row.setSpacing(12)
-        for icon_name, key, label_text in (
-            ("trophy", "record", tr("play.hub.stat.record")),
-            ("check-circle", "mistakes", tr("play.hub.stat.mistakes")),
-            ("puzzle-piece", "puzzles", tr("play.hub.stat.puzzles")),
-            ("bullseye", "accuracy", tr("play.hub.stat.accuracy")),
+        stats_row.setSpacing(16)
+        for key, label_text in (
+            ("record", tr("play.hub.stat.record")),
+            ("mistakes", tr("play.hub.stat.mistakes")),
+            ("puzzles", tr("play.hub.stat.puzzles")),
+            ("accuracy", tr("play.hub.stat.accuracy")),
         ):
-            sc = Card(variant=CardVariant.SUBTLE, size=CardSize.SM)
-            row = QHBoxLayout()
-            row.setSpacing(10)
-            row.addWidget(IconLabel(icon_name, size=16, tone=TextTone.MUTED))
-            col = QVBoxLayout()
-            col.setSpacing(0)
-            col.addWidget(
-                Label(label_text, role=TextRole.MICRO, tone=TextTone.SECONDARY)
-            )
-            val_lbl = Label("—", role=TextRole.SUBHEADING, weight=600)
+            sc = Card(variant=CardVariant.SUBTLE, size=CardSize.MD)
+            sc.body_layout.setSpacing(4)
+            val_lbl = Label("—", role=TextRole.PAGE_TITLE, weight=700)
             self._stat_values[key] = val_lbl
-            col.addWidget(val_lbl)
-            row.addLayout(col, 1)
-            sc.body_layout.addLayout(row)
+            sc.body_layout.addWidget(val_lbl)
+            sc.body_layout.addWidget(
+                Label(label_text, role=TextRole.CAPTION, tone=TextTone.SECONDARY)
+            )
             stats_row.addWidget(sc, 1)
         root.addLayout(stats_row)
 
-        # Jump Back In (ongoing engine games)
-        jbi_section = QVBoxLayout()
-        jbi_section.setSpacing(10)
-        jbi_section.addWidget(
-            Label(tr("play.hub.jump_back_in"), role=TextRole.SECTION_TITLE, weight=600)
+        # 4. Two-column live activity workspace with generous breathing room
+        activity_row = QHBoxLayout()
+        activity_row.setSpacing(20)
+
+        # Left (~58%): Ready to Practice (recent analyzed games + Practiced toggle)
+        self._analyzed_games: list[dict] = []
+        self._game_progress: dict[str, dict[str, int]] = {}
+        left_col = QVBoxLayout()
+        left_col.setSpacing(10)
+        practice_hdr = QHBoxLayout()
+        practice_hdr.setSpacing(8)
+        practice_hdr.addWidget(
+            Label(
+                tr("play.hub.section.practice_games"),
+                role=TextRole.SUBHEADING,
+                weight=700,
+            )
+        )
+        practice_hdr.addStretch(1)
+        self.practice_filter = SegmentedControl(
+            [
+                (tr("play.hub.filter.pending"), "pending"),
+                (tr("play.hub.filter.practiced"), "practiced"),
+            ],
+            value="pending",
+            size=ButtonSize.SM,
+        )
+        self.practice_filter.valueChanged.connect(
+            lambda _v: self._render_practice_list()
+        )
+        practice_hdr.addWidget(self.practice_filter)
+        left_col.addLayout(practice_hdr)
+        self._practice_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
+        self._practice_layout = self._practice_card.body_layout
+        self._practice_layout.setSpacing(14)
+        left_col.addWidget(self._practice_card)
+        left_col.addStretch(1)
+        activity_row.addLayout(left_col, 3)
+
+        # Right (~42%): Jump Back In + Recent Engine Matches
+        right_col = QVBoxLayout()
+        right_col.setSpacing(22)
+
+        jbi_box = QVBoxLayout()
+        jbi_box.setSpacing(10)
+        jbi_box.addWidget(
+            Label(tr("play.hub.jump_back_in"), role=TextRole.SUBHEADING, weight=700)
         )
         self._jbi_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
         self._jbi_layout = self._jbi_card.body_layout
-        self._jbi_layout.setSpacing(10)
-        jbi_section.addWidget(self._jbi_card)
-        root.addLayout(jbi_section)
+        self._jbi_layout.setSpacing(12)
+        jbi_box.addWidget(self._jbi_card)
+        right_col.addLayout(jbi_box)
 
+        eng_box = QVBoxLayout()
+        eng_box.setSpacing(10)
+        eng_box.addWidget(
+            Label(
+                tr("play.hub.section.engine_matches"),
+                role=TextRole.SUBHEADING,
+                weight=700,
+            )
+        )
+        self._engine_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
+        self._engine_layout = self._engine_card.body_layout
+        self._engine_layout.setSpacing(14)
+        eng_box.addWidget(self._engine_card)
+        right_col.addLayout(eng_box)
+
+        right_col.addStretch(1)
+        activity_row.addLayout(right_col, 2)
+        root.addLayout(activity_row)
         root.addStretch(1)
-        scroll.setWidget(body_wrap)
+
+        center_row.addWidget(content, 10)
+        center_row.addStretch(1)
+        scroll.setWidget(scroll_body)
         outer.addWidget(scroll, 1)
 
     def set_stats(
         self,
         *,
-        record: str = "—",
-        mistakes: str = "—",
-        puzzles: str = "—",
-        accuracy: str = "—",
+        record: str | None = None,
+        mistakes: str | None = None,
+        puzzles: str | None = None,
+        accuracy: str | None = None,
     ) -> None:
-        self._stat_values["record"].setText(record)
-        self._stat_values["mistakes"].setText(mistakes)
-        self._stat_values["puzzles"].setText(puzzles)
-        self._stat_values["accuracy"].setText(accuracy)
+        if record is not None:
+            self._stat_values["record"].setText(record)
+        if mistakes is not None:
+            self._stat_values["mistakes"].setText(mistakes)
+        if puzzles is not None:
+            self._stat_values["puzzles"].setText(puzzles)
+        if accuracy is not None:
+            self._stat_values["accuracy"].setText(accuracy)
 
     def _clear_layout(self, layout) -> None:
         while layout.count():
@@ -224,7 +291,6 @@ class PlayHub(QWidget):
 
     def set_ongoing_sessions(self, summaries: list[OngoingGameSummary]) -> None:
         self._clear_layout(self._jbi_layout)
-
         if not summaries:
             empty_row = QHBoxLayout()
             empty_row.setSpacing(12)
@@ -234,18 +300,19 @@ class PlayHub(QWidget):
                     tr("play.hub.empty_ongoing"),
                     role=TextRole.BODY,
                     tone=TextTone.SECONDARY,
+                    wrap=True,
                 ),
                 1,
             )
             self._jbi_layout.addLayout(empty_row)
             return
 
-        for idx, summary in enumerate(summaries):
+        for summary in summaries:
             row = QHBoxLayout()
-            row.setSpacing(10)
+            row.setSpacing(12)
             row.addWidget(IconLabel("chess", size=18, tone=TextTone.ACCENT))
             info = QVBoxLayout()
-            info.setSpacing(1)
+            info.setSpacing(2)
             info.addWidget(
                 Label(
                     tr("play.hub.vs_opponent", opponent=summary.opponent_label),
@@ -263,9 +330,7 @@ class PlayHub(QWidget):
                 clock=clock_txt,
                 moves=max(1, (summary.move_count + 1) // 2),
             )
-            info.addWidget(
-                Label(meta, role=TextRole.MICRO, tone=TextTone.SECONDARY)
-            )
+            info.addWidget(Label(meta, role=TextRole.CAPTION, tone=TextTone.SECONDARY))
             row.addLayout(info, 1)
             sid = summary.session_id
             row.addWidget(
@@ -274,7 +339,9 @@ class PlayHub(QWidget):
                     variant=ButtonVariant.PRIMARY,
                     size=ButtonSize.SM,
                     on_click=lambda _=False, s=sid: self.resume_session_requested.emit(s),
-                )
+                ),
+                0,
+                Qt.AlignmentFlag.AlignVCenter,
             )
             row.addWidget(
                 Button(
@@ -282,10 +349,190 @@ class PlayHub(QWidget):
                     variant=ButtonVariant.HOLLOW,
                     size=ButtonSize.SM,
                     on_click=lambda _=False, s=sid: self.dismiss_session_requested.emit(s),
-                )
+                ),
+                0,
+                Qt.AlignmentFlag.AlignVCenter,
             )
             self._jbi_layout.addLayout(row)
-            if idx < len(summaries) - 1:
-                sep = QFrame()
-                sep.setFrameShape(QFrame.Shape.HLine)
-                self._jbi_layout.addWidget(sep)
+
+    def set_activity(
+        self,
+        *,
+        analyzed_games: list[dict],
+        engine_games: list[dict],
+        game_progress: dict[str, dict[str, int]] | None = None,
+    ) -> None:
+        """Populate the two-column live workspace from lightweight game summaries."""
+        self._analyzed_games = list(analyzed_games)
+        if game_progress is not None:
+            self._game_progress = dict(game_progress)
+        self._render_practice_list()
+
+        self._clear_layout(self._engine_layout)
+        if not engine_games:
+            empty = QHBoxLayout()
+            empty.setSpacing(12)
+            empty.addWidget(IconLabel("trophy", size=18, tone=TextTone.MUTED))
+            empty.addWidget(
+                Label(
+                    tr("play.hub.empty_engine_matches"),
+                    role=TextRole.BODY,
+                    tone=TextTone.SECONDARY,
+                    wrap=True,
+                ),
+                1,
+            )
+            self._engine_layout.addLayout(empty)
+        else:
+            for g in engine_games[:4]:
+                row = QHBoxLayout()
+                row.setSpacing(12)
+                white = str(g.get("white") or "")
+                black = str(g.get("black") or "")
+                opp = black if black.startswith("Stockfish") else white
+                res = str(g.get("result") or "")
+                white_is_user = not white.startswith("Stockfish")
+                if res == "1/2-1/2":
+                    tone, outcome = "neutral", tr("play.result.draw")
+                elif (res == "1-0" and white_is_user) or (
+                    res == "0-1" and not white_is_user
+                ):
+                    tone, outcome = "engine_ready", tr("play.result.victory")
+                else:
+                    tone, outcome = "blunder", tr("play.result.defeat")
+                badge = StatusBadge(outcome, tone=tone, size=BadgeSize.SM)
+                badge.setSizePolicy(
+                    QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+                )
+                row.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
+                info = QVBoxLayout()
+                info.setSpacing(2)
+                info.addWidget(
+                    Label(
+                        tr("play.hub.vs_opponent", opponent=opp or tr("play.game.engine_name")),
+                        role=TextRole.BODY,
+                        weight=600,
+                    )
+                )
+                parts = []
+                date = str(g.get("date") or "").strip()
+                if date and "?" not in date:
+                    parts.append(date)
+                mc = g.get("move_count")
+                if mc:
+                    parts.append(f"{mc} moves")
+                info.addWidget(
+                    Label(
+                        " · ".join(parts),
+                        role=TextRole.CAPTION,
+                        tone=TextTone.SECONDARY,
+                    )
+                )
+                row.addLayout(info, 1)
+                self._engine_layout.addLayout(row)
+
+    def _render_practice_list(self) -> None:
+        self._clear_layout(self._practice_layout)
+        mode = str(self.practice_filter.value())
+        if mode == "practiced":
+            games = [
+                g
+                for g in self._analyzed_games
+                if self._game_progress.get(str(g.get("id") or ""), {}).get("attempted", 0)
+                > 0
+            ]
+            empty_text = tr("play.hub.empty_practiced")
+        else:
+            games = [
+                g
+                for g in self._analyzed_games
+                if self._game_progress.get(str(g.get("id") or ""), {}).get("attempted", 0)
+                == 0
+            ]
+            empty_text = tr("play.hub.empty_practice")
+
+        if not games:
+            empty = QHBoxLayout()
+            empty.setSpacing(12)
+            empty.addWidget(IconLabel("undo", size=18, tone=TextTone.MUTED))
+            empty.addWidget(
+                Label(
+                    empty_text,
+                    role=TextRole.BODY,
+                    tone=TextTone.SECONDARY,
+                    wrap=True,
+                ),
+                1,
+            )
+            self._practice_layout.addLayout(empty)
+            return
+
+        for g in games[:5]:
+            gid = str(g.get("id") or "")
+            prog = self._game_progress.get(gid) or {}
+            solved = int(prog.get("solved", 0))
+            row = QHBoxLayout()
+            row.setSpacing(12)
+            info = QVBoxLayout()
+            info.setSpacing(2)
+            white = str(g.get("white") or "White")
+            black = str(g.get("black") or "Black")
+            info.addWidget(
+                Label(
+                    tr("play.retry.matchup", white=white, black=black),
+                    role=TextRole.BODY,
+                    weight=600,
+                )
+            )
+            parts = []
+            opening = str(g.get("opening") or "").strip()
+            if opening:
+                parts.append(opening)
+            date = str(g.get("date") or "").strip()
+            if date and "?" not in date:
+                parts.append(date)
+            res = str(g.get("result") or "").strip()
+            if res:
+                parts.append(res)
+            info.addWidget(
+                Label(
+                    " · ".join(parts),
+                    role=TextRole.CAPTION,
+                    tone=TextTone.SECONDARY,
+                )
+            )
+            row.addLayout(info, 1)
+            if solved > 0:
+                total = int(prog.get("total", 0))
+                if total > 0:
+                    badge_text = tr(
+                        "play.hub.fixed_ratio_badge",
+                        solved=solved,
+                        total=max(solved, total),
+                    )
+                    tone = "engine_ready" if solved >= total else "neutral"
+                else:
+                    badge_text = tr("play.hub.fixed_badge", count=solved)
+                    tone = "engine_ready"
+                badge = StatusBadge(
+                    badge_text,
+                    tone=tone,
+                    size=BadgeSize.SM,
+                )
+                badge.setSizePolicy(
+                    QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+                )
+                row.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(
+                Button(
+                    tr("play.hub.mode.retry.cta"),
+                    variant=ButtonVariant.HOLLOW,
+                    size=ButtonSize.SM,
+                    on_click=lambda _=False, game_id=gid: self.retry_game_requested.emit(
+                        game_id
+                    ),
+                ),
+                0,
+                Qt.AlignmentFlag.AlignVCenter,
+            )
+            self._practice_layout.addLayout(row)

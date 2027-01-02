@@ -132,8 +132,8 @@ def settings_guided_tours(host: Any) -> QWidget | None:
 def _load_button(host: Any) -> QWidget | None:
     """Landing hero button when no game is loaded, header button otherwise."""
     if getattr(host, "current_game", None) is None:
-        return _first(_widget(host, "btn_hero_load"), _widget(host, "btn_load"))
-    return _first(_widget(host, "btn_load"), _widget(host, "btn_hero_load"))
+        return _first(_widget(host, "btn_hero_load"), _widget(host, "btn_actions"))
+    return _first(_widget(host, "btn_actions"), _widget(host, "btn_hero_load"))
 
 
 def analyze_button(host: Any) -> QWidget | None:
@@ -157,7 +157,7 @@ def playback_controls(host: Any) -> QWidget | None:
 
 
 def explore_button(host: Any) -> QWidget | None:
-    return _widget(host, "btn_explore")
+    return _widget(host, "btn_actions") or _widget(host, "btn_explore")
 
 
 def explorer_header(host: Any) -> QWidget | None:
