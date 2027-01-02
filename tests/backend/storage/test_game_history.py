@@ -1036,3 +1036,42 @@ def test_get_games_for_stats_prunes_unused_opponent_tactics(temp_db):
     parsed_both = json.loads(both_tracked[0]["summary_json"])
     assert "white" in parsed_both and "black" in parsed_both
     assert "tactic_facts" not in parsed_both["black"]["tactics"]
+
+
+def test_get_games_for_stats_includes_analyzed_engine_games(temp_db):
+    """Engine matches ('You' vs Stockfish) must reach metrics filtering when analyzed."""
+    import json
+
+    manager = GameHistoryManager(temp_db)
+    manager.save_games_bulk(
+        [
+            {
+                "id": "eng_analyzed",
+                "white": "You",
+                "black": "Stockfish 1500",
+                "result": "1-0",
+                "source": "chessAnalyzer",
+                "analysis_status": "completed",
+                "summary_json": json.dumps(
+                    {
+                        "analysis_status": "completed",
+                        "white": {"accuracy": 90.0},
+                        "black": {"accuracy": 70.0},
+                    }
+                ),
+            },
+            {
+                "id": "eng_unanalyzed",
+                "white": "You",
+                "black": "Stockfish 1500",
+                "result": "0-1",
+                "source": "chessAnalyzer",
+                "analysis_status": "not_started",
+                "summary_json": json.dumps({"analysis_status": "not_started"}),
+            },
+        ]
+    )
+
+    rows = manager.get_games_for_stats(["utchess2308"])
+    assert [row["id"] for row in rows] == ["eng_analyzed"]
+

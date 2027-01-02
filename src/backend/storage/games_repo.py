@@ -1343,7 +1343,8 @@ class GamesRepo:
                 END AS summary_json
             FROM games
             WHERE (LOWER(white) IN ({placeholders})
-               OR LOWER(black) IN ({placeholders}))
+               OR LOWER(black) IN ({placeholders})
+               OR source = 'chessAnalyzer')
               AND COALESCE(analysis_status, '') NOT IN ('not_started', 'unanalyzed')
             ORDER BY timestamp DESC
         """

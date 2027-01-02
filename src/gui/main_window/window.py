@@ -624,6 +624,7 @@ class MainWindow(
             view.appearance_prefs_changed.connect(
                 self.metrics_view.reload_dashboard
             )
+            view.play_prefs_changed.connect(self.metrics_view.mark_dirty)
         self._settings_view = view
         if hasattr(self, "shortcut_manager"):
             self._wire_shortcut_card(view)
@@ -739,6 +740,7 @@ class MainWindow(
             self._settings_view.appearance_prefs_changed.connect(
                 view.reload_dashboard
             )
+            self._settings_view.play_prefs_changed.connect(view.mark_dirty)
 
         self.stack.removeWidget(self.metrics_placeholder)
         self.metrics_placeholder.deleteLater()
