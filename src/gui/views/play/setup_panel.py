@@ -102,8 +102,8 @@ class PlaySetupPanel(QWidget):
 
         # Main split: expanding Board hero on the left (~65%), compact inspector on the right.
         body = QHBoxLayout()
-        body.setContentsMargins(16, 12, 16, 12)
-        body.setSpacing(16)
+        body.setContentsMargins(16, 16, 16, 16)
+        body.setSpacing(20)
 
         left_col = QVBoxLayout()
         left_col.setContentsMargins(0, 0, 0, 0)
@@ -145,11 +145,13 @@ class PlaySetupPanel(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         Styles.apply_transparent(scroll)
 
-        cfg_card = Card(size=CardSize.MD)
+        cfg_card = Card(size=CardSize.LG)
         cl = cfg_card.body_layout
-        cl.setSpacing(14)
+        cl.setSpacing(18)
 
-        cl.addWidget(
+        pos_group = QVBoxLayout()
+        pos_group.setSpacing(6)
+        pos_group.addWidget(
             Label(tr("play.setup.position_label"), role=TextRole.CAPTION, weight=600)
         )
         self.position_control = SegmentedControl(
@@ -162,9 +164,12 @@ class PlaySetupPanel(QWidget):
             expand_items=True,
         )
         self.position_control.valueChanged.connect(self._on_position_choice)
-        cl.addWidget(self.position_control)
+        pos_group.addWidget(self.position_control)
+        cl.addLayout(pos_group)
 
-        cl.addWidget(
+        color_group = QVBoxLayout()
+        color_group.setSpacing(6)
+        color_group.addWidget(
             Label(tr("play.setup.color_label"), role=TextRole.CAPTION, weight=600)
         )
         self.color_control = SegmentedControl(
@@ -178,8 +183,11 @@ class PlaySetupPanel(QWidget):
             expand_items=True,
         )
         self.color_control.valueChanged.connect(self._on_color_changed)
-        cl.addWidget(self.color_control)
+        color_group.addWidget(self.color_control)
+        cl.addLayout(color_group)
 
+        elo_group = QVBoxLayout()
+        elo_group.setSpacing(6)
         elo_row = QHBoxLayout()
         elo_row.addWidget(
             Label(tr("play.setup.strength_label"), role=TextRole.CAPTION, weight=600)
@@ -189,7 +197,7 @@ class PlaySetupPanel(QWidget):
             label_for_elo(1500), tone="accent", size=BadgeSize.SM
         )
         elo_row.addWidget(self._tier_badge)
-        cl.addLayout(elo_row)
+        elo_group.addLayout(elo_row)
 
         self.elo_slider = SliderCounter(600, 3200, step=100, value=1500)
         self.elo_slider.editingFinished.connect(
@@ -197,9 +205,12 @@ class PlaySetupPanel(QWidget):
         )
         if hasattr(self.elo_slider, "slider"):
             self.elo_slider.slider.valueChanged.connect(self._on_elo_changed)
-        cl.addWidget(self.elo_slider)
+        elo_group.addWidget(self.elo_slider)
+        cl.addLayout(elo_group)
 
-        cl.addWidget(
+        clock_group = QVBoxLayout()
+        clock_group.setSpacing(6)
+        clock_group.addWidget(
             Label(tr("play.setup.clock_label"), role=TextRole.CAPTION, weight=600)
         )
         self.clock_control = SegmentedControl(
@@ -214,15 +225,14 @@ class PlaySetupPanel(QWidget):
             size=ButtonSize.SM,
             expand_items=True,
         )
-        cl.addWidget(self.clock_control)
+        clock_group.addWidget(self.clock_control)
+        cl.addLayout(clock_group)
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        cl.addWidget(sep)
+        cl.addSpacing(2)
 
         toggles = QGridLayout()
-        toggles.setHorizontalSpacing(12)
-        toggles.setVerticalSpacing(10)
+        toggles.setHorizontalSpacing(14)
+        toggles.setVerticalSpacing(12)
         self.chk_eval_bar = Checkbox(
             tr("play.setup.opt.eval_bar"), variant=CheckboxVariant.SWITCH
         )

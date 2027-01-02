@@ -85,6 +85,9 @@ class NavigationMixin:
             self.metrics_view.mark_dirty()
             if self.stack.currentIndex() == 3:
                 self.metrics_view.refresh(force=True)
+        play_view = getattr(self, "_play_view", None)
+        if play_view is not None:
+            play_view._refresh_engine_record()
 
     def explore_current_position(self):
         """Switches to the Explorer tab and loads the current board position."""
@@ -131,6 +134,27 @@ class NavigationMixin:
         self._ensure_play_view().load_handoff_position(
             fen, source=PositionSource.EXPLORER, chess960=chess960
         )
+
+    def retry_game_mistakes(self, game_id: str) -> None:
+        """Open Retry Mistakes scoped to a specific analyzed game."""
+        from src.constants import PAGE_PLAY
+
+        if not game_id:
+            return
+        self.sidebar.set_active(PAGE_PLAY)
+        self.switch_page(PAGE_PLAY)
+        self._ensure_play_view().open_retry_mistakes(game_id=game_id)
+
+    def retry_current_game_mistakes(self) -> None:
+        """Open Retry Mistakes for the currently loaded Analysis game."""
+        game = getattr(self, "current_game", None)
+        game_id = getattr(game, "game_id", None) if game is not None else None
+        if not game_id:
+            return
+        if getattr(game, "status", "not_started") != "completed":
+            self.show_toast(tr("play.retry.empty.no_analyzed.title"), "warning")
+            return
+        self.retry_game_mistakes(str(game_id))
 
     def _setup_shortcuts(self):
         sm = ShortcutManager(self)

@@ -2,6 +2,7 @@
   "analysis.eval.cache_tooltip": "Réutiliser les évaluations du moteur mises en cache pour cette partie",
   "analysis.eval.no_lines": "Aucune ligne du moteur pour l'instant",
   "analysis.graph.tooltip": "Survolez pour les détails du coup · Cliquez pour aller à ce coup",
+  "analysis.header.actions_btn": "Actions",
   "analysis.header.analyze_btn": "Analyser la partie",
   "analysis.header.analyze_tooltip": "Analyser cette partie avec Stockfish",
   "analysis.header.batch_running_btn": "Analyse par lots en cours",

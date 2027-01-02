@@ -261,6 +261,9 @@ class GameListItemWidget(QWidget):
         card_layout.addWidget(status_lbl)
         card_layout.addWidget(self._create_favorite_button(btn_size=22))
         card_layout.addWidget(self._create_tag_button(btn_size=22))
+        practice_btn = self._create_practice_button(btn_size=22)
+        if practice_btn is not None:
+            card_layout.addWidget(practice_btn)
         card_layout.addWidget(action_btn)
 
         # 8. Delete button
@@ -341,6 +344,9 @@ class GameListItemWidget(QWidget):
         header_layout.addWidget(status_lbl)
         header_layout.addWidget(self._create_favorite_button(btn_size=26))
         header_layout.addWidget(self._create_tag_button(btn_size=26))
+        practice_btn = self._create_practice_button(btn_size=26)
+        if practice_btn is not None:
+            header_layout.addWidget(practice_btn)
         header_layout.addWidget(action_btn)
 
         # Delete button on card
@@ -533,6 +539,22 @@ class GameListItemWidget(QWidget):
         action_btn.setAccessibleName(action_btn.toolTip())
         self._status_badge = status_lbl
         return status_lbl, action_btn
+
+    def _create_practice_button(self, btn_size: int = 22):
+        status = getattr(self._game, "status", "not_started")
+        if status != "completed":
+            return None
+        practice_btn = Button(
+            variant=ButtonVariant.GHOST,
+            size=ButtonSize.SM,
+            icon="undo",
+            icon_position="only",
+            tooltip=tr("play.retry.action.practice_game_tooltip"),
+            on_click=lambda: self.action_requested.emit(self._game, "retry_mistakes"),
+        )
+        practice_btn.setFixedSize(btn_size, btn_size)
+        practice_btn.setAccessibleName(tr("play.retry.action.practice_game_tooltip"))
+        return practice_btn
 
     def _create_tag_button(self, btn_size: int = 22):
         tag_btn = Button(

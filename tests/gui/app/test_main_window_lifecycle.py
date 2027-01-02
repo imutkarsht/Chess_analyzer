@@ -30,7 +30,7 @@ def test_mainwindow_lifecycle_and_page_switch(qapp, qtbot, monkeypatch):
     assert window.left_widget.maximumWidth() == 420
     # Landing has no generic "Analysis View" header or duplicate Load button.
     assert window.analysis_header_bar.isHidden()
-    assert not window.btn_load.isVisible()
+    assert not window.btn_actions.isVisible()
     assert not window.btn_hero_load.isHidden()
     assert not window.btn_hero_paste.isHidden()
 
@@ -114,7 +114,7 @@ def test_mainwindow_lifecycle_and_page_switch(qapp, qtbot, monkeypatch):
     window.game_loading_controller.load_game_from_history(game_active)
     QApplication.processEvents()
     assert window.stack.currentIndex() == 0
-    assert window.btn_load.isVisible()
+    assert window.btn_actions.isVisible()
 
     warning_called = []
     monkeypatch.setattr(

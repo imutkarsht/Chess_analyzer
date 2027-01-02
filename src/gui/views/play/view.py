@@ -25,6 +25,7 @@ from src.backend.play import (
     GameSetup,
     OngoingGameSnapshot,
     OngoingSessionStore,
+    PlayProgressStore,
     PlaySession,
     PositionSource,
     SessionResult,
@@ -36,8 +37,6 @@ from src.gui.components import (
     Button,
     ButtonSize,
     ButtonVariant,
-    Card,
-    CardSize,
     Label,
     OverlayManager,
     StatusBadge,
@@ -50,6 +49,7 @@ from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.play.clock_controller import ClockController, format_clock_ms
 from src.gui.views.play.hub import PlayHub
 from src.gui.views.play.position_editor import PositionEditorPanel
+from src.gui.views.play.retry_panel import RetryMistakesPanel
 from src.gui.views.play.setup_panel import PlaySetupPanel
 from src.i18n import tr
 from src.utils.logger import logger
@@ -59,13 +59,16 @@ _IDX_HUB = 0
 _IDX_SETUP = 1
 _IDX_GAME = 2
 _IDX_EDITOR = 3
+_IDX_RETRY = 4
 
 
 class PlayView(QWidget):
-    """Unified Play & Learn shell (Play vs Engine now; Retry & Puzzles next)."""
+    """Unified Play & Learn shell (Play vs Engine, Retry Mistakes, Puzzles next)."""
 
     analyze_pgn_requested = pyqtSignal(str)
     history_changed = pyqtSignal()
+    open_history_requested = pyqtSignal()
+    open_analysis_move_requested = pyqtSignal(str, int, str, str)
 
     def __init__(
         self,
@@ -80,6 +83,7 @@ class PlayView(QWidget):
         self.config_manager = config_manager
         self.history_manager = history_manager
         self._store = OngoingSessionStore()
+        self._progress_store = PlayProgressStore()
 
         self._session: PlaySession | None = None
         self._setup: GameSetup | None = None
@@ -110,7 +114,10 @@ class PlayView(QWidget):
         # 0: Hub
         self.hub = PlayHub(self)
         self.hub.play_engine_requested.connect(self.open_setup)
-        self.hub.retry_mistakes_requested.connect(self._notify_coming_soon)
+        self.hub.retry_mistakes_requested.connect(self.open_retry_mistakes)
+        self.hub.retry_game_requested.connect(
+            lambda gid: self.open_retry_mistakes(game_id=gid)
+        )
         self.hub.puzzles_requested.connect(self._notify_coming_soon)
         self.hub.resume_session_requested.connect(self.resume_ongoing)
         self.hub.dismiss_session_requested.connect(self.dismiss_ongoing)
@@ -132,6 +139,22 @@ class PlayView(QWidget):
         self.editor_panel.back_requested.connect(self.open_setup)
         self.editor_panel.apply_requested.connect(self._on_editor_applied)
         self.stack.addWidget(self.editor_panel)
+
+        # 4: Retry Your Mistakes
+        self.retry_panel = RetryMistakesPanel(
+            config_manager=config_manager,
+            history_manager=history_manager,
+            progress_store=self._progress_store,
+            parent=self,
+        )
+        self.retry_panel.back_requested.connect(self.show_hub)
+        self.retry_panel.play_engine_requested.connect(self.open_setup)
+        self.retry_panel.open_history_requested.connect(self.open_history_requested.emit)
+        self.retry_panel.open_analysis_move_requested.connect(
+            self.open_analysis_move_requested.emit
+        )
+        self.retry_panel.progress_changed.connect(self._refresh_hub_stats)
+        self.stack.addWidget(self.retry_panel)
 
         self.refresh_hub()
 
@@ -185,7 +208,7 @@ class PlayView(QWidget):
         left_panel = QWidget()
         Styles.apply_background(left_panel)
         left_layout = QVBoxLayout(left_panel)
-        left_layout.setContentsMargins(8, 8, 8, 8)
+        left_layout.setContentsMargins(12, 12, 8, 12)
         left_layout.setSpacing(0)
 
         opp_row_widget = QWidget()
@@ -248,39 +271,35 @@ class PlayView(QWidget):
         left_layout.addWidget(self.board_panel, 1)
         splitter.addWidget(left_panel)
 
-        # Right rail (matches Explorer proportions)
+        # Right rail (flat layout matching Explorer — no nested box around MoveListView)
         right_panel = QWidget()
         Styles.apply_background(right_panel)
         right_panel.setMinimumWidth(340)
         right_layout = QVBoxLayout(right_panel)
-        right_layout.setContentsMargins(8, 8, 12, 8)
+        right_layout.setContentsMargins(12, 12, 16, 12)
         right_layout.setSpacing(10)
 
-        rail = Card(size=CardSize.MD)
-        rl = rail.body_layout
-        rl.setSpacing(10)
-        rl.addWidget(Label(tr("play.game.moves"), role=TextRole.BODY, weight=600))
+        right_layout.addWidget(
+            Label(tr("play.game.moves"), role=TextRole.BODY_LARGE, weight=700)
+        )
 
         self.move_list = MoveListView(variant="explorer")
-        rl.addWidget(self.move_list, 1)
+        right_layout.addWidget(self.move_list, 1)
 
-        divider = QFrame()
-        divider.setFrameShape(QFrame.Shape.HLine)
-        rl.addWidget(divider)
-
-        btn_grid = QVBoxLayout()
-        btn_grid.setSpacing(6)
+        btn_row = QHBoxLayout()
+        btn_row.setContentsMargins(0, 4, 0, 0)
+        btn_row.setSpacing(8)
         self.btn_takeback = Button(
             tr("play.game.action.takeback"),
             variant=ButtonVariant.HOLLOW,
-            size=ButtonSize.SM,
+            size=ButtonSize.MD,
             full_width=True,
             on_click=self.takeback,
         )
         self.btn_hint = Button(
             tr("play.game.action.hint"),
             variant=ButtonVariant.HOLLOW,
-            size=ButtonSize.SM,
+            size=ButtonSize.MD,
             full_width=True,
             on_click=self._notify_coming_soon,
         )
@@ -288,15 +307,14 @@ class PlayView(QWidget):
         self.btn_resign = Button(
             tr("play.game.action.abort"),
             variant=ButtonVariant.DANGER,
-            size=ButtonSize.SM,
+            size=ButtonSize.MD,
             full_width=True,
             on_click=self._on_resign_or_abort,
         )
-        btn_grid.addWidget(self.btn_takeback)
-        btn_grid.addWidget(self.btn_hint)
-        btn_grid.addWidget(self.btn_resign)
-        rl.addLayout(btn_grid)
-        right_layout.addWidget(rail, 1)
+        btn_row.addWidget(self.btn_takeback, 1)
+        btn_row.addWidget(self.btn_hint, 1)
+        btn_row.addWidget(self.btn_resign, 1)
+        right_layout.addLayout(btn_row)
         splitter.addWidget(right_panel)
 
         splitter.setSizes([720, 420])
@@ -387,6 +405,10 @@ class PlayView(QWidget):
         self.editor_panel.load_fen(fen, chess960=chess960)
         self.stack.setCurrentIndex(_IDX_EDITOR)
 
+    def open_retry_mistakes(self, *, game_id: str | None = None) -> None:
+        self.retry_panel.reload_corpus(game_id=game_id)
+        self.stack.setCurrentIndex(_IDX_RETRY)
+
     def _on_editor_applied(self, fen: str, chess960: bool) -> None:
         self.setup_panel.load_position(
             fen, source=PositionSource.CUSTOM, chess960=chess960
@@ -406,9 +428,19 @@ class PlayView(QWidget):
     def refresh_hub(self) -> None:
         self.hub.set_ongoing_sessions(self._store.list_summaries())
         self._refresh_engine_record()
+        self._refresh_hub_stats()
+
+    def _refresh_hub_stats(self) -> None:
+        stats = self._progress_store.mistake_stats()
+        mistakes_txt = str(stats.fixed_count) if stats.fixed_count > 0 else "—"
+        acc_txt = (
+            f"{stats.accuracy_pct:.0f}%" if stats.accuracy_pct is not None else "—"
+        )
+        self.hub.set_stats(mistakes=mistakes_txt, accuracy=acc_txt)
 
     def _refresh_engine_record(self) -> None:
         if self.history_manager is None:
+            self.hub.set_activity(analyzed_games=[], engine_games=[])
             return
         try:
             games = self.history_manager.get_game_summaries()
@@ -416,14 +448,25 @@ class PlayView(QWidget):
             logger.warning("Failed to load engine match record: %s", exc)
             return
         wins = draws = losses = 0
+        analyzed_recent: list[dict] = []
+        engine_recent: list[dict] = []
         for g in games:
-            if g.get("source") != "chessAnalyzer":
+            status = str(g.get("analysis_status") or "").strip().lower()
+            if status == "completed" and len(analyzed_recent) < 25:
+                analyzed_recent.append(g)
+            src = str(g.get("source") or "").lower()
+            white = str(g.get("white") or "")
+            black = str(g.get("black") or "")
+            is_engine = src == "chessanalyzer" or white.startswith("Stockfish") or black.startswith("Stockfish")
+            if not is_engine:
                 continue
+            if len(engine_recent) < 4:
+                engine_recent.append(g)
             res = str(g.get("result") or "")
             if res == "1/2-1/2":
                 draws += 1
             elif res in ("1-0", "0-1"):
-                white_is_user = not str(g.get("white") or "").startswith("Stockfish")
+                white_is_user = not white.startswith("Stockfish")
                 user_won = (res == "1-0" and white_is_user) or (
                     res == "0-1" and not white_is_user
                 )
@@ -435,6 +478,66 @@ class PlayView(QWidget):
             self.hub.set_stats(record=f"{wins}W · {draws}D · {losses}L")
         else:
             self.hub.set_stats(record="—")
+        game_progress = self._progress_store.game_progress_map()
+        missing_totals: dict[str, int] = {}
+        for gid, prog in game_progress.items():
+            if prog.get("attempted", 0) > 0 and prog.get("total", 0) <= 0:
+                try:
+                    ga = self.history_manager.get_game_analysis(gid)
+                except Exception:
+                    continue
+                if ga is not None:
+                    count = self._count_user_mistakes(ga)
+                    if count > 0:
+                        missing_totals[gid] = count
+                        prog["total"] = count
+        if missing_totals:
+            self._progress_store.record_game_totals(missing_totals)
+
+        self.hub.set_activity(
+            analyzed_games=analyzed_recent,
+            engine_games=engine_recent,
+            game_progress=game_progress,
+        )
+
+    def _count_user_mistakes(self, game) -> int:
+        from src.backend.analysis.metrics.filters import get_user_color
+
+        meta = getattr(game, "metadata", None)
+        if meta is None:
+            return 0
+        users: set[str] = set()
+        if self.config_manager is not None:
+            for key in ("chesscom_username", "lichess_username"):
+                val = str(self.config_manager.get(key) or "").strip().lower()
+                if val:
+                    users.add(val)
+        source = str(getattr(meta, "source", "") or "").strip().lower()
+        if source == "chessanalyzer":
+            users.add("you")
+        matched = get_user_color(
+            {
+                "white": str(getattr(meta, "white", "") or ""),
+                "black": str(getattr(meta, "black", "") or ""),
+            },
+            users,
+        )
+        if matched is None:
+            return 0
+        want_white = matched == "white"
+        drillable = {"Blunder", "Mistake", "Miss", "Inaccuracy"}
+        count = 0
+        for idx, move in enumerate(getattr(game, "moves", ()) or ()):
+            if getattr(move, "is_book_move", False):
+                continue
+            if str(getattr(move, "classification", "") or "") not in drillable:
+                continue
+            fen_before = str(getattr(move, "fen_before", "") or "").strip()
+            parts = fen_before.split()
+            is_white = (parts[1] == "w") if len(parts) >= 2 else ((idx % 2) == 0)
+            if is_white == want_white:
+                count += 1
+        return count
 
     def set_engine_path(self, path: str) -> None:
         self.engine_path = path
@@ -474,6 +577,8 @@ class PlayView(QWidget):
 
     def shutdown(self) -> None:
         self.clock.stop()
+        if hasattr(self, "retry_panel"):
+            self.retry_panel.shutdown()
         if self._session is not None and self._session.is_active and self._session.board.move_stack:
             self._persist_ongoing()
         worker, self._worker = self._worker, None

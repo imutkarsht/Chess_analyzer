@@ -198,6 +198,12 @@ def test_setup_defaults_chess960_and_premoves(qapp, qtbot, tmp_path, monkeypatch
     mgr = OverlayManager.for_window(view)
     assert mgr.is_open is True
     mgr.close_top()
+    # Calling set_stats() with partial fields must not overwrite other KPIs.
+    view.hub.set_stats(record="2W · 1D · 0L")
+    view.hub.set_stats(mistakes="3", accuracy="67%")
+    assert view.hub._stat_values["record"].text() == "2W · 1D · 0L"
+    assert view.hub._stat_values["mistakes"].text() == "3"
+    assert view.hub._stat_values["accuracy"].text() == "67%"
     # Verify _detect_local_opening resolves path_utils import cleanly.
     eco, opening = view._detect_local_opening()
     assert eco is None or isinstance(eco, str)

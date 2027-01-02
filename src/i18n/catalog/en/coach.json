@@ -2,6 +2,7 @@
   "analysis.eval.cache_tooltip": "Reuse cached engine evaluations for this game",
   "analysis.eval.no_lines": "No engine lines yet",
   "analysis.graph.tooltip": "Hover for move details · Click to jump to that move",
+  "analysis.header.actions_btn": "Actions",
   "analysis.header.analyze_btn": "Analyze Game",
   "analysis.header.analyze_tooltip": "Analyze this game with Stockfish",
   "analysis.header.batch_running_btn": "Batch analysis running",

@@ -73,7 +73,13 @@ class GameLoadingController(QObject):
         self.host.switch_page(0)
 
     def on_game_action_requested(self, game, action: str):
-        """Handle action button requests from game cards ('reanalyze', 'resume', 'analyze', 'view_analysis')."""
+        """Handle action button requests from game cards."""
+        if action == "retry_mistakes":
+            game_id = getattr(game, "game_id", None)
+            if game_id and hasattr(self.host, "retry_game_mistakes"):
+                self.host.retry_game_mistakes(str(game_id))
+            return
+
         coordinator = getattr(self.host, "analysis_coordinator", None)
         if (
             coordinator is not None
@@ -147,8 +153,8 @@ class GameLoadingController(QObject):
             self.host.historic_info_bar.setVisible(not has_game)
         if hasattr(self.host, "game_info_label"):
             self.host.game_info_label.setVisible(has_game)
-        if hasattr(self.host, "btn_explore"):
-            self.host.btn_explore.setVisible(has_game)
+        if hasattr(self.host, "btn_actions"):
+            self.host.btn_actions.setVisible(has_game)
         if hasattr(self.host, "btn_analyze"):
             self.host.btn_analyze.setVisible(has_game)
         if hasattr(self.host, "btn_follow"):

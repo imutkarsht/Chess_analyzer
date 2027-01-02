@@ -110,8 +110,8 @@ class PositionEditorPanel(QWidget):
         outer.addWidget(header_bar)
 
         body = QHBoxLayout()
-        body.setContentsMargins(16, 12, 16, 12)
-        body.setSpacing(16)
+        body.setContentsMargins(16, 16, 16, 16)
+        body.setSpacing(20)
 
         # Left: expanding editable Board hero
         left_col = QVBoxLayout()
@@ -161,16 +161,20 @@ class PositionEditorPanel(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         Styles.apply_transparent(scroll)
 
-        ctrl_card = Card(size=CardSize.MD)
+        ctrl_card = Card(size=CardSize.LG)
         cl = ctrl_card.body_layout
-        cl.setSpacing(14)
+        cl.setSpacing(18)
 
-        cl.addWidget(Label(tr("play.editor.palette"), role=TextRole.CAPTION, weight=600))
+        palette_group = QVBoxLayout()
+        palette_group.setSpacing(6)
+        palette_group.addWidget(
+            Label(tr("play.editor.palette"), role=TextRole.CAPTION, weight=600)
+        )
         palette = QGridLayout()
-        palette.setSpacing(4)
+        palette.setSpacing(6)
         piece_theme = self.board._render_piece_theme
         for idx, (sym, label_name) in enumerate(_PIECE_BUTTONS):
-            pixmap = cached_piece_pixmap(piece_theme, sym, 32, dpr=2.0)
+            pixmap = cached_piece_pixmap(piece_theme, sym, 34, dpr=2.0)
             tile = Card(
                 size=CardSize.SM,
                 clickable=True,
@@ -181,7 +185,7 @@ class PositionEditorPanel(QWidget):
             tile.setAccessibleName(label_name)
             tile.layout().setContentsMargins(4, 4, 4, 4)
             tile.body_layout.setContentsMargins(0, 0, 0, 0)
-            icon_lbl = IconLabel(pixmap, size=32)
+            icon_lbl = IconLabel(pixmap, size=34)
             tile.body_layout.addWidget(icon_lbl, 0, Qt.AlignmentFlag.AlignCenter)
             tile.clicked.connect(lambda s=sym: self._select_brush(s))
             self._piece_icons[sym] = icon_lbl
@@ -191,14 +195,20 @@ class PositionEditorPanel(QWidget):
             tr("play.editor.erase"),
             variant=ButtonVariant.HOLLOW,
             size=ButtonSize.SM,
+            full_width=True,
             on_click=lambda _=False: self._select_brush(None),
         )
         erase_btn.setCheckable(True)
         self._brush_buttons[None] = erase_btn
         palette.addWidget(erase_btn, 2, 0, 1, 2)
-        cl.addLayout(palette)
+        palette_group.addLayout(palette)
+        cl.addLayout(palette_group)
 
-        cl.addWidget(Label(tr("play.editor.turn"), role=TextRole.CAPTION, weight=600))
+        turn_group = QVBoxLayout()
+        turn_group.setSpacing(6)
+        turn_group.addWidget(
+            Label(tr("play.editor.turn"), role=TextRole.CAPTION, weight=600)
+        )
         self.turn_control = SegmentedControl(
             [
                 (tr("play.setup.color.white"), "white"),
@@ -209,12 +219,17 @@ class PositionEditorPanel(QWidget):
             expand_items=True,
         )
         self.turn_control.valueChanged.connect(self._on_turn_changed)
-        cl.addWidget(self.turn_control)
+        turn_group.addWidget(self.turn_control)
+        cl.addLayout(turn_group)
 
-        cl.addWidget(Label(tr("play.editor.castling"), role=TextRole.CAPTION, weight=600))
+        castle_group = QVBoxLayout()
+        castle_group.setSpacing(6)
+        castle_group.addWidget(
+            Label(tr("play.editor.castling"), role=TextRole.CAPTION, weight=600)
+        )
         castle_grid = QGridLayout()
         castle_grid.setHorizontalSpacing(14)
-        castle_grid.setVerticalSpacing(6)
+        castle_grid.setVerticalSpacing(8)
         self._castle_checks: dict[str, Checkbox] = {}
         castle_rows = (
             (tr("play.setup.color.white"), ("K", "Q"), 0),
@@ -232,41 +247,52 @@ class PositionEditorPanel(QWidget):
                 self._castle_checks[flag] = chk
                 castle_grid.addWidget(chk, row, col)
         castle_grid.setColumnStretch(3, 1)
-        cl.addLayout(castle_grid)
+        castle_group.addLayout(castle_grid)
+        cl.addLayout(castle_group)
 
-        cl.addWidget(Label(tr("play.editor.fen"), role=TextRole.CAPTION, weight=600))
+        fen_group = QVBoxLayout()
+        fen_group.setSpacing(6)
+        fen_group.addWidget(
+            Label(tr("play.editor.fen"), role=TextRole.CAPTION, weight=600)
+        )
         self.fen_input = Input(on_change=self._on_fen_edited)
         self.fen_input.setAccessibleName(tr("play.editor.fen"))
-        cl.addWidget(self.fen_input)
+        fen_group.addWidget(self.fen_input)
 
         quick = QHBoxLayout()
-        quick.setSpacing(6)
+        quick.setSpacing(8)
         quick.addWidget(
             Button(
                 tr("play.editor.initial"),
                 variant=ButtonVariant.HOLLOW,
                 size=ButtonSize.SM,
+                full_width=True,
                 on_click=self._set_initial,
-            )
+            ),
+            1,
         )
         quick.addWidget(
             Button(
                 tr("play.editor.clear"),
                 variant=ButtonVariant.HOLLOW,
                 size=ButtonSize.SM,
+                full_width=True,
                 on_click=self._clear_all,
-            )
+            ),
+            1,
         )
         quick.addWidget(
             Button(
                 tr("play.game.action.flip"),
                 variant=ButtonVariant.HOLLOW,
                 size=ButtonSize.SM,
+                full_width=True,
                 on_click=self._flip,
-            )
+            ),
+            1,
         )
-        quick.addStretch(1)
-        cl.addLayout(quick)
+        fen_group.addLayout(quick)
+        cl.addLayout(fen_group)
 
         cl.addStretch(1)
         scroll.setWidget(ctrl_card)
@@ -299,7 +325,7 @@ class PositionEditorPanel(QWidget):
         for sym, _label_name in _PIECE_BUTTONS:
             icon_lbl = self._piece_icons.get(sym)
             if icon_lbl is not None:
-                pixmap = cached_piece_pixmap(piece_theme, sym, 36, dpr=2.0)
+                pixmap = cached_piece_pixmap(piece_theme, sym, 34, dpr=2.0)
                 icon_lbl.set_icon(pixmap)
 
     def _select_brush(self, symbol: str | None) -> None:

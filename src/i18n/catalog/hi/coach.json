@@ -2,6 +2,7 @@
   "analysis.eval.cache_tooltip": "इस खेल के पहले से सहेजे इंजन मूल्यांकन इस्तेमाल करें",
   "analysis.eval.no_lines": "अभी कोई इंजन लाइन नहीं है",
   "analysis.graph.tooltip": "चाल का विवरण देखने के लिए माउस ले जाएँ · उस चाल पर जाने के लिए क्लिक करें",
+  "analysis.header.actions_btn": "विकल्प",
   "analysis.header.analyze_btn": "खेल का विश्लेषण करें",
   "analysis.header.analyze_tooltip": "Stockfish से इस खेल का विश्लेषण करें",
   "analysis.header.batch_running_btn": "बैच विश्लेषण जारी है",
