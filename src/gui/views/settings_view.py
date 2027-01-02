@@ -47,6 +47,7 @@ from src.gui.views.settings import (
     LiveAnalysisSettings,
     MaintenanceSettings,
     PlayerSettings,
+    PlaySettings,
     RetentionSettings,
     ShortcutSettings,
     SoundSettings,
@@ -60,6 +61,7 @@ from src.utils.config import ConfigManager
 
 _PAGE_SPECS = (
     ("analysis", lambda: tr("settings.category.analysis")),
+    ("play_learn", lambda: tr("settings.category.play_learn")),
     ("appearance", lambda: tr("settings.category.appearance")),
     ("board_sound", lambda: tr("settings.category.board_sound")),
     ("ai_coach", lambda: tr("settings.category.ai_coach")),
@@ -70,6 +72,7 @@ _PAGE_SPECS = (
 )
 _CATEGORY_TO_PAGE_ID = {
     "analysis": "analysis",
+    "play_learn": "play_learn",
     "opening_explorer": "analysis",
     "appearance": "appearance",
     "board_sound": "board_sound",
@@ -79,6 +82,7 @@ _CATEGORY_TO_PAGE_ID = {
     "keyboard": "keyboard",
     "data_storage": "data_storage",
     "Analysis": "analysis",
+    "Play & Learn": "play_learn",
     "Opening Explorer": "analysis",
     "Appearance": "appearance",
     "Board & Sound": "board_sound",
@@ -92,6 +96,7 @@ _CATEGORY_TO_PAGE_ID = {
 }
 _PAGE_SEARCH_EXTRAS = {
     "analysis": lambda: tr("settings.search.analysis"),
+    "play_learn": lambda: tr("settings.search.play_learn"),
     "appearance": lambda: tr("settings.search.appearance"),
     "board_sound": lambda: tr("settings.search.board_sound"),
     "ai_coach": lambda: tr("settings.search.ai_coach"),
@@ -133,6 +138,7 @@ class SettingsView(QWidget):
     sidebar_prefs_changed = pyqtSignal()
     appearance_prefs_changed = pyqtSignal()  # history default layout etc.
     analysis_prefs_changed = pyqtSignal()  # cache / engine-lines shortcuts changed
+    play_prefs_changed = pyqtSignal()  # Play vs Engine stats inclusion changed
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -229,6 +235,7 @@ class SettingsView(QWidget):
         self.engine_settings = EngineSettings(self.config_manager, self)
         self.full_analysis_settings = FullAnalysisSettings(self.config_manager, self)
         self.live_analysis_settings = LiveAnalysisSettings(self.config_manager, self)
+        self.play_settings = PlaySettings(self.config_manager, self)
         self.book_settings = BookSettings(self.config_manager, self)
         self.api_settings = ApiSettings(self.config_manager, self)
         self.coach_settings = CoachSettings(self.config_manager, self)
@@ -265,6 +272,7 @@ class SettingsView(QWidget):
                 self.live_analysis_settings,
                 self.book_settings,
             ],
+            "play_learn": [self.play_settings],
             "appearance": [
                 self.display_settings,
                 self.theme_accent_settings,
@@ -337,6 +345,7 @@ class SettingsView(QWidget):
             self.live_analysis_settings,
         ):
             card.binder.changed.connect(self._on_analysis_binder_changed)
+        self.play_settings.binder.changed.connect(self._on_play_binder_changed)
         for card in (
             self.storage_settings,
             self.retention_settings,
@@ -419,6 +428,7 @@ class SettingsView(QWidget):
         self.engine_settings.reload_from_config()
         self.full_analysis_settings.reload_from_config()
         self.live_analysis_settings.reload_from_config()
+        self.play_settings.reload_from_config()
         self.book_settings.reload_from_config()
         self.player_settings.reload_from_config()
         self.display_settings.reload_from_config()
@@ -476,6 +486,11 @@ class SettingsView(QWidget):
             self.analysis_preset_settings.set_preset("custom")
         if key in {"use_cache", "engine_lines_enabled"}:
             self.analysis_prefs_changed.emit()
+
+    def _on_play_binder_changed(self, key, _value) -> None:
+        """Invalidate Stats when engine-game inclusion changes."""
+        if key == "play_include_in_stats":
+            self.play_prefs_changed.emit()
 
     def _apply_analysis_preset(self, key: str) -> None:
         """Apply all managed settings for a preset in one save."""
@@ -729,6 +744,7 @@ class SettingsView(QWidget):
         self.engine_settings.set_advanced_visible(is_advanced)
         self.full_analysis_settings.set_advanced_visible(is_advanced)
         self.live_analysis_settings.set_advanced_visible(is_advanced)
+        self.play_settings.set_advanced_visible(is_advanced)
         self.book_settings.set_advanced_visible(is_advanced)
         self.api_settings.set_advanced_visible(is_advanced)
         self.coach_settings.set_advanced_visible(is_advanced)
@@ -819,6 +835,7 @@ class SettingsView(QWidget):
             (self.engine_settings, "binder"),
             (self.full_analysis_settings, "binder"),
             (self.live_analysis_settings, "binder"),
+            (self.play_settings, "binder"),
             (self.display_settings, "binder"),
             (self.theme_accent_settings, "binder"),
             (self.board_pieces_settings, "binder"),
@@ -871,6 +888,7 @@ class SettingsView(QWidget):
             getattr(self, 'engine_settings', None),
             getattr(self, 'full_analysis_settings', None),
             getattr(self, 'live_analysis_settings', None),
+            getattr(self, 'play_settings', None),
             getattr(self, 'book_settings', None),
             getattr(self, 'api_settings', None),
             getattr(self, 'coach_settings', None),

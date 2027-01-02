@@ -15,6 +15,7 @@ from src.gui.views.settings.full_analysis_settings import FullAnalysisSettings
 from src.gui.views.settings.links_settings import LinksSettings
 from src.gui.views.settings.live_analysis_settings import LiveAnalysisSettings
 from src.gui.views.settings.maintenance_settings import MaintenanceSettings
+from src.gui.views.settings.play_settings import PlaySettings
 from src.gui.views.settings.player_settings import (
     ChessComCard,
     ImportNetworkCard,
@@ -38,6 +39,7 @@ __all__ = [
     'ApiSettings',
     'CoachSettings',
     'DashboardLayoutSettings',
+    'PlaySettings',
     'PlayerSettings',
     'ChessComCard',
     'LichessCard',
