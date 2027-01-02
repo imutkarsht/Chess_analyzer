@@ -165,13 +165,12 @@ def test_puzzle_panel_empty_states_and_hub_kpi(tmp_path: Path, qtbot, monkeypatc
     assert view.hub._stat_values["accuracy"].text() == "100%"
     assert view.hub._stat_subs["accuracy"].text() == "Puzzles 100%"
     assert view.hub._puzzles_ready_badge.text() == "28 ready"
-    assert view.hub._themes_flow.count() == 3
+    assert len(view.hub._theme_cards) == 3
     clicked_themes: list[str] = []
     view.hub.puzzle_theme_requested.connect(clicked_themes.append)
-    first_chip = view.hub._themes_flow.itemAt(0).widget()
-    assert first_chip is not None
-    assert "2/12" in first_chip.text()
-    first_chip.click()
+    first_card = view.hub._theme_cards[0]
+    assert first_card.property("themeCountText") == "2/12"
+    first_card.clicked.emit()
     assert clicked_themes == ["fork"]
 
     # Record by Strength renders cleanly when populated.

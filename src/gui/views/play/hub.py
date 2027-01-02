@@ -6,6 +6,7 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QScrollArea,
     QSizePolicy,
@@ -22,9 +23,9 @@ from src.gui.components import (
     CardSize,
     CardVariant,
     ElidedLabel,
-    FlowLayout,
     IconLabel,
     Label,
+    MiniBar,
     SegmentedControl,
     StatusBadge,
     TextRole,
@@ -32,11 +33,34 @@ from src.gui.components import (
 )
 from src.gui.components.feedback.status_badge import BadgeSize
 from src.gui.styles import Styles
+from src.gui.tactics_meta import motif_meta
 from src.gui.views.play.clock_controller import format_clock_ms
 from src.gui.views.play.puzzle_panel import theme_label
 from src.i18n import tr
 
-_HUB_MAX_WIDTH = 1080
+_THEME_GRID_COLS = 3
+_THEME_GRID_MAX = 9
+_THEME_ICON_OVERRIDES: dict[str, str] = {
+    "defensive_move": "shield-alt",
+    "endgame": "chess",
+    "rook_endgame": "chess-rook",
+    "pawn_endgame": "chess-pawn",
+    "mate_in_1": "chess-king",
+    "mate_in_2": "chess-king",
+    "mate_in_3": "chess-king",
+}
+
+
+def _theme_icon(key: str) -> str:
+    return _THEME_ICON_OVERRIDES.get(key) or motif_meta(key).icon
+
+
+def _row_divider() -> QFrame:
+    line = QFrame()
+    line.setFrameShape(QFrame.Shape.HLine)
+    line.setFixedHeight(1)
+    line.setStyleSheet(Styles.get_divider_style())
+    return line
 
 
 class PlayHub(QWidget):
@@ -87,21 +111,11 @@ class PlayHub(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         Styles.apply_transparent(scroll)
 
-        # Center content in a readable max-width column (Apple HIG layout guide).
+        # Full-width workspace aligned flush with header bar (matches Stats/History/Explorer).
         scroll_body = QWidget()
         Styles.apply_background(scroll_body)
-        center_row = QHBoxLayout(scroll_body)
-        center_row.setContentsMargins(32, 24, 32, 40)
-        center_row.setSpacing(0)
-        center_row.addStretch(1)
-
-        content = QWidget()
-        content.setMaximumWidth(_HUB_MAX_WIDTH)
-        content.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
-        )
-        root = QVBoxLayout(content)
-        root.setContentsMargins(0, 0, 0, 0)
+        root = QVBoxLayout(scroll_body)
+        root.setContentsMargins(24, 20, 24, 32)
         root.setSpacing(24)
 
         # 1. Three balanced mode cards with generous internal padding
@@ -233,54 +247,13 @@ class PlayHub(QWidget):
         left_col.addLayout(practice_hdr)
         self._practice_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
         self._practice_layout = self._practice_card.body_layout
-        self._practice_layout.setSpacing(14)
+        self._practice_layout.setSpacing(12)
         left_col.addWidget(self._practice_card)
-
-        left_col.addSpacing(12)
-        themes_hdr = QHBoxLayout()
-        themes_hdr.setSpacing(8)
-        themes_hdr.addWidget(
-            Label(
-                tr("play.hub.section.puzzle_themes"),
-                role=TextRole.SUBHEADING,
-                weight=700,
-            )
-        )
-        self._puzzles_ready_badge = StatusBadge(
-            "", tone="neutral", size=BadgeSize.SM, mono=True
-        )
-        self._puzzles_ready_badge.setSizePolicy(
-            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
-        )
-        self._puzzles_ready_badge.hide()
-        themes_hdr.addWidget(self._puzzles_ready_badge)
-        themes_hdr.addStretch(1)
-        left_col.addLayout(themes_hdr)
-        self._themes_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
-        self._themes_host = QWidget()
-        self._themes_flow = FlowLayout(
-            self._themes_host, horizontal_spacing=8, vertical_spacing=8
-        )
-        self._themes_empty_row = QHBoxLayout()
-        self._themes_empty_row.setSpacing(12)
-        self._themes_empty_icon = IconLabel("puzzle-piece", size=18, tone=TextTone.MUTED)
-        self._themes_empty_label = Label(
-            tr("play.hub.empty_puzzle_themes"),
-            role=TextRole.BODY,
-            tone=TextTone.SECONDARY,
-            wrap=True,
-        )
-        self._themes_empty_row.addWidget(self._themes_empty_icon)
-        self._themes_empty_row.addWidget(self._themes_empty_label, 1)
-        self._themes_card.body_layout.addLayout(self._themes_empty_row)
-        self._themes_card.body_layout.addWidget(self._themes_host)
-        self._themes_host.hide()
-        left_col.addWidget(self._themes_card)
 
         left_col.addStretch(1)
         activity_row.addLayout(left_col, 3)
 
-        # Right (~42%): Jump Back In + Recent Engine Matches
+        # Right (~40%): Jump Back In + Recent Engine Matches + Record by Strength
         right_col = QVBoxLayout()
         right_col.setSpacing(22)
 
@@ -318,7 +291,7 @@ class PlayHub(QWidget):
         eng_box.addLayout(eng_hdr)
         self._engine_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
         self._engine_layout = self._engine_card.body_layout
-        self._engine_layout.setSpacing(14)
+        self._engine_layout.setSpacing(12)
         eng_box.addWidget(self._engine_card)
         right_col.addLayout(eng_box)
 
@@ -343,10 +316,60 @@ class PlayHub(QWidget):
         right_col.addStretch(1)
         activity_row.addLayout(right_col, 2)
         root.addLayout(activity_row)
-        root.addStretch(1)
 
-        center_row.addWidget(content, 10)
-        center_row.addStretch(1)
+        # 5. Full-width Puzzle Themes tile grid (replaces nested pill buttons)
+        themes_section = QVBoxLayout()
+        themes_section.setSpacing(12)
+        themes_hdr = QHBoxLayout()
+        themes_hdr.setSpacing(8)
+        themes_hdr.addWidget(
+            Label(
+                tr("play.hub.section.puzzle_themes"),
+                role=TextRole.SUBHEADING,
+                weight=700,
+            )
+        )
+        self._puzzles_ready_badge = StatusBadge(
+            "", tone="neutral", size=BadgeSize.SM, mono=True
+        )
+        self._puzzles_ready_badge.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+        )
+        self._puzzles_ready_badge.hide()
+        themes_hdr.addWidget(self._puzzles_ready_badge)
+        themes_hdr.addStretch(1)
+        themes_section.addLayout(themes_hdr)
+
+        self._themes_empty_card = Card(variant=CardVariant.DEFAULT, size=CardSize.MD)
+        empty_theme_row = QHBoxLayout()
+        empty_theme_row.setSpacing(12)
+        empty_theme_row.addWidget(IconLabel("puzzle-piece", size=18, tone=TextTone.MUTED))
+        empty_theme_row.addWidget(
+            Label(
+                tr("play.hub.empty_puzzle_themes"),
+                role=TextRole.BODY,
+                tone=TextTone.SECONDARY,
+                wrap=True,
+            ),
+            1,
+        )
+        self._themes_empty_card.body_layout.addLayout(empty_theme_row)
+        themes_section.addWidget(self._themes_empty_card)
+
+        self._themes_host = QWidget()
+        Styles.apply_transparent(self._themes_host)
+        self._themes_grid = QGridLayout(self._themes_host)
+        self._themes_grid.setContentsMargins(0, 0, 0, 0)
+        self._themes_grid.setHorizontalSpacing(14)
+        self._themes_grid.setVerticalSpacing(14)
+        for col in range(_THEME_GRID_COLS):
+            self._themes_grid.setColumnStretch(col, 1)
+        self._theme_cards: list[Card] = []
+        self._themes_host.hide()
+        themes_section.addWidget(self._themes_host)
+        root.addLayout(themes_section)
+
+        root.addStretch(1)
         scroll.setWidget(scroll_body)
         outer.addWidget(scroll, 1)
 
@@ -492,7 +515,9 @@ class PlayHub(QWidget):
             )
             self._engine_layout.addLayout(empty)
         else:
-            for g in engine_games[:4]:
+            for idx, g in enumerate(engine_games[:4]):
+                if idx > 0:
+                    self._engine_layout.addWidget(_row_divider())
                 row = QHBoxLayout()
                 row.setSpacing(12)
                 white = str(g.get("white") or "")
@@ -563,7 +588,9 @@ class PlayHub(QWidget):
         if not records:
             self._elo_box.hide()
             return
-        for label_text, wins, draws, losses in records[:5]:
+        for idx, (label_text, wins, draws, losses) in enumerate(records[:5]):
+            if idx > 0:
+                self._elo_layout.addWidget(_row_divider())
             row = QHBoxLayout()
             row.setSpacing(10)
             row.addWidget(Label(label_text, role=TextRole.BODY, weight=600), 1)
@@ -587,25 +614,25 @@ class PlayHub(QWidget):
         total_puzzles: int = 0,
         solved_by_theme: dict[str, int] | None = None,
     ) -> None:
-        """Populate clickable puzzle theme pills with exact counts and solved progress."""
-        while self._themes_flow.count():
-            child = self._themes_flow.takeAt(0)
+        """Populate a balanced grid of clickable theme cards with progress bars."""
+        while self._themes_grid.count():
+            child = self._themes_grid.takeAt(0)
             w = child.widget()
             if w is not None:
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
+        self._theme_cards = []
 
         ranked = sorted(
             ((k, int(v)) for k, v in theme_counts.items() if int(v) > 0),
             key=lambda kv: (-kv[1], kv[0]),
-        )[:10]
+        )[:_THEME_GRID_MAX]
 
         if not ranked:
             self._puzzles_ready_badge.hide()
             self._themes_host.hide()
-            self._themes_empty_icon.show()
-            self._themes_empty_label.show()
+            self._themes_empty_card.show()
             return
 
         if total_puzzles > 0:
@@ -617,18 +644,58 @@ class PlayHub(QWidget):
             self._puzzles_ready_badge.hide()
 
         solved_map = solved_by_theme or {}
-        self._themes_empty_icon.hide()
-        self._themes_empty_label.hide()
-        for key, count in ranked:
-            solved_cnt = int(solved_map.get(key, 0) or 0)
+        self._themes_empty_card.hide()
+        for idx, (key, count) in enumerate(ranked):
+            solved_cnt = min(count, max(0, int(solved_map.get(key, 0) or 0)))
             count_txt = f"{solved_cnt}/{count}" if solved_cnt > 0 else str(count)
-            chip = Button(
-                f"{theme_label(key)} · {count_txt}",
-                variant=ButtonVariant.HOLLOW,
-                size=ButtonSize.SM,
-                on_click=lambda _=False, t=key: self.puzzle_theme_requested.emit(t),
+            pct = int(round((solved_cnt / count) * 100)) if count > 0 else 0
+
+            tile = Card(
+                variant=CardVariant.DEFAULT,
+                size=CardSize.MD,
+                clickable=True,
+                hoverable=True,
             )
-            self._themes_flow.addWidget(chip)
+            tile.setProperty("themeCountText", count_txt)
+            tl = tile.body_layout
+            tl.setSpacing(10)
+
+            top = QHBoxLayout()
+            top.setSpacing(10)
+            top.addWidget(IconLabel(_theme_icon(key), size=16, tone=TextTone.ACCENT))
+            top.addWidget(
+                ElidedLabel(theme_label(key), role=TextRole.BODY, weight=600),
+                1,
+            )
+            badge = StatusBadge(
+                count_txt,
+                tone="engine_ready" if solved_cnt >= count and count > 0 else "neutral",
+                size=BadgeSize.SM,
+                mono=True,
+            )
+            badge.setSizePolicy(
+                QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+            )
+            top.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
+            tl.addLayout(top)
+
+            bar = MiniBar(
+                pct,
+                color=Styles.COLOR_ENGINE_READY if pct >= 100 else Styles.COLOR_ACCENT,
+                height=4,
+                radius=2,
+                track_color=Styles.COLOR_BORDER,
+                parent=tile,
+            )
+            tl.addWidget(bar)
+
+            tile.clicked.connect(
+                lambda _=False, t=key: self.puzzle_theme_requested.emit(t)
+            )
+            self._themes_grid.addWidget(
+                tile, idx // _THEME_GRID_COLS, idx % _THEME_GRID_COLS
+            )
+            self._theme_cards.append(tile)
         self._themes_host.show()
 
     def _render_practice_list(self) -> None:
@@ -667,7 +734,9 @@ class PlayHub(QWidget):
             self._practice_layout.addLayout(empty)
             return
 
-        for g in games[:5]:
+        for idx, g in enumerate(games[:5]):
+            if idx > 0:
+                self._practice_layout.addWidget(_row_divider())
             gid = str(g.get("id") or "")
             prog = self._game_progress.get(gid) or {}
             solved = int(prog.get("solved", 0))
