@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Qt-free backend domain package for Play & Learn."""
 
-from src.backend.play.drivers import EngineMatchDriver, RetryMistakesDriver
+from src.backend.play.drivers import (
+    EngineMatchDriver,
+    PuzzleDriver,
+    RetryMistakesDriver,
+)
 from src.backend.play.mistakes import (
     MistakeCorpusReport,
     MistakeItem,
@@ -36,6 +40,14 @@ from src.backend.play.progress_store import (
     PROGRESS_FILENAME,
     MistakeStats,
     PlayProgressStore,
+    PuzzleStats,
+)
+from src.backend.play.puzzles import (
+    PuzzleCorpusReport,
+    PuzzleItem,
+    extract_puzzles_from_games,
+    filter_and_sort_puzzles,
+    grade_puzzle_move,
 )
 from src.backend.play.session import (
     DriverAction,
@@ -70,6 +82,10 @@ __all__ = [
     "PlaySession",
     "PositionSource",
     "PositionValidation",
+    "PuzzleCorpusReport",
+    "PuzzleDriver",
+    "PuzzleItem",
+    "PuzzleStats",
     "RetryMistakesDriver",
     "STRENGTH_PRESETS",
     "SessionResult",
@@ -78,9 +94,12 @@ __all__ = [
     "build_pgn_from_board",
     "clear_board",
     "extract_mistakes_from_games",
+    "extract_puzzles_from_games",
     "filter_and_sort_mistakes",
+    "filter_and_sort_puzzles",
     "game_has_user_mistakes",
     "grade_mistake_attempt",
+    "grade_puzzle_move",
     "label_for_elo",
     "preset_by_id",
     "profile_for_elo",

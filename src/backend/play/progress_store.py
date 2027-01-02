@@ -32,6 +32,23 @@ class MistakeStats:
         return (self.first_try_count / self.attempted_count) * 100.0
 
 
+@dataclass(frozen=True)
+class PuzzleStats:
+    """Puzzle solving progress and streak metrics."""
+
+    solved_count: int
+    attempted_count: int
+    first_try_count: int
+    streak: int = 0
+    best_streak: int = 0
+
+    @property
+    def accuracy_pct(self) -> float | None:
+        if self.attempted_count <= 0:
+            return None
+        return (self.first_try_count / self.attempted_count) * 100.0
+
+
 class PlayProgressStore:
     """Stores drill progress outside SQLite so no schema migration is needed."""
 
@@ -40,18 +57,22 @@ class PlayProgressStore:
 
     def _read_raw(self) -> dict[str, Any]:
         if not self.path.exists():
-            return {"mistakes": {}, "totals": {}}
+            return {"mistakes": {}, "totals": {}, "puzzles": {}, "puzzle_meta": {}}
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
         except Exception as exc:
             logger.warning("Ignoring corrupt play progress file: %s", exc)
-            return {"mistakes": {}, "totals": {}}
+            return {"mistakes": {}, "totals": {}, "puzzles": {}, "puzzle_meta": {}}
         if not isinstance(payload, dict):
-            return {"mistakes": {}, "totals": {}}
+            return {"mistakes": {}, "totals": {}, "puzzles": {}, "puzzle_meta": {}}
         if not isinstance(payload.get("mistakes"), dict):
             payload["mistakes"] = {}
         if not isinstance(payload.get("totals"), dict):
             payload["totals"] = {}
+        if not isinstance(payload.get("puzzles"), dict):
+            payload["puzzles"] = {}
+        if not isinstance(payload.get("puzzle_meta"), dict):
+            payload["puzzle_meta"] = {}
         return payload
 
     def _write_raw(self, payload: dict[str, Any]) -> None:
@@ -178,3 +199,135 @@ class PlayProgressStore:
             if entry.get("revealed"):
                 bucket["revealed"] += 1
         return by_game
+
+    def record_puzzle_result(
+        self,
+        item_key: str,
+        *,
+        solved: bool,
+        first_try: bool,
+        revealed: bool = False,
+    ) -> None:
+        """Persist one puzzle attempt outcome and update current/best streak."""
+        data = self._read_raw()
+        puzzles: dict[str, dict[str, Any]] = data["puzzles"]
+        prev = puzzles.get(item_key) or {}
+        was_solved = bool(prev.get("solved", False))
+        puzzles[item_key] = {
+            "solved": bool(solved or was_solved),
+            "first_try": bool(prev.get("first_try", first_try))
+            if prev.get("attempted", False)
+            else bool(first_try and solved and not revealed),
+            "revealed": bool(revealed or prev.get("revealed", False)),
+            "attempted": True,
+            "attempts": int(prev.get("attempts", 0)) + 1,
+            "updated_at": time.time(),
+        }
+        meta: dict[str, Any] = data["puzzle_meta"]
+        streak = int(meta.get("streak", 0) or 0)
+        best = int(meta.get("best_streak", 0) or 0)
+        if solved and first_try and not revealed:
+            streak += 1
+            best = max(best, streak)
+        else:
+            streak = 0
+        meta["streak"] = streak
+        meta["best_streak"] = best
+        self._write_raw(data)
+
+    def solved_puzzle_keys(self) -> set[str]:
+        """Return puzzle item keys already solved by the user."""
+        puzzles: dict[str, Any] = self._read_raw().get("puzzles", {})
+        return {
+            key
+            for key, entry in puzzles.items()
+            if isinstance(entry, dict) and bool(entry.get("solved", False))
+        }
+
+    def puzzle_stats(self) -> PuzzleStats:
+        """Aggregate solved count, first-try accuracy, and streak."""
+        raw = self._read_raw()
+        puzzles: dict[str, Any] = raw.get("puzzles", {})
+        meta: dict[str, Any] = raw.get("puzzle_meta", {})
+        solved = 0
+        attempted = 0
+        first_try = 0
+        for entry in puzzles.values():
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("attempted"):
+                attempted += 1
+            if entry.get("solved"):
+                solved += 1
+            if entry.get("first_try"):
+                first_try += 1
+        return PuzzleStats(
+            solved_count=solved,
+            attempted_count=attempted,
+            first_try_count=first_try,
+            streak=max(0, int(meta.get("streak", 0) or 0)),
+            best_streak=max(0, int(meta.get("best_streak", 0) or 0)),
+        )
+
+    def record_puzzle_theme_counts(
+        self,
+        theme_counts: dict[str, int],
+        *,
+        total_puzzles: int,
+        solved_by_theme: dict[str, int] | None = None,
+    ) -> None:
+        """Cache exact extracted puzzle counts (and solved counts) per theme for the Hub."""
+        cleaned = {
+            str(k): max(0, int(v))
+            for k, v in theme_counts.items()
+            if str(k) and int(v) > 0
+        }
+        cleaned_solved = (
+            {
+                str(k): max(0, int(v))
+                for k, v in solved_by_theme.items()
+                if str(k) and int(v) > 0
+            }
+            if solved_by_theme is not None
+            else None
+        )
+        total = max(0, int(total_puzzles))
+        data = self._read_raw()
+        meta: dict[str, Any] = data["puzzle_meta"]
+        unchanged = (
+            meta.get("theme_counts") == cleaned
+            and int(meta.get("total_puzzles", -1) or -1) == total
+            and (cleaned_solved is None or meta.get("theme_solved") == cleaned_solved)
+        )
+        if unchanged:
+            return
+        meta["theme_counts"] = cleaned
+        meta["total_puzzles"] = total
+        if cleaned_solved is not None:
+            meta["theme_solved"] = cleaned_solved
+        self._write_raw(data)
+
+    def puzzle_theme_summary(self) -> tuple[dict[str, int], int, dict[str, int]]:
+        """Return cached ``(theme_counts, total_puzzles, solved_by_theme)`` for the Hub."""
+        meta: dict[str, Any] = self._read_raw().get("puzzle_meta", {})
+        raw_counts = meta.get("theme_counts")
+        counts = (
+            {str(k): max(0, int(v)) for k, v in raw_counts.items() if int(v) > 0}
+            if isinstance(raw_counts, dict)
+            else {}
+        )
+        raw_solved = meta.get("theme_solved")
+        solved = (
+            {str(k): max(0, int(v)) for k, v in raw_solved.items() if int(v) > 0}
+            if isinstance(raw_solved, dict)
+            else {}
+        )
+        total = max(0, int(meta.get("total_puzzles", 0) or 0))
+        return counts, total, solved
+
+    def clear_all(self) -> None:
+        """Delete all saved Retry Mistakes and Puzzles progress (never touches SQLite)."""
+        try:
+            self.path.unlink(missing_ok=True)
+        except Exception as exc:
+            logger.error("Failed to clear play progress: %s", exc)
