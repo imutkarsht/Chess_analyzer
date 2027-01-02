@@ -73,3 +73,36 @@ def test_mate_fact_metadata_points_at_the_mating_move():
     assert fact is not None
     assert fact.motif == TacticalTheme.BACK_RANK_MATE.value
     assert fact.target_square == "a2"
+
+
+def test_opera_mate_requires_back_rank_adjacent_rook_defended_by_bishop():
+    # Classic Morphy Opera Game finish: Rd8# adjacent to Ke8, defended by Bg5.
+    opera_board = chess.Board("3Rk3/3p1ppp/8/6B1/8/8/8/6K1 b - - 0 1")
+    assert opera_board.is_checkmate()
+    opera_ctx = MotifCtx(
+        before=opera_board,
+        after=opera_board,
+        move=chess.Move.from_uci("d1d8"),
+        color=chess.WHITE,
+        piece=chess.Piece(chess.ROOK, chess.WHITE),
+        enemy_color=chess.BLACK,
+        enemy_king_sq=chess.E8,
+        sliders=sliders(opera_board, chess.WHITE),
+    )
+    fact = opera_mate_fact(opera_ctx)
+    assert fact is not None
+    assert fact.motif == TacticalTheme.OPERA_MATE.value
+
+    # Off-back-rank rook mate defended by a bishop must NOT be tagged Opera Mate.
+    off_rank = chess.Board("7k/6R1/8/8/3B4/8/6p1/6K1 b - - 0 1")
+    off_ctx = MotifCtx(
+        before=off_rank,
+        after=off_rank,
+        move=chess.Move.from_uci("g6g7"),
+        color=chess.WHITE,
+        piece=chess.Piece(chess.ROOK, chess.WHITE),
+        enemy_color=chess.BLACK,
+        enemy_king_sq=off_rank.king(chess.BLACK),
+        sliders=sliders(off_rank, chess.WHITE),
+    )
+    assert opera_mate_fact(off_ctx) is None
