@@ -876,6 +876,64 @@ class GamesRepo:
 
         return games
 
+    def get_puzzle_corpus_signature(self) -> tuple[int, int, int, int, float, int]:
+        """Fast integer/timestamp aggregate for puzzle index cache validation."""
+        query = """
+            SELECT
+                COUNT(*),
+                COALESCE(SUM(CASE WHEN COALESCE(analysis_status, '') NOT IN ('not_started', 'unanalyzed') THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN COALESCE(analysis_status, '') IN ('not_started', 'unanalyzed') THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN COALESCE(analysis_status, '') = 'completed' THEN 1 ELSE 0 END), 0),
+                COALESCE(MAX(timestamp), 0.0),
+                COALESCE(SUM(COALESCE(move_count, 0)), 0)
+            FROM games
+        """
+        try:
+            with self._get_connection() as conn:
+                row = conn.execute(query).fetchone()
+            if row:
+                return (
+                    int(row[0]),
+                    int(row[1]),
+                    int(row[2]),
+                    int(row[3]),
+                    float(row[4]),
+                    int(row[5]),
+                )
+        except Exception as e:
+            logger.error("Failed to compute puzzle corpus signature: %s", e)
+        return (0, 0, 0, 0, 0.0, 0)
+
+    def get_games_for_puzzles(
+        self,
+        *,
+        game_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return analyzed games with only the columns needed for puzzle extraction.
+
+        Skips ``pgn``, ``ai_summary``, and unanalyzed rows to avoid loading
+        full library blobs on every open.
+        """
+        cols = (
+            "id, white, black, date, timestamp, chess960, source, opening, "
+            "analysis_status, moves_json, summary_json"
+        )
+        where = "WHERE COALESCE(analysis_status, '') NOT IN ('not_started', 'unanalyzed')"
+        params: list[Any] = []
+        if game_id is not None:
+            where += " AND id = ?"
+            params.append(str(game_id))
+        query = f"SELECT {cols} FROM games {where} ORDER BY timestamp DESC"
+        games: list[dict[str, Any]] = []
+        try:
+            with self._get_connection() as conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute(query, params).fetchall()
+                games = [dict(row) for row in rows]
+        except Exception as e:
+            logger.error("Failed to fetch games for puzzles: %s", e)
+        return games
+
     def get_game_summaries(self, limit: int | None = None) -> list[dict[str, Any]]:
         """
         Lightweight projection returning game metadata, summary_json, and metrics
@@ -1343,7 +1401,8 @@ class GamesRepo:
                 END AS summary_json
             FROM games
             WHERE (LOWER(white) IN ({placeholders})
-               OR LOWER(black) IN ({placeholders}))
+               OR LOWER(black) IN ({placeholders})
+               OR source = 'chessAnalyzer')
               AND COALESCE(analysis_status, '') NOT IN ('not_started', 'unanalyzed')
             ORDER BY timestamp DESC
         """

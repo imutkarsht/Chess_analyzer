@@ -314,7 +314,8 @@ def test_settings_search_matches_translated_locale(
             view.category_list.item(i).text() for i in range(view.category_list.count())
         ]
         assert categories[0] == "Analysefr"
-        assert categories[1] == "Apparencefr"
+        assert categories[1] == "Play & Learn"
+        assert categories[2] == "Apparencefr"
 
         view._filter_categories("profondeuruniquexyz")
         visible = [
@@ -352,6 +353,7 @@ def test_settings_english_ui_strings_unchanged(qapp, qtbot, isolated_settings_en
     ]
     assert categories == [
         "Analysis",
+        "Play & Learn",
         "Appearance",
         "Board & Sound",
         "AI Coach",
@@ -364,6 +366,7 @@ def test_settings_english_ui_strings_unchanged(qapp, qtbot, isolated_settings_en
     assert view.engine_settings.title() == "Chess Engine"
     assert view.full_analysis_settings.title() == "Full Analysis"
     assert view.live_analysis_settings.title() == "Live Analysis"
+    assert view.play_settings.title() == "Play && Learn"
     assert view.book_settings.title() == "Opening Book"
     assert view.display_settings.title() == "Display && Text"
     assert view.theme_accent_settings.title() == "Theme && Accent"

@@ -56,8 +56,9 @@ class PlaySetupPanel(QWidget):
     back_requested = pyqtSignal()
     custom_position_requested = pyqtSignal(str, bool)  # fen, chess960
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, *, config_manager=None):
         super().__init__(parent)
+        self.config_manager = config_manager
         self._fen = chess.STARTING_FEN
         self._chess960 = False
         self._chess960_id: int | None = None
@@ -291,7 +292,32 @@ class PlaySetupPanel(QWidget):
 
         body.addWidget(right_wrap, 0)
         outer.addLayout(body, 1)
+        self.apply_defaults_from_config()
         self._refresh_preview()
+
+    def apply_defaults_from_config(self) -> None:
+        """Apply user Play & Learn defaults from Settings when configured."""
+        cfg = self.config_manager
+        if cfg is None:
+            return
+        try:
+            elo = int(cfg.get("play_default_elo", 1500) or 1500)
+        except (TypeError, ValueError):
+            elo = 1500
+        elo = max(600, min(3200, (elo // 100) * 100))
+        if hasattr(self.elo_slider, "setValue"):
+            self.elo_slider.setValue(elo)
+        elif hasattr(self.elo_slider, "slider"):
+            self.elo_slider.slider.setValue(elo)
+        self._on_elo_changed(elo)
+
+        clock_key = str(cfg.get("play_default_clock", "5+0") or "5+0")
+        if clock_key in _CLOCK_OPTIONS:
+            self.clock_control.set_value(clock_key, emit=False)
+
+        self.chk_eval_bar.setChecked(bool(cfg.get("play_default_eval_bar", False)))
+        self.chk_premoves.setChecked(bool(cfg.get("play_default_premoves", True)))
+        self.chk_takebacks.setChecked(bool(cfg.get("play_default_takebacks", True)))
 
     def set_engine_available(self, available: bool) -> None:
         self._engine_available = bool(available)

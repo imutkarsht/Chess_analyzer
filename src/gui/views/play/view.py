@@ -49,6 +49,7 @@ from src.gui.utils.worker_registry import register_worker, remove_worker
 from src.gui.views.play.clock_controller import ClockController, format_clock_ms
 from src.gui.views.play.hub import PlayHub
 from src.gui.views.play.position_editor import PositionEditorPanel
+from src.gui.views.play.puzzle_panel import PuzzlePanel
 from src.gui.views.play.retry_panel import RetryMistakesPanel
 from src.gui.views.play.setup_panel import PlaySetupPanel
 from src.i18n import tr
@@ -60,14 +61,16 @@ _IDX_SETUP = 1
 _IDX_GAME = 2
 _IDX_EDITOR = 3
 _IDX_RETRY = 4
+_IDX_PUZZLES = 5
 
 
 class PlayView(QWidget):
-    """Unified Play & Learn shell (Play vs Engine, Retry Mistakes, Puzzles next)."""
+    """Unified Play & Learn shell (Play vs Engine, Retry Mistakes, Puzzles)."""
 
     analyze_pgn_requested = pyqtSignal(str)
     history_changed = pyqtSignal()
     open_history_requested = pyqtSignal()
+    open_engine_history_requested = pyqtSignal()
     open_analysis_move_requested = pyqtSignal(str, int, str, str)
 
     def __init__(
@@ -118,13 +121,22 @@ class PlayView(QWidget):
         self.hub.retry_game_requested.connect(
             lambda gid: self.open_retry_mistakes(game_id=gid)
         )
-        self.hub.puzzles_requested.connect(self._notify_coming_soon)
+        self.hub.puzzles_requested.connect(self.open_puzzles)
+        self.hub.puzzle_theme_requested.connect(
+            lambda t: self.open_puzzles(theme=t)
+        )
         self.hub.resume_session_requested.connect(self.resume_ongoing)
         self.hub.dismiss_session_requested.connect(self.dismiss_ongoing)
+        self.hub.open_engine_history_requested.connect(
+            self.open_engine_history_requested.emit
+        )
+        self.hub.open_game_requested.connect(
+            lambda gid: self.open_analysis_move_requested.emit(gid, -1, "", "")
+        )
         self.stack.addWidget(self.hub)
 
         # 1: Setup
-        self.setup_panel = PlaySetupPanel(self)
+        self.setup_panel = PlaySetupPanel(self, config_manager=config_manager)
         self.setup_panel.back_requested.connect(self.show_hub)
         self.setup_panel.start_requested.connect(self.start_match)
         self.setup_panel.custom_position_requested.connect(self.open_editor)
@@ -155,6 +167,29 @@ class PlayView(QWidget):
         )
         self.retry_panel.progress_changed.connect(self._refresh_hub_stats)
         self.stack.addWidget(self.retry_panel)
+
+        # 5: Puzzles from Your Games
+        self.puzzle_panel = PuzzlePanel(
+            config_manager=config_manager,
+            history_manager=history_manager,
+            progress_store=self._progress_store,
+            parent=self,
+        )
+        self.puzzle_panel.back_requested.connect(self.show_hub)
+        self.puzzle_panel.play_engine_requested.connect(self.open_setup)
+        self.puzzle_panel.play_position_requested.connect(
+            lambda fen, c960: self.load_handoff_position(
+                fen, source=PositionSource.CUSTOM, chess960=c960
+            )
+        )
+        self.puzzle_panel.open_history_requested.connect(
+            self.open_history_requested.emit
+        )
+        self.puzzle_panel.open_analysis_move_requested.connect(
+            self.open_analysis_move_requested.emit
+        )
+        self.puzzle_panel.progress_changed.connect(self._refresh_hub_stats)
+        self.stack.addWidget(self.puzzle_panel)
 
         self.refresh_hub()
 
@@ -395,6 +430,8 @@ class PlayView(QWidget):
 
     def open_setup(self) -> None:
         self.setup_panel.set_engine_available(bool(self.engine_path))
+        if self.setup_panel._source is PositionSource.INITIAL:
+            self.setup_panel.apply_defaults_from_config()
         self.setup_panel.position_control.set_value(
             "custom" if self.setup_panel._source is PositionSource.CUSTOM else "initial",
             emit=False,
@@ -408,6 +445,15 @@ class PlayView(QWidget):
     def open_retry_mistakes(self, *, game_id: str | None = None) -> None:
         self.retry_panel.reload_corpus(game_id=game_id)
         self.stack.setCurrentIndex(_IDX_RETRY)
+
+    def open_puzzles(
+        self,
+        *,
+        game_id: str | None = None,
+        theme: str | None = None,
+    ) -> None:
+        self.puzzle_panel.reload_corpus(game_id=game_id, theme=theme)
+        self.stack.setCurrentIndex(_IDX_PUZZLES)
 
     def _on_editor_applied(self, fen: str, chess960: bool) -> None:
         self.setup_panel.load_position(
@@ -425,18 +471,75 @@ class PlayView(QWidget):
         self.setup_panel.load_position(fen, source=source, chess960=chess960)
         self.open_setup()
 
+    def invalidate_puzzle_cache(self) -> None:
+        """Invalidate cached puzzle indexes after history or stats-inclusion changes."""
+        if hasattr(self, "puzzle_panel"):
+            self.puzzle_panel.invalidate_corpus()
+        else:
+            self._progress_store.invalidate_puzzle_index()
+
+    def on_data_reset(self) -> None:
+        """Clear cached puzzle corpora and refresh the Hub after Reset All Data."""
+        self.invalidate_puzzle_cache()
+        self.refresh_hub()
+
     def refresh_hub(self) -> None:
         self.hub.set_ongoing_sessions(self._store.list_summaries())
         self._refresh_engine_record()
         self._refresh_hub_stats()
 
     def _refresh_hub_stats(self) -> None:
-        stats = self._progress_store.mistake_stats()
-        mistakes_txt = str(stats.fixed_count) if stats.fixed_count > 0 else "—"
-        acc_txt = (
-            f"{stats.accuracy_pct:.0f}%" if stats.accuracy_pct is not None else "—"
+        m_stats = self._progress_store.mistake_stats()
+        p_stats = self._progress_store.puzzle_stats()
+        mistakes_txt = str(m_stats.fixed_count) if m_stats.fixed_count > 0 else "—"
+        mistakes_sub = (
+            tr("play.hub.sub.first_try", count=m_stats.first_try_count)
+            if m_stats.attempted_count > 0
+            else ""
         )
-        self.hub.set_stats(mistakes=mistakes_txt, accuracy=acc_txt)
+        puzzles_txt = str(p_stats.solved_count) if p_stats.solved_count > 0 else "—"
+        puzzles_sub = (
+            tr(
+                "play.hub.sub.streak",
+                streak=p_stats.streak,
+                best=p_stats.best_streak,
+            )
+            if p_stats.best_streak > 0
+            else ""
+        )
+        total_att = m_stats.attempted_count + p_stats.attempted_count
+        total_ft = m_stats.first_try_count + p_stats.first_try_count
+        acc_txt = f"{(total_ft / total_att) * 100.0:.0f}%" if total_att > 0 else "—"
+        m_acc = m_stats.accuracy_pct
+        p_acc = p_stats.accuracy_pct
+        if m_acc is not None and p_acc is not None:
+            acc_sub = tr(
+                "play.hub.sub.accuracy_both",
+                mistakes=f"{m_acc:.0f}%",
+                puzzles=f"{p_acc:.0f}%",
+            )
+        elif m_acc is not None:
+            acc_sub = tr("play.hub.sub.accuracy_mistakes", mistakes=f"{m_acc:.0f}%")
+        elif p_acc is not None:
+            acc_sub = tr("play.hub.sub.accuracy_puzzles", puzzles=f"{p_acc:.0f}%")
+        else:
+            acc_sub = ""
+        self.hub.set_stats(
+            mistakes=mistakes_txt,
+            mistakes_sub=mistakes_sub,
+            puzzles=puzzles_txt,
+            puzzles_sub=puzzles_sub,
+            accuracy=acc_txt,
+            accuracy_sub=acc_sub,
+        )
+        theme_counts, total_puzzles, solved_by_theme = (
+            self._progress_store.puzzle_theme_summary()
+        )
+        self.hub.set_puzzle_themes(
+            theme_counts,
+            total_puzzles=total_puzzles,
+            solved_by_theme=solved_by_theme,
+        )
 
     def _refresh_engine_record(self) -> None:
         if self.history_manager is None:
@@ -448,6 +551,8 @@ class PlayView(QWidget):
             logger.warning("Failed to load engine match record: %s", exc)
             return
         wins = draws = losses = 0
+        best_win_elo: int | None = None
+        by_opponent: dict[str, list[int]] = {}
         analyzed_recent: list[dict] = []
         engine_recent: list[dict] = []
         for g in games:
@@ -462,9 +567,13 @@ class PlayView(QWidget):
                 continue
             if len(engine_recent) < 4:
                 engine_recent.append(g)
+            opp_name = black if black.startswith("Stockfish") else white
+            opp_key = opp_name or tr("play.game.engine_name")
+            bucket = by_opponent.setdefault(opp_key, [0, 0, 0])
             res = str(g.get("result") or "")
             if res == "1/2-1/2":
                 draws += 1
+                bucket[1] += 1
             elif res in ("1-0", "0-1"):
                 white_is_user = not white.startswith("Stockfish")
                 user_won = (res == "1-0" and white_is_user) or (
@@ -472,12 +581,33 @@ class PlayView(QWidget):
                 )
                 if user_won:
                     wins += 1
+                    bucket[0] += 1
+                    elo_tokens = [tok for tok in opp_key.split() if tok.isdigit()]
+                    if elo_tokens:
+                        elo_val = int(elo_tokens[-1])
+                        if best_win_elo is None or elo_val > best_win_elo:
+                            best_win_elo = elo_val
                 else:
                     losses += 1
+                    bucket[2] += 1
         if wins or draws or losses:
-            self.hub.set_stats(record=f"{wins}W · {draws}D · {losses}L")
+            rec_sub = (
+                tr("play.hub.sub.best_win", elo=best_win_elo)
+                if best_win_elo is not None
+                else ""
+            )
+            self.hub.set_stats(
+                record=f"{wins}W · {draws}D · {losses}L",
+                record_sub=rec_sub,
+            )
         else:
-            self.hub.set_stats(record="—")
+            self.hub.set_stats(record="—", record_sub="")
+
+        elo_records = sorted(
+            ((k, v[0], v[1], v[2]) for k, v in by_opponent.items()),
+            key=lambda row: (-(row[1] + row[2] + row[3]), row[0]),
+        )
+        self.hub.set_elo_records(elo_records)
         game_progress = self._progress_store.game_progress_map()
         missing_totals: dict[str, int] = {}
         for gid, prog in game_progress.items():
@@ -579,6 +709,8 @@ class PlayView(QWidget):
         self.clock.stop()
         if hasattr(self, "retry_panel"):
             self.retry_panel.shutdown()
+        if hasattr(self, "puzzle_panel"):
+            self.puzzle_panel.shutdown()
         if self._session is not None and self._session.is_active and self._session.board.move_stack:
             self._persist_ongoing()
         worker, self._worker = self._worker, None

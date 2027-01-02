@@ -464,6 +464,58 @@ def test_save_emits_engine_signals_once_after_binder_autosave(qapp, qtbot, isola
 
 
 
+def test_play_learn_page_owns_play_settings_and_persists_defaults(
+    qapp, qtbot, isolated_config
+):
+    """Play & Learn gets its own Settings tab, removing toggles from Full Analysis."""
+    from src.gui.views.settings_view import SettingsView
+
+    with patch(
+        "src.utils.config.get_user_data_dir", return_value=str(isolated_config.parent)
+    ):
+        view = SettingsView()
+        qtbot.addWidget(view)
+
+        assert view._settings_pages["Play & Learn"] == [view.play_settings]
+        assert not hasattr(view.full_analysis_settings, "play_auto_save_checkbox")
+        assert not hasattr(view.full_analysis_settings, "play_include_stats_checkbox")
+
+        card = view.play_settings
+        stats_signals: list[bool] = []
+        view.play_prefs_changed.connect(lambda: stats_signals.append(True))
+
+        card.play_auto_save_checkbox.setChecked(False)
+        card.play_include_stats_checkbox.setChecked(True)
+        card.default_elo_input.setValue(2000)
+        card.default_elo_input.editingFinished.emit()
+        assert stats_signals == [True]
+        card.default_clock_combo.set_current_value("10+0")
+        card.default_eval_bar_checkbox.setChecked(True)
+        card.default_premoves_checkbox.setChecked(False)
+        card.default_takebacks_checkbox.setChecked(False)
+        card.batch_size_combo.set_current_value(30)
+        card.hide_solved_checkbox.setChecked(False)
+        card.animate_intro_checkbox.setChecked(False)
+
+        assert view.config_manager.get("play_auto_save_games") is False
+        assert view.config_manager.get("play_include_in_stats") is True
+        assert view.config_manager.get("play_default_elo") == 2000
+        assert view.config_manager.get("play_default_clock") == "10+0"
+        assert view.config_manager.get("play_default_eval_bar") is True
+        assert view.config_manager.get("play_default_premoves") is False
+        assert view.config_manager.get("play_default_takebacks") is False
+        assert view.config_manager.get("play_batch_size") == 30
+        assert view.config_manager.get("play_hide_solved_default") is False
+        assert view.config_manager.get("play_animate_intro") is False
+
+        view.search_input.setText("premoves")
+        found = [
+            view.category_list.item(row).text()
+            for row in range(view.category_list.count())
+        ]
+        assert found == ["Play & Learn"]
+
+
 def test_short_page_does_not_scroll_past_its_content(qapp, qtbot):
     """A short settings page must not inherit the tallest page's scroll range."""
     from src.gui.views.settings_view import SettingsView

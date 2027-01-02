@@ -98,8 +98,10 @@ def reset_analysis_workspace(window) -> None:
         window._update_analysis_view_mode(False)
 
 
-def refresh_after_data_change(window) -> None:
+def refresh_after_data_change(window, *, clear_play_progress: bool = False) -> None:
     """Reload every view that reads the database after a reset or restore."""
+    from src.backend.play.progress_store import PlayProgressStore
+
     batch = getattr(window, "batch_controller", None)
     if batch is not None:
         batch._batch_eta_timer.stop()
@@ -117,6 +119,20 @@ def refresh_after_data_change(window) -> None:
     coordinator = getattr(window, "analysis_coordinator", None)
     if coordinator is not None:
         coordinator.reset()
+
+    store = PlayProgressStore()
+    if clear_play_progress:
+        store.clear_all()
+    else:
+        store.invalidate_puzzle_index()
+
+    play_view = getattr(window, "_play_view", None)
+    if play_view is not None:
+        if clear_play_progress and hasattr(play_view, "on_data_reset"):
+            play_view.on_data_reset()
+        elif hasattr(play_view, "invalidate_puzzle_cache"):
+            play_view.invalidate_puzzle_cache()
+            play_view.refresh_hub()
 
     history_view = getattr(window, "history_view", None)
     if history_view is not None:

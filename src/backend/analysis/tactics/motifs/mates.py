@@ -114,17 +114,28 @@ def morphy_mate_fact(ctx: MotifCtx) -> TacticFact | None:
 
 
 def opera_mate_fact(ctx: MotifCtx) -> TacticFact | None:
-    """Rook delivers mate while a bishop defends the rook."""
-    if not single_checker(ctx, chess.ROOK):
+    """Rook mates along the enemy back rank adjacent to the king, defended by a bishop."""
+    if not single_checker(ctx, chess.ROOK) or ctx.enemy_king_sq is None:
+        return None
+    back_rank = 0 if ctx.enemy_color == chess.WHITE else 7
+    if chess.square_rank(ctx.enemy_king_sq) != back_rank:
         return None
     checker_sq = next(iter(ctx.after.checkers()))
+    if chess.square_rank(checker_sq) != back_rank:
+        return None
+    if abs(chess.square_file(checker_sq) - chess.square_file(ctx.enemy_king_sq)) != 1:
+        return None
     if not any(
         (piece := ctx.after.piece_at(sq)) is not None
         and piece.piece_type == chess.BISHOP
         for sq in ctx.after.attackers(ctx.color, checker_sq)
     ):
         return None
-    return _mate_fact(ctx, TacticalTheme.OPERA_MATE, "rook mates while a bishop defends it")
+    return _mate_fact(
+        ctx,
+        TacticalTheme.OPERA_MATE,
+        "rook mates adjacent on the back rank defended by a bishop",
+    )
 
 
 def boden_mate_fact(ctx: MotifCtx) -> TacticFact | None:

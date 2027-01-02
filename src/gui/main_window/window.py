@@ -624,6 +624,19 @@ class MainWindow(
             view.appearance_prefs_changed.connect(
                 self.metrics_view.reload_dashboard
             )
+
+        def _on_play_stats_pref_changed() -> None:
+            if self.metrics_view is not None:
+                self.metrics_view.mark_dirty()
+            play_view = getattr(self, "_play_view", None)
+            if play_view is not None:
+                play_view.invalidate_puzzle_cache()
+            else:
+                from src.backend.play.progress_store import PlayProgressStore
+
+                PlayProgressStore().invalidate_puzzle_index()
+
+        view.play_prefs_changed.connect(_on_play_stats_pref_changed)
         self._settings_view = view
         if hasattr(self, "shortcut_manager"):
             self._wire_shortcut_card(view)
@@ -682,6 +695,15 @@ class MainWindow(
         view.open_history_requested.connect(
             lambda: (self.sidebar.set_active(PAGE_HISTORY), self.switch_page(PAGE_HISTORY))
         )
+        def _open_engine_history() -> None:
+            self.sidebar.set_active(PAGE_HISTORY)
+            self.switch_page(PAGE_HISTORY)
+            hv = getattr(self, "history_view", None)
+            sf = getattr(hv, "source_filter", None) if hv is not None else None
+            if sf is not None and hasattr(sf, "set_current_value"):
+                sf.set_current_value("chessAnalyzer")
+
+        view.open_engine_history_requested.connect(_open_engine_history)
         def _open_retry_in_analysis(
             game_id: str, ply: int, fen_before: str, uci: str
         ) -> None:
